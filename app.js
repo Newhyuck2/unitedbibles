@@ -4841,7 +4841,17 @@ function createPanelElement(panelState) {
     event.stopPropagation();
     linkToPanel(panelState);
   });
+  // A wheel or scroll key on a linked panel moves its whole group in the same
+  // frame (see glideLinkedGroup).
+  content.addEventListener("wheel", (event) => handleLinkedPanelWheel(panelState, content, event), { passive: false });
+  content.addEventListener("keydown", (event) => handleLinkedPanelKey(panelState, content, event));
   content.addEventListener("scroll", () => {
+    // Every member of a gliding group is put on the same position in the same
+    // frame; none of their scroll events is a reader's own to pass on.
+    if (isLinkedGlideActive(panelState)) {
+      groupScrollSyncTarget.delete(id);
+      return;
+    }
     const expected = groupScrollSyncTarget.get(id);
     if (expected != null && Math.abs(content.scrollTop - expected) < 1) {
       groupScrollSyncTarget.delete(id);
@@ -9519,6 +9529,11 @@ function isSuppressingGroupScrollSync(id) {
 
 function beginSuppressingGroupScrollSync(id) {
   suppressedGroupScrollSyncCounts.set(id, (suppressedGroupScrollSyncCounts.get(id) ?? 0) + 1);
+  // The panel is about to scroll itself (to a verse it navigated to, or clear
+  // of its action bar); a wheel glide still moving its group would write over
+  // that on the next frame.
+  const groupId = state.panels.find((panel) => panel.id === id)?.linkGroupId;
+  if (groupId != null) stopLinkedGlide(groupId);
 }
 
 function endSuppressingGroupScrollSync(id) {
@@ -9526,6 +9541,240 @@ function endSuppressingGroupScrollSync(id) {
   if (count <= 1) suppressedGroupScrollSyncCounts.delete(id);
   else suppressedGroupScrollSyncCounts.set(id, count - 1);
 }
+
+// Linked panels scroll as one. Passing a scroll on from the panel's own
+// "scroll" event (syncGroupScroll above) can only ever trail it: the browser
+// scrolls the panel under the wheel on its compositor thread and puts that on
+// screen at once, while the scroll event that tells the page comes a frame
+// later, so every partner was drawn a frame behind -- dragged along instead of
+// moving with it. The input the page can take over -- the mouse wheel or
+// touchpad, and the scroll keys on a focused panel -- no longer scrolls
+// natively: it goes into one glide for the whole group, and each frame writes
+// the same position into every showing member at once, so they are all drawn
+// in the same frame. The glide is the browser's own wheel animation
+// (Chromium's cc/animation/scroll_offset_animation_curve.cc: an ease-in-out
+// cubic-bezier(0.42, 0, 0.58, 1) lasting 200ms for a step of up to 120px,
+// shortening to 100ms from 480px on, 150ms for a key; a step that lands
+// mid-glide starts the new curve at the current speed), so the panel being
+// scrolled feels just as it did on its own. A touchpad's fine-grained deltas
+// are applied as they come, unanimated, as the browser applies them. A
+// scrollbar drag or a touch pan still scrolls natively and is passed on
+// through syncGroupScroll.
+const LINKED_GLIDE_X1 = 0.42;
+const LINKED_GLIDE_X2 = 0.58;
+const LINKED_GLIDE_KEY_MS = 150;
+const LINKED_GLIDE_LINE_STEP = 40;
+const LINKED_GLIDE_PAGE_FRACTION = 0.875;
+// Link group id -> { groupId, from, to, start, duration, y1, frame, finished }.
+// It stays one frame past its last write (finished), so the scroll events that
+// write sets off -- dispatched ahead of the next frame's callbacks -- are still
+// recognized as the glide's own (see the .panel-content scroll listener).
+const linkedGlides = new Map();
+
+function bezierPoint(s, p1, p2) {
+  const u = 1 - s;
+  return 3 * u * u * s * p1 + 3 * u * s * s * p2 + s * s * s;
+}
+
+function bezierSlope(s, p1, p2) {
+  const u = 1 - s;
+  return 3 * u * u * p1 + 6 * u * s * (p2 - p1) + 3 * s * s * (1 - p2);
+}
+
+// The curve parameter at which the glide's time axis reaches progress (0-1).
+// That axis never turns back (both of its control points lie in [0, 1]) and
+// its slope stays above 0.8, so Newton's method settles in a few steps.
+function linkedGlideParameterAt(progress) {
+  let s = progress;
+  for (let i = 0; i < 8; i += 1) {
+    const error = bezierPoint(s, LINKED_GLIDE_X1, LINKED_GLIDE_X2) - progress;
+    if (Math.abs(error) < 1e-7) break;
+    s = Math.min(1, Math.max(0, s - error / bezierSlope(s, LINKED_GLIDE_X1, LINKED_GLIDE_X2)));
+  }
+  return s;
+}
+
+// Where the glide is at `now`, and how fast it is moving there (px per ms).
+function sampleLinkedGlide(glide, now) {
+  const elapsed = now - glide.start;
+  if (elapsed >= glide.duration) return { position: glide.to, velocity: 0 };
+  const s = linkedGlideParameterAt(Math.max(0, elapsed) / glide.duration);
+  const distance = glide.to - glide.from;
+  const slope = bezierSlope(s, glide.y1, 1) / bezierSlope(s, LINKED_GLIDE_X1, LINKED_GLIDE_X2);
+  return {
+    position: glide.from + distance * bezierPoint(s, glide.y1, 1),
+    velocity: (slope * distance) / glide.duration,
+  };
+}
+
+// A wheel step's duration: 12 frames at 60Hz up to 120px, one frame less per
+// further 60px, never under 6 (Chromium's kInverseDelta).
+function wheelGlideDuration(distance) {
+  return (Math.min(12, Math.max(6, 14 - Math.abs(distance) / 60)) * 1000) / 60;
+}
+
+// The panels of panelState's group a glide moves, panelState included: the
+// ones showing their verse text. A member on STR/TSK has no verse text to
+// scroll (see syncGroupScroll), and one the hide-linked-panels toggle has
+// hidden, or is still bringing back, has no place to keep (see
+// isLinkedPanelLeftOut).
+function linkedGlideMembers(groupId) {
+  return state.panels.filter((panel) => (
+    panel.linkGroupId === groupId
+    && !panel.activeStudyTool
+    && !isLinkedPanelLeftOut(panel)
+    && panelElements.has(panel.id)
+  ));
+}
+
+// Whether a wheel or key on panelState is the group's to move: panelState is
+// linked, showing its verse text, not in the middle of a nudge of its own (see
+// revealVerseAboveActions), and has a partner showing alongside it to keep in
+// step. Otherwise the panel just scrolls natively, as an unlinked one does.
+function linkedGlideApplies(panelState) {
+  if (panelState.linkGroupId == null || panelState.activeStudyTool) return false;
+  if (isSuppressingGroupScrollSync(panelState.id) || isLinkedPanelLeftOut(panelState)) return false;
+  return linkedGlideMembers(panelState.linkGroupId).length > 1;
+}
+
+function isLinkedGlideActive(panelState) {
+  return panelState.linkGroupId != null && linkedGlides.has(panelState.linkGroupId);
+}
+
+function putLinkedGroupAt(groupId, position) {
+  for (const panel of linkedGlideMembers(groupId)) {
+    panelElements.get(panel.id).content.scrollTo({ top: position, behavior: "instant" });
+  }
+}
+
+function stepLinkedGlide(glide) {
+  glide.frame = 0;
+  if (linkedGlides.get(glide.groupId) !== glide) return;
+  if (glide.finished) {
+    linkedGlides.delete(glide.groupId);
+    return;
+  }
+  const now = performance.now();
+  putLinkedGroupAt(glide.groupId, sampleLinkedGlide(glide, now).position);
+  if (now - glide.start >= glide.duration) glide.finished = true;
+  glide.frame = requestAnimationFrame(() => stepLinkedGlide(glide));
+}
+
+// Sends panelState's group gliding to target (clamped to what content can
+// scroll), from wherever it is right now; durationFor(distance) gives the
+// step's length in ms, 0 to land on the next frame.
+function glideLinkedGroup(panelState, content, target, durationFor) {
+  const groupId = panelState.linkGroupId;
+  const max = Math.max(0, content.scrollHeight - content.clientHeight);
+  const to = Math.min(max, Math.max(0, target));
+  const now = performance.now();
+  let glide = linkedGlides.get(groupId);
+  const { position, velocity } = glide
+    ? sampleLinkedGlide(glide, now)
+    : { position: content.scrollTop, velocity: 0 };
+  const distance = to - position;
+  let duration = Math.abs(distance) < 0.5 || reducedMotion.matches ? 0 : durationFor(distance);
+  // A step that lands mid-glide: no longer than 2.5 times what the distance
+  // would take at the current speed, and starting at that speed.
+  if (duration > 0 && Math.abs(velocity) > 1e-5) {
+    const bound = (distance / velocity) * 2.5;
+    if (bound > 0) duration = Math.min(duration, bound);
+  }
+  const slope = duration > 0 ? Math.max(-1000, Math.min(1000, (velocity * duration) / distance)) : 0;
+  if (!glide) {
+    glide = { groupId, frame: 0 };
+    linkedGlides.set(groupId, glide);
+  }
+  Object.assign(glide, { from: position, to, start: now, duration, y1: LINKED_GLIDE_X1 * slope, finished: false });
+  if (!glide.frame) glide.frame = requestAnimationFrame(() => stepLinkedGlide(glide));
+}
+
+// Where a glide still on its way is headed, so a further step adds to it
+// rather than to the position it has reached so far.
+function linkedGlideBase(panelState, content) {
+  return linkedGlides.get(panelState.linkGroupId)?.to ?? content.scrollTop;
+}
+
+// Whether a scrollable element between the wheel's target and the panel's
+// .panel-content can still move that way -- it scrolls first, natively.
+function wheelScrollsInnerElement(target, content, deltaY) {
+  for (let el = target instanceof Element ? target : null; el && el !== content; el = el.parentElement) {
+    if (el.scrollHeight <= el.clientHeight + 1) continue;
+    const overflowY = getComputedStyle(el).overflowY;
+    if (overflowY !== "auto" && overflowY !== "scroll") continue;
+    if (deltaY > 0 ? el.scrollTop < el.scrollHeight - el.clientHeight - 1 : el.scrollTop > 0) return true;
+  }
+  return false;
+}
+
+function handleLinkedPanelWheel(panelState, content, event) {
+  // Ctrl+wheel (and a touchpad pinch) zooms. A wheel the browser has already
+  // started scrolling with can't be taken over (its later events aren't
+  // cancelable), so it goes on natively, passed on as before.
+  if (event.ctrlKey || !event.cancelable || !linkedGlideApplies(panelState)) return;
+  // deltaMode is read first: Firefox only reports a mouse wheel's own line
+  // steps when it is.
+  const mode = event.deltaMode;
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  if (wheelScrollsInnerElement(event.target, content, event.deltaY)) return;
+  const unit = mode === 1
+    ? LINKED_GLIDE_LINE_STEP
+    : mode === 2
+    ? content.clientHeight * LINKED_GLIDE_PAGE_FRACTION
+    : 1;
+  // A mouse wheel's clicks (120 per click in wheelDeltaY) glide, as the
+  // browser glides them; a touchpad's pixel-precise deltas don't.
+  const ticks = event.wheelDeltaY;
+  const notch = mode !== 0 || (Number.isFinite(ticks) && ticks !== 0 && ticks % 120 === 0);
+  event.preventDefault();
+  glideLinkedGroup(
+    panelState,
+    content,
+    linkedGlideBase(panelState, content) + event.deltaY * unit,
+    notch ? wheelGlideDuration : () => 0,
+  );
+}
+
+// The scroll keys on a focused .panel-content (it is focusable for keyboard
+// scrolling), with the browser's own steps: 40px for an arrow, seven eighths
+// of the panel for Page Up/Down and Space.
+function handleLinkedPanelKey(panelState, content, event) {
+  if (event.target !== content || event.defaultPrevented) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!linkedGlideApplies(panelState)) return;
+  const base = linkedGlideBase(panelState, content);
+  const page = content.clientHeight * LINKED_GLIDE_PAGE_FRACTION;
+  let target = null;
+  if (event.key === "ArrowDown" && !event.shiftKey) target = base + LINKED_GLIDE_LINE_STEP;
+  else if (event.key === "ArrowUp" && !event.shiftKey) target = base - LINKED_GLIDE_LINE_STEP;
+  else if (event.key === "PageDown") target = base + page;
+  else if (event.key === "PageUp") target = base - page;
+  else if (event.key === " ") target = event.shiftKey ? base - page : base + page;
+  else if (event.key === "Home") target = 0;
+  else if (event.key === "End") target = content.scrollHeight;
+  if (target == null) return;
+  event.preventDefault();
+  glideLinkedGroup(panelState, content, target, () => LINKED_GLIDE_KEY_MS);
+}
+
+// Ends a group's glide on the spot, with no further write, so whatever moves
+// its panels next is left alone: a press on a scrollbar, a navigation's own
+// scroll to its verse (see beginSuppressingGroupScrollSync). The scroll events
+// of its last write are then passed on as usual, which changes nothing: it put
+// every member on the same position.
+function stopLinkedGlide(groupId) {
+  const glide = linkedGlides.get(groupId);
+  if (!glide) return;
+  cancelAnimationFrame(glide.frame);
+  linkedGlides.delete(groupId);
+}
+
+// Any press stops every glide where it is: grabbing a scrollbar, picking a
+// verse, the next-chapter button -- none of it should have the panels pulled
+// on by a glide still on its way.
+document.addEventListener("pointerdown", () => {
+  for (const groupId of [...linkedGlides.keys()]) stopLinkedGlide(groupId);
+}, true);
 
 // Linked panels can each show a different set of translations (see
 // linkToPanel's own comment), so the *same* verse can naturally need a
