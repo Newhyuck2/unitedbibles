@@ -4841,17 +4841,60 @@ function createPanelElement(panelState) {
     event.stopPropagation();
     linkToPanel(panelState);
   });
-  // A wheel or scroll key on a linked panel moves its whole group in the same
-  // frame (see glideLinkedGroup).
+  // A wheel, scroll key, finger or scrollbar drag on a linked panel moves its
+  // whole group in the same frame (see the comment above linkedGlides).
   content.addEventListener("wheel", (event) => handleLinkedPanelWheel(panelState, content, event), { passive: false });
   content.addEventListener("keydown", (event) => handleLinkedPanelKey(panelState, content, event));
+  setupLinkedTouchScroll(panelState, content);
+  // The stand-in scrollbar (see mirrorScrollProxy), in .panel-content's own
+  // grid cell, laid over its scrollbar; shown only while the panel is linked.
+  const scrollProxy = document.createElement("div");
+  scrollProxy.className = "panel-scroll-proxy";
+  scrollProxy.hidden = true;
+  scrollProxy.setAttribute("aria-hidden", "true");
+  const scrollProxySpacer = document.createElement("div");
+  scrollProxy.append(scrollProxySpacer);
+  content.after(scrollProxy);
+  scrollProxy.addEventListener("scroll", () => {
+    const elements = panelElements.get(id);
+    if (!elements || scrollProxy.hidden) return;
+    const top = scrollProxy.scrollTop;
+    // Its own copy of the panel's position (mirrorScrollProxy) coming back.
+    if (Math.abs(top - (elements.scrollProxyTop ?? 0)) < 0.5) return;
+    elements.scrollProxyTop = top;
+    scrollLinkedGroupFromProxy(panelState, top);
+  });
+  scrollProxy.addEventListener("wheel", (event) => handleLinkedPanelWheel(panelState, content, event, true), { passive: false });
+  scrollProxy.addEventListener("pointerdown", (event) => {
+    const elements = panelElements.get(id);
+    if (!elements) return;
+    // The thumb the reader grabs is the panel's own size and place.
+    mirrorScrollProxy(panelState);
+    elements.scrollProxyPressed = true;
+    const release = (releaseEvent) => {
+      if (releaseEvent.pointerId != null && releaseEvent.pointerId !== event.pointerId) return;
+      elements.scrollProxyPressed = false;
+      for (const type of ["pointerup", "pointercancel", "mouseup"]) {
+        document.removeEventListener(type, release, true);
+      }
+      window.removeEventListener("blur", release);
+    };
+    for (const type of ["pointerup", "pointercancel", "mouseup"]) {
+      document.addEventListener(type, release, true);
+    }
+    window.addEventListener("blur", release);
+  });
   content.addEventListener("scroll", () => {
-    // Every member of a gliding group is put on the same position in the same
-    // frame; none of their scroll events is a reader's own to pass on.
+    // Every member of a group being moved is put on the same position in the
+    // same frame; none of their scroll events is a reader's own to pass on.
     if (isLinkedGlideActive(panelState)) {
       groupScrollSyncTarget.delete(id);
       return;
     }
+    // Any other scroll of the panel -- a partner's passed on, a navigation, a
+    // render keeping its verse in place -- is copied onto its stand-in
+    // scrollbar.
+    mirrorScrollProxy(panelState);
     const expected = groupScrollSyncTarget.get(id);
     if (expected != null && Math.abs(content.scrollTop - expected) < 1) {
       groupScrollSyncTarget.delete(id);
@@ -4894,6 +4937,8 @@ function createPanelElement(panelState) {
     verseActions,
     verseActionsPopup,
     verseActionsOptions,
+    scrollProxy,
+    scrollProxySpacer,
     copy,
     tskSelection,
     selectionModeControl,
@@ -4946,6 +4991,8 @@ function createPanelElement(panelState) {
     // change how each verse's own text wraps -- and so its natural row
     // height -- same as a font-size change already does above.
     if (panelState.linkGroupId != null) scheduleGroupRowHeightSync(panelState.linkGroupId);
+    // ...and its scrollbar's size and gutter, which the stand-in follows.
+    scheduleLinkedScrollRefresh();
   });
   actionBarResizeObserver.observe(panel);
   panelElements.get(id).actionBarResizeObserver = actionBarResizeObserver;
@@ -5172,6 +5219,7 @@ function removePanel(id) {
     }
   }
   if (activePanelId === id) setActivePanel(state.panels[Math.min(index, state.panels.length - 1)].id);
+  scheduleLinkedScrollRefresh();
   saveState();
   updatePanelNumbers();
   updateRemoveButtons();
@@ -9229,6 +9277,9 @@ function finishLinkVisibilityTransition(panel) {
   if (!panelTrack.querySelector(".panel-link-visibility-transition")) {
     panelTrack.classList.remove("link-visibility-changing");
   }
+  // A partner hidden or brought back changes which panels have one to keep in
+  // step with (see linkedScrollTakeover).
+  scheduleLinkedScrollRefresh();
 }
 
 // Collapses panelState's own panel to zero width while sliding it
@@ -9544,31 +9595,42 @@ function endSuppressingGroupScrollSync(id) {
 
 // Linked panels scroll as one. Passing a scroll on from the panel's own
 // "scroll" event (syncGroupScroll above) can only ever trail it: the browser
-// scrolls the panel under the wheel on its compositor thread and puts that on
+// scrolls the panel under the input on its compositor thread and puts that on
 // screen at once, while the scroll event that tells the page comes a frame
 // later, so every partner was drawn a frame behind -- dragged along instead of
-// moving with it. The input the page can take over -- the mouse wheel or
-// touchpad, and the scroll keys on a focused panel -- no longer scrolls
-// natively: it goes into one glide for the whole group, and each frame writes
-// the same position into every showing member at once, so they are all drawn
-// in the same frame. The glide is the browser's own wheel animation
-// (Chromium's cc/animation/scroll_offset_animation_curve.cc: an ease-in-out
-// cubic-bezier(0.42, 0, 0.58, 1) lasting 200ms for a step of up to 120px,
-// shortening to 100ms from 480px on, 150ms for a key; a step that lands
-// mid-glide starts the new curve at the current speed), so the panel being
-// scrolled feels just as it did on its own. A touchpad's fine-grained deltas
-// are applied as they come, unanimated, as the browser applies them. A
-// scrollbar drag or a touch pan still scrolls natively and is passed on
-// through syncGroupScroll.
+// moving with it. So on a linked panel showing its verse text the page scrolls
+// the group itself, for every input it can take over, and writes the same
+// position into every showing member in the same frame, so they are all drawn
+// together:
+//  - the mouse wheel or touchpad, and the scroll keys on a focused panel: a
+//    glide with the browser's own wheel animation (Chromium's
+//    cc/animation/scroll_offset_animation_curve.cc: an ease-in-out
+//    cubic-bezier(0.42, 0, 0.58, 1) lasting 200ms for a step of up to 120px,
+//    shortening to 100ms from 480px on, 150ms for a key; a step that lands
+//    mid-glide starts the new curve at the current speed). A touchpad's
+//    fine-grained deltas are applied as they come, unanimated, as the browser
+//    applies them;
+//  - a finger or pen: the group follows it and, let go, flings on as the
+//    browser's own fling would (see setupLinkedTouchScroll);
+//  - the scrollbar: the one on screen is a stand-in that only mirrors the
+//    panel's scroll range, and dragging it scrolls the whole group, the panel
+//    under it included (see refreshLinkedScrollTakeover).
+// Each of these is a motion of the group -- one per group at a time, sampled
+// once a frame (stepLinkedGlide).
 const LINKED_GLIDE_X1 = 0.42;
 const LINKED_GLIDE_X2 = 0.58;
 const LINKED_GLIDE_KEY_MS = 150;
 const LINKED_GLIDE_LINE_STEP = 40;
 const LINKED_GLIDE_PAGE_FRACTION = 0.875;
-// Link group id -> { groupId, from, to, start, duration, y1, frame, finished }.
-// It stays one frame past its last write (finished), so the scroll events that
-// write sets off -- dispatched ahead of the next frame's callbacks -- are still
-// recognized as the glide's own (see the .panel-content scroll listener).
+// Link group id -> the motion moving it: { kind, groupId, reference, frame,
+// finished, lastTop, velocity, sample(now), shift(delta) }. kind is "glide"
+// (wheel, keys), "follow" (a finger on a panel), "fling" (that finger let go)
+// or "hold" (the stand-in scrollbar has just moved the group itself, see
+// scrollLinkedGroupFromProxy). reference is the panel's .panel-content the
+// motion is measured against. A motion stays one frame past its last write
+// (finished), so the scroll events that write sets off -- dispatched ahead of
+// the next frame's callbacks -- are still recognized as the group's own (see
+// the .panel-content scroll listener).
 const linkedGlides = new Map();
 
 function bezierPoint(s, p1, p2) {
@@ -9581,29 +9643,43 @@ function bezierSlope(s, p1, p2) {
   return 3 * u * u * p1 + 6 * u * s * (p2 - p1) + 3 * s * s * (1 - p2);
 }
 
-// The curve parameter at which the glide's time axis reaches progress (0-1).
-// That axis never turns back (both of its control points lie in [0, 1]) and
-// its slope stays above 0.8, so Newton's method settles in a few steps.
-function linkedGlideParameterAt(progress) {
+// The curve parameter at which a cubic bezier's time axis (control points x1
+// and x2 in [0, 1], so it never turns back) reaches progress (0-1): Newton's
+// method, which settles in a few steps wherever the axis is steep enough (the
+// wheel glide's slope never drops under 0.8), with bisection to fall back on.
+function bezierParameterAt(progress, x1, x2) {
   let s = progress;
   for (let i = 0; i < 8; i += 1) {
-    const error = bezierPoint(s, LINKED_GLIDE_X1, LINKED_GLIDE_X2) - progress;
-    if (Math.abs(error) < 1e-7) break;
-    s = Math.min(1, Math.max(0, s - error / bezierSlope(s, LINKED_GLIDE_X1, LINKED_GLIDE_X2)));
+    const error = bezierPoint(s, x1, x2) - progress;
+    if (Math.abs(error) < 1e-7) return s;
+    const slope = bezierSlope(s, x1, x2);
+    if (Math.abs(slope) < 1e-6) break;
+    s = Math.min(1, Math.max(0, s - error / slope));
+  }
+  let low = 0;
+  let high = 1;
+  s = progress;
+  for (let i = 0; i < 48; i += 1) {
+    const value = bezierPoint(s, x1, x2);
+    if (Math.abs(value - progress) < 1e-7) break;
+    if (value > progress) high = s;
+    else low = s;
+    s = (low + high) / 2;
   }
   return s;
 }
 
-// Where the glide is at `now`, and how fast it is moving there (px per ms).
+// Where a glide is at `now`, and how fast it is moving there (px per ms).
 function sampleLinkedGlide(glide, now) {
   const elapsed = now - glide.start;
-  if (elapsed >= glide.duration) return { position: glide.to, velocity: 0 };
-  const s = linkedGlideParameterAt(Math.max(0, elapsed) / glide.duration);
+  if (elapsed >= glide.duration) return { position: glide.to, velocity: 0, done: true };
+  const s = bezierParameterAt(Math.max(0, elapsed) / glide.duration, LINKED_GLIDE_X1, LINKED_GLIDE_X2);
   const distance = glide.to - glide.from;
   const slope = bezierSlope(s, glide.y1, 1) / bezierSlope(s, LINKED_GLIDE_X1, LINKED_GLIDE_X2);
   return {
     position: glide.from + distance * bezierPoint(s, glide.y1, 1),
     velocity: (slope * distance) / glide.duration,
+    done: false,
   };
 }
 
@@ -9613,7 +9689,7 @@ function wheelGlideDuration(distance) {
   return (Math.min(12, Math.max(6, 14 - Math.abs(distance) / 60)) * 1000) / 60;
 }
 
-// The panels of panelState's group a glide moves, panelState included: the
+// The panels of panelState's group a motion moves, panelState included: the
 // ones showing their verse text. A member on STR/TSK has no verse text to
 // scroll (see syncGroupScroll), and one the hide-linked-panels toggle has
 // hidden, or is still bringing back, has no place to keep (see
@@ -9627,37 +9703,94 @@ function linkedGlideMembers(groupId) {
   ));
 }
 
-// Whether a wheel or key on panelState is the group's to move: panelState is
-// linked, showing its verse text, not in the middle of a nudge of its own (see
-// revealVerseAboveActions), and has a partner showing alongside it to keep in
-// step. Otherwise the panel just scrolls natively, as an unlinked one does.
-function linkedGlideApplies(panelState) {
+// Whether panelState's scrolling is its group's to drive (see above):
+// panelState is linked, showing its verse text, and has a partner showing
+// alongside it to keep in step. What has to be in place before an input even
+// starts follows this -- the stand-in scrollbar, and the touch-action that
+// hands a finger's drag to the page (see refreshLinkedScrollTakeover).
+function linkedScrollTakeover(panelState) {
   if (panelState.linkGroupId == null || panelState.activeStudyTool) return false;
-  if (isSuppressingGroupScrollSync(panelState.id) || isLinkedPanelLeftOut(panelState)) return false;
+  if (isLinkedPanelLeftOut(panelState)) return false;
   return linkedGlideMembers(panelState.linkGroupId).length > 1;
+}
+
+// Whether a wheel, key, finger or scrollbar drag on panelState moves its group
+// right now: as above, and the panel isn't in the middle of a nudge of its own
+// (see revealVerseAboveActions). Otherwise the panel just scrolls by itself,
+// as an unlinked one does, and passes that on (syncGroupScroll).
+function linkedGlideApplies(panelState) {
+  return linkedScrollTakeover(panelState) && !isSuppressingGroupScrollSync(panelState.id);
 }
 
 function isLinkedGlideActive(panelState) {
   return panelState.linkGroupId != null && linkedGlides.has(panelState.linkGroupId);
 }
 
-function putLinkedGroupAt(groupId, position) {
+// Puts every showing member of the group on position, and its stand-in
+// scrollbar with it -- every one but sourcePanelId's, when it is that panel's
+// stand-in being dragged that the position comes from.
+function putLinkedGroupAt(groupId, position, sourcePanelId = null) {
   for (const panel of linkedGlideMembers(groupId)) {
     panelElements.get(panel.id).content.scrollTo({ top: position, behavior: "instant" });
+    if (panel.id !== sourcePanelId) mirrorScrollProxy(panel);
   }
 }
 
-function stepLinkedGlide(glide) {
-  glide.frame = 0;
-  if (linkedGlides.get(glide.groupId) !== glide) return;
-  if (glide.finished) {
-    linkedGlides.delete(glide.groupId);
+// Makes motion the group's, in place of whatever was moving it.
+function startLinkedMotion(groupId, motion) {
+  const previous = linkedGlides.get(groupId);
+  if (previous) cancelAnimationFrame(previous.frame);
+  motion.groupId = groupId;
+  motion.finished = false;
+  motion.lastTop ??= null;
+  motion.velocity ??= 0;
+  linkedGlides.set(groupId, motion);
+  motion.frame = requestAnimationFrame(() => stepLinkedGlide(motion));
+  return motion;
+}
+
+function stepLinkedGlide(motion) {
+  motion.frame = 0;
+  if (linkedGlides.get(motion.groupId) !== motion) return;
+  if (motion.finished) {
+    linkedGlides.delete(motion.groupId);
+    if (motion.kind === "fling") touchFlingBoost.current = 0;
     return;
   }
-  const now = performance.now();
-  putLinkedGroupAt(glide.groupId, sampleLinkedGlide(glide, now).position);
-  if (now - glide.start >= glide.duration) glide.finished = true;
-  glide.frame = requestAnimationFrame(() => stepLinkedGlide(glide));
+  if (motion.kind === "hold") {
+    motion.finished = true;
+    motion.frame = requestAnimationFrame(() => stepLinkedGlide(motion));
+    return;
+  }
+  const { reference } = motion;
+  // The panel it is measured against is gone, hidden, or no longer one of the
+  // panels moving (it switched to STR/TSK, say) -- its scroll range would
+  // pull the whole group to the top: the motion just ends.
+  const members = linkedGlideMembers(motion.groupId);
+  if (
+    !reference.isConnected
+    || reference.offsetParent === null
+    || !members.some((panel) => panelElements.get(panel.id).content === reference)
+  ) {
+    linkedGlides.delete(motion.groupId);
+    return;
+  }
+  // Something else moved the panel since the last frame -- a render keeping its
+  // verse in place as rows above it changed height, say: the motion goes on
+  // from there rather than pulling the panel back.
+  if (motion.lastTop != null) {
+    const drift = reference.scrollTop - motion.lastTop;
+    if (Math.abs(drift) > 1) motion.shift(drift);
+  }
+  const { position, velocity, done } = motion.sample(performance.now());
+  const max = Math.max(0, reference.scrollHeight - reference.clientHeight);
+  const clamped = Math.min(max, Math.max(0, position));
+  putLinkedGroupAt(motion.groupId, clamped);
+  motion.lastTop = reference.scrollTop;
+  motion.velocity = velocity;
+  // A fling stops at the top or bottom, as the browser's own does there.
+  if (done || (motion.kind === "fling" && clamped !== position)) motion.finished = true;
+  motion.frame = requestAnimationFrame(() => stepLinkedGlide(motion));
 }
 
 // Sends panelState's group gliding to target (clamped to what content can
@@ -9668,7 +9801,11 @@ function glideLinkedGroup(panelState, content, target, durationFor) {
   const max = Math.max(0, content.scrollHeight - content.clientHeight);
   const to = Math.min(max, Math.max(0, target));
   const now = performance.now();
-  let glide = linkedGlides.get(groupId);
+  // Mid-glide, the new step starts where the glide is and at its speed; a
+  // finger's fling (another input altogether) is just taken over from where it
+  // has got to, as the browser cancels it for the wheel.
+  const current = linkedGlides.get(groupId);
+  let glide = current?.kind === "glide" ? current : null;
   const { position, velocity } = glide
     ? sampleLinkedGlide(glide, now)
     : { position: content.scrollTop, velocity: 0 };
@@ -9682,17 +9819,28 @@ function glideLinkedGroup(panelState, content, target, durationFor) {
   }
   const slope = duration > 0 ? Math.max(-1000, Math.min(1000, (velocity * duration) / distance)) : 0;
   if (!glide) {
-    glide = { groupId, frame: 0 };
-    linkedGlides.set(groupId, glide);
+    glide = startLinkedMotion(groupId, {
+      kind: "glide",
+      sample(now) {
+        return sampleLinkedGlide(this, now);
+      },
+      shift(delta) {
+        this.from += delta;
+        this.to += delta;
+      },
+    });
   }
-  Object.assign(glide, { from: position, to, start: now, duration, y1: LINKED_GLIDE_X1 * slope, finished: false });
+  Object.assign(glide, { reference: content, from: position, to, start: now, duration, y1: LINKED_GLIDE_X1 * slope, finished: false });
   if (!glide.frame) glide.frame = requestAnimationFrame(() => stepLinkedGlide(glide));
+  // A wheel or a key is another device: a flick after it starts afresh.
+  resetTouchFlingBoost();
 }
 
 // Where a glide still on its way is headed, so a further step adds to it
 // rather than to the position it has reached so far.
 function linkedGlideBase(panelState, content) {
-  return linkedGlides.get(panelState.linkGroupId)?.to ?? content.scrollTop;
+  const motion = linkedGlides.get(panelState.linkGroupId);
+  return motion?.kind === "glide" ? motion.to : content.scrollTop;
 }
 
 // Whether a scrollable element between the wheel's target and the panel's
@@ -9707,7 +9855,9 @@ function wheelScrollsInnerElement(target, content, deltaY) {
   return false;
 }
 
-function handleLinkedPanelWheel(panelState, content, event) {
+// overScrollbar: the wheel is over the panel's stand-in scrollbar, which sits
+// outside .panel-content (nothing inside the panel to scroll first).
+function handleLinkedPanelWheel(panelState, content, event, overScrollbar = false) {
   // Ctrl+wheel (and a touchpad pinch) zooms. A wheel the browser has already
   // started scrolling with can't be taken over (its later events aren't
   // cancelable), so it goes on natively, passed on as before.
@@ -9716,7 +9866,7 @@ function handleLinkedPanelWheel(panelState, content, event) {
   // steps when it is.
   const mode = event.deltaMode;
   if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-  if (wheelScrollsInnerElement(event.target, content, event.deltaY)) return;
+  if (!overScrollbar && wheelScrollsInnerElement(event.target, content, event.deltaY)) return;
   const unit = mode === 1
     ? LINKED_GLIDE_LINE_STEP
     : mode === 2
@@ -9757,11 +9907,11 @@ function handleLinkedPanelKey(panelState, content, event) {
   glideLinkedGroup(panelState, content, target, () => LINKED_GLIDE_KEY_MS);
 }
 
-// Ends a group's glide on the spot, with no further write, so whatever moves
-// its panels next is left alone: a press on a scrollbar, a navigation's own
-// scroll to its verse (see beginSuppressingGroupScrollSync). The scroll events
-// of its last write are then passed on as usual, which changes nothing: it put
-// every member on the same position.
+// Ends a group's motion on the spot, with no further write, so whatever moves
+// its panels next is left alone: a press, a navigation's own scroll to its
+// verse (see beginSuppressingGroupScrollSync). The scroll events of its last
+// write are then passed on as usual, which changes nothing: it put every
+// member on the same position.
 function stopLinkedGlide(groupId) {
   const glide = linkedGlides.get(groupId);
   if (!glide) return;
@@ -9769,12 +9919,631 @@ function stopLinkedGlide(groupId) {
   linkedGlides.delete(groupId);
 }
 
-// Any press stops every glide where it is: grabbing a scrollbar, picking a
-// verse, the next-chapter button -- none of it should have the panels pulled
-// on by a glide still on its way.
-document.addEventListener("pointerdown", () => {
-  for (const groupId of [...linkedGlides.keys()]) stopLinkedGlide(groupId);
+// Any press stops every glide and fling where it is: grabbing a scrollbar,
+// picking a verse, the next-chapter button -- none of it should have the
+// panels pulled on by a motion still on its way. (A finger already dragging a
+// group keeps it: a second finger is the drag's own business, see
+// setupLinkedTouchScroll.) What it stopped is noted for that finger's own
+// handler: a tap that stops a fling only stops it, and a quick second flick
+// in the same direction is boosted by the first (see touchFlingBoost).
+const motionsStoppedByPress = new Map();
+document.addEventListener("pointerdown", (event) => {
+  motionsStoppedByPress.clear();
+  for (const [groupId, motion] of [...linkedGlides]) {
+    if (motion.kind === "follow") continue;
+    if (motion.kind === "fling" && !motion.finished) {
+      motionsStoppedByPress.set(groupId, { kind: "fling", timeStamp: event.timeStamp });
+      noteBoostFlingCancel(event.timeStamp);
+    }
+    stopLinkedGlide(groupId);
+  }
 }, true);
+
+// The stand-in scrollbar. A scrollbar drag can't be taken over: the browser
+// moves the panel the moment the thumb moves, and every partner would trail it
+// by a frame. So a linked panel's own scrollbar stays where it is -- its
+// gutter keeps the text exactly as wide as before -- but is painted
+// transparent (.panel-content.scrollbar-proxied), and the scrollbar on screen
+// is a stand-in laid over it: a narrow scroller (.panel-scroll-proxy) exactly
+// as wide as that gutter and as tall as the panel, around a spacer as tall as
+// the panel's text, so its thumb has the same size and place, drawn by the
+// browser with the same scrollbar-width and scrollbar-color -- hover, press,
+// arrows and track clicks all its own. Moving it moves only the stand-in; its
+// scroll event then puts every showing member of the group, the panel under it
+// included, on that position at once (scrollLinkedGroupFromProxy), so all of
+// their text moves in the same frame -- a frame behind the thumb under the
+// pointer, rather than one panel behind another. Every other scroll of the
+// panel is copied back onto the stand-in (mirrorScrollProxy), and where
+// scrollbars overlay the text instead of taking room of their own (phones,
+// tablets) there is no gutter, so no stand-in.
+function mirrorScrollProxy(panelState) {
+  const elements = panelElements.get(panelState.id);
+  const proxy = elements?.scrollProxy;
+  if (!proxy || proxy.hidden) return;
+  const { content } = elements;
+  const height = content.scrollHeight;
+  if (elements.scrollProxyHeight !== height) {
+    elements.scrollProxySpacer.style.height = `${height}px`;
+    elements.scrollProxyHeight = height;
+  }
+  // Never pulled out from under the pointer holding it.
+  if (elements.scrollProxyPressed) return;
+  const top = content.scrollTop;
+  if (Math.abs(proxy.scrollTop - top) >= 0.5) proxy.scrollTop = top;
+  elements.scrollProxyTop = proxy.scrollTop;
+}
+
+// Puts the stand-in scrollbar, and the touch-action a finger needs (see
+// setupLinkedTouchScroll), on panelState's panel or takes them off, by
+// whether its scrolling is its group's to drive (linkedScrollTakeover).
+function refreshLinkedScrollTakeover(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements?.scrollProxy) return;
+  const { content, scrollProxy } = elements;
+  const takeover = linkedScrollTakeover(panelState);
+  content.classList.toggle("linked-touch-scroll", takeover);
+  const gutter = takeover && content.offsetParent !== null ? content.offsetWidth - content.clientWidth : 0;
+  // Runs after every render: only what actually changes is written.
+  if (gutter <= 0) {
+    if (!scrollProxy.hidden) scrollProxy.hidden = true;
+    content.classList.remove("scrollbar-proxied");
+    return;
+  }
+  const width = `${gutter}px`;
+  if (scrollProxy.style.width !== width) scrollProxy.style.width = width;
+  if (scrollProxy.hidden) scrollProxy.hidden = false;
+  content.classList.add("scrollbar-proxied");
+  mirrorScrollProxy(panelState);
+}
+
+// Batches refreshLinkedScrollTakeover for every panel into the next frame:
+// called wherever a panel's linking, what it shows, or its size may have
+// changed (a render, a row-height pass, a resize, a link or unlink, a partner
+// hidden or brought back).
+let linkedScrollRefreshFrame = 0;
+function scheduleLinkedScrollRefresh() {
+  if (linkedScrollRefreshFrame) return;
+  linkedScrollRefreshFrame = requestAnimationFrame(() => {
+    linkedScrollRefreshFrame = 0;
+    for (const panel of state.panels) refreshLinkedScrollTakeover(panel);
+  });
+}
+
+// The reader moved the stand-in scrollbar to top: the group goes there, every
+// member at once.
+function scrollLinkedGroupFromProxy(panelState, top) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  if (!linkedGlideApplies(panelState)) {
+    // Mid-nudge (see revealVerseAboveActions): the panel goes there by itself
+    // and passes it on, as before.
+    elements.content.scrollTop = top;
+    return;
+  }
+  const groupId = panelState.linkGroupId;
+  resetTouchFlingBoost();
+  // Writes nothing itself; it only keeps the scroll events of the write below
+  // from being taken for a reader's own (see linkedGlides).
+  startLinkedMotion(groupId, { kind: "hold", reference: elements.content, sample: null, shift() {} });
+  putLinkedGroupAt(groupId, top, panelState.id);
+}
+
+// A finger (or pen) on a linked panel. A touch drag is the browser's to scroll
+// natively unless the page has said otherwise before the touch begins: on a
+// linked panel showing its verse text, .panel-content.linked-touch-scroll (see
+// refreshLinkedScrollTakeover) leaves vertical panning out of its
+// touch-action, so a vertical drag comes to the page instead, which moves the
+// whole group with the finger (a "follow" motion) and, let go, flings it on
+// the way the browser itself would have: Chromium's fling on Android
+// (ui/events/mobile_scroller.cc, Android's own OverScroller spline), on
+// Windows and Linux (ui/events/gestures/physics_based_fling_curve.cc) and on
+// ChromeOS (ui/events/gestures/fling_curve.cc), and UIScrollView's
+// deceleration on an iPhone or iPad. The release velocity is Chromium's too (a
+// least-squares fit over the last 100ms, ui/events/velocity_tracker), as are
+// the boost a quick second flick in the same direction gets
+// (ui/events/blink/fling_booster.cc), the touch slop the finger crosses before
+// anything moves -- taken off the first move so the text doesn't jump
+// (ui/events/gesture_detection/gesture_provider.cc) -- and a tap that stops a
+// fling only stopping it.
+const TOUCH_SCROLL_PLATFORM = (() => {
+  const agent = navigator.userAgent;
+  if (/Android/i.test(agent)) return "android";
+  if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return "ios";
+  if (/CrOS/.test(agent)) return "chromeos";
+  return "desktop";
+})();
+// slop: px the finger moves before a drag starts; minFling / maxFling: release
+// speeds (px per s) under which nothing flings and over which it is capped;
+// restricted: Aura's velocity tracker ignores a fit pointing against the way
+// the finger went (LSQ2_RESTRICTED).
+const TOUCH_SCROLL_CONFIG = {
+  android: { slop: 8, minFling: 50, maxFling: 8000, restricted: false },
+  ios: { slop: 10, minFling: 30, maxFling: 17000, restricted: false },
+  chromeos: { slop: 6, minFling: 30, maxFling: 17000, restricted: true },
+  desktop: { slop: 15, minFling: 30, maxFling: 17000, restricted: true },
+}[TOUCH_SCROLL_PLATFORM];
+// Under the touch layout the panel row's own swipe (setupPanelSwipe) decides
+// sideways-or-not at 8px; the vertical drag decides at the same moment, by the
+// same measure, so exactly one of the two ever takes a drag.
+const TOUCH_LAYOUT_SLOP = 8;
+// Held this long without crossing the slop, a press is a long press (text
+// selection, the context menu), not the start of a drag.
+const TOUCH_LONG_PRESS_MS = 500;
+
+// Chromium's least-squares velocity (ui/events/velocity_tracker): a
+// second-degree fit over the samples of the last 100ms (at most 20), its slope
+// at the newest one, in px per s. Restricted, a fit pointing against the way
+// the finger went over those samples counts as none.
+function estimateTouchVelocity(samples, restricted) {
+  const newest = samples[samples.length - 1];
+  if (!newest) return 0;
+  const points = [];
+  let first = newest;
+  for (let i = samples.length - 1; i >= 0 && points.length < 20; i -= 1) {
+    first = samples[i];
+    const age = newest.time - samples[i].time;
+    if (age > 100) break;
+    points.push({ t: -age / 1000, y: samples[i].y });
+  }
+  const degree = Math.min(2, points.length - 1);
+  if (degree < 1) return 0;
+  const velocity = leastSquaresSlope(points, degree);
+  if (velocity == null) return 0;
+  if (restricted && velocity * (newest.y - first.y) < 0) return 0;
+  return velocity;
+}
+
+// The first-order coefficient of the least-squares polynomial (degree 1 or 2)
+// through points {t, y}: the normal equations, by Gaussian elimination.
+function leastSquaresSlope(points, degree) {
+  const n = degree + 1;
+  const matrix = Array.from({ length: n }, () => new Array(n).fill(0));
+  const vector = new Array(n).fill(0);
+  for (const { t, y } of points) {
+    const powers = [1, t, t * t];
+    for (let row = 0; row < n; row += 1) {
+      vector[row] += powers[row] * y;
+      for (let column = 0; column < n; column += 1) matrix[row][column] += powers[row] * powers[column];
+    }
+  }
+  for (let column = 0; column < n; column += 1) {
+    let pivot = column;
+    for (let row = column + 1; row < n; row += 1) {
+      if (Math.abs(matrix[row][column]) > Math.abs(matrix[pivot][column])) pivot = row;
+    }
+    if (Math.abs(matrix[pivot][column]) < 1e-12) return null;
+    [matrix[column], matrix[pivot]] = [matrix[pivot], matrix[column]];
+    [vector[column], vector[pivot]] = [vector[pivot], vector[column]];
+    for (let row = column + 1; row < n; row += 1) {
+      const factor = matrix[row][column] / matrix[column][column];
+      for (let k = column; k < n; k += 1) matrix[row][k] -= factor * matrix[column][k];
+      vector[row] -= factor * vector[column];
+    }
+  }
+  const coefficients = new Array(n).fill(0);
+  for (let row = n - 1; row >= 0; row -= 1) {
+    let sum = vector[row];
+    for (let k = row + 1; k < n; k += 1) sum -= matrix[row][k] * coefficients[k];
+    coefficients[row] = sum / matrix[row][row];
+  }
+  return coefficients[1];
+}
+
+// Chromium's fling booster: a flick that starts within 50ms of stopping a
+// fling still going at 350px/s or more, keeps moving the same way at 150px/s
+// or more, and is let go at 350px/s or more the same way, flings with the
+// first fling's starting velocity added on. start/current: the last fling's
+// starting and present velocity (px per s, scroll direction); cutoff: when
+// the chance to boost it runs out; lastScroll: the drag's previous move.
+const touchFlingBoost = { start: 0, current: 0, cutoff: 0, lastScroll: 0 };
+
+function resetTouchFlingBoost() {
+  touchFlingBoost.start = 0;
+  touchFlingBoost.current = 0;
+  touchFlingBoost.cutoff = 0;
+  touchFlingBoost.lastScroll = 0;
+}
+
+function boostChanceExpired(time) {
+  if (!touchFlingBoost.start) return true;
+  if (touchFlingBoost.cutoff && time > touchFlingBoost.cutoff) {
+    resetTouchFlingBoost();
+    return true;
+  }
+  return false;
+}
+
+function noteBoostFlingCancel(time) {
+  if (boostChanceExpired(time)) return;
+  touchFlingBoost.lastScroll = 0;
+  touchFlingBoost.cutoff = time + 50;
+}
+
+function noteBoostScrollBegin(time) {
+  if (boostChanceExpired(time)) return;
+  touchFlingBoost.cutoff = time + 50;
+}
+
+function noteBoostScrollUpdate(delta, time) {
+  if (boostChanceExpired(time) || !touchFlingBoost.cutoff) return;
+  if (touchFlingBoost.start * delta <= 0) {
+    resetTouchFlingBoost();
+    return;
+  }
+  if (touchFlingBoost.lastScroll) {
+    const seconds = (time - touchFlingBoost.lastScroll) / 1000;
+    if (seconds >= 0.001 && Math.abs(delta / seconds) < 150) {
+      resetTouchFlingBoost();
+      return;
+    }
+  }
+  touchFlingBoost.lastScroll = time;
+  touchFlingBoost.cutoff = time + 50;
+}
+
+function boostTouchFlingVelocity(velocity, time) {
+  const boost = touchFlingBoost;
+  let result = velocity;
+  if (
+    boost.start && boost.cutoff && time <= boost.cutoff
+    && boost.start * velocity > 0
+    && Math.abs(boost.current) >= 350 && Math.abs(velocity) >= 350
+  ) {
+    result += boost.start;
+  }
+  resetTouchFlingBoost();
+  boost.start = result;
+  boost.current = result;
+  return result;
+}
+
+// A fling's course: velocity (px per s, scroll direction) -> a function of the
+// ms since release giving { offset, velocity (px per ms), done }.
+function createTouchFlingCurve(velocity, boostMultiplier) {
+  if (TOUCH_SCROLL_PLATFORM === "android") return mobileFlingCurve(velocity);
+  if (TOUCH_SCROLL_PLATFORM === "ios") return decelerationFlingCurve(velocity);
+  if (TOUCH_SCROLL_PLATFORM === "chromeos") return legacyFlingCurve(velocity);
+  return physicsFlingCurve(velocity, boostMultiplier);
+}
+
+// Chromium's MobileScroller (Android's OverScroller spline): the fling's
+// length and duration grow with the release speed, and it eases along a fixed
+// spline sampled at 100 points.
+const MOBILE_FLING_FRICTION = 0.015;
+const MOBILE_FLING_TUNING = 9.80665 * 39.37 * 160 * 0.84;
+const MOBILE_FLING_DECELERATION_RATE = 2.3582018;
+const MOBILE_FLING_INFLEXION = 0.35;
+let mobileFlingSpline = null;
+
+function buildMobileFlingSpline() {
+  const startTension = 0.5;
+  const endTension = 1;
+  const p1 = startTension * MOBILE_FLING_INFLEXION;
+  const p2 = 1 - endTension * (1 - MOBILE_FLING_INFLEXION);
+  const positions = new Float64Array(101);
+  let xMin = 0;
+  for (let i = 0; i < 100; i += 1) {
+    const alpha = i / 100;
+    let xMax = 1;
+    let x;
+    let coefficient;
+    for (;;) {
+      x = xMin + (xMax - xMin) / 2;
+      coefficient = 3 * x * (1 - x);
+      const tx = coefficient * ((1 - x) * p1 + x * p2) + x * x * x;
+      if (Math.abs(tx - alpha) < 1e-5) break;
+      if (tx > alpha) xMax = x;
+      else xMin = x;
+    }
+    positions[i] = coefficient * ((1 - x) * startTension + x) + x * x * x;
+  }
+  positions[100] = 1;
+  return positions;
+}
+
+function mobileFlingCurve(velocity) {
+  mobileFlingSpline ??= buildMobileFlingSpline();
+  const spline = mobileFlingSpline;
+  const l = Math.log((MOBILE_FLING_INFLEXION * Math.abs(velocity)) / (MOBILE_FLING_FRICTION * MOBILE_FLING_TUNING));
+  const duration = Math.exp(l / (MOBILE_FLING_DECELERATION_RATE - 1)) * 1000;
+  const distance = Math.sign(velocity) * MOBILE_FLING_FRICTION * MOBILE_FLING_TUNING
+    * Math.exp((MOBILE_FLING_DECELERATION_RATE / (MOBILE_FLING_DECELERATION_RATE - 1)) * l);
+  return (elapsed) => {
+    if (elapsed >= duration) return { offset: distance, velocity: 0, done: true };
+    const u = elapsed / duration;
+    const index = Math.floor(100 * u);
+    let distanceCoefficient = 1;
+    let velocityCoefficient = 0;
+    if (index < 100) {
+      velocityCoefficient = (spline[index + 1] - spline[index]) * 100;
+      distanceCoefficient = spline[index] + (u - index / 100) * velocityCoefficient;
+    }
+    const offset = distanceCoefficient * distance;
+    return {
+      offset,
+      velocity: (velocityCoefficient * distance) / duration,
+      done: Math.abs(offset - distance) < 0.1,
+    };
+  };
+}
+
+// UIScrollView's normal deceleration: the speed keeps 0.998 of itself every ms.
+const IOS_DECELERATION_RATE = 0.998;
+
+function decelerationFlingCurve(velocity) {
+  const initial = velocity / 1000;
+  const k = Math.log(IOS_DECELERATION_RATE);
+  return (elapsed) => {
+    const factor = IOS_DECELERATION_RATE ** elapsed;
+    const speed = initial * factor;
+    // Done once less than half a pixel is left to go.
+    return { offset: (initial * (factor - 1)) / k, velocity: speed, done: Math.abs(speed / k) < 0.5 };
+  };
+}
+
+// Chromium's FlingCurve (ChromeOS): one fixed curve of offset over time; a
+// fling enters it where its speed matches the release speed.
+const FLING_CURVE_ALPHA = -5707.62;
+const FLING_CURVE_BETA = 172;
+const FLING_CURVE_GAMMA = 3.7;
+
+function legacyFlingCurve(velocity) {
+  const positionAt = (t) => FLING_CURVE_ALPHA * Math.exp(-FLING_CURVE_GAMMA * t) - FLING_CURVE_BETA * t - FLING_CURVE_ALPHA;
+  const speedAt = (t) => -FLING_CURVE_ALPHA * FLING_CURVE_GAMMA * Math.exp(-FLING_CURVE_GAMMA * t) - FLING_CURVE_BETA;
+  const timeAt = (speed) => -Math.log((speed + FLING_CURVE_BETA) / (-FLING_CURVE_ALPHA * FLING_CURVE_GAMMA)) / FLING_CURVE_GAMMA;
+  const end = timeAt(0);
+  const startSpeed = Math.min(Math.abs(velocity), speedAt(0));
+  const ratio = velocity / startSpeed;
+  const timeOffset = timeAt(startSpeed);
+  const positionOffset = positionAt(timeOffset);
+  return (elapsed) => {
+    const t = elapsed / 1000 + timeOffset;
+    if (t >= end) return { offset: ratio * (positionAt(end) - positionOffset), velocity: 0, done: true };
+    return { offset: ratio * (positionAt(t) - positionOffset), velocity: (ratio * speedAt(t)) / 1000, done: false };
+  };
+}
+
+// Chromium's PhysicsBasedFlingCurve (Windows, Linux): the distance a constant
+// deceleration of 2.7559e-5 inch/ms² would cover, capped at three viewport
+// heights (more when boosted), covered along a cubic-bezier whose start
+// matches the release speed, over speed / 2300 seconds, at most 2. Chromium
+// takes the inch from the touch screen's own size, which a page can't read; a
+// laptop or tablet touch screen at its default scaling has about 105-135
+// pixels per inch per unit of that scaling, so 120 per device pixel.
+const TOUCH_SCREEN_PPI_PER_DEVICE_PIXEL = 120;
+
+function physicsFlingCurve(velocity, boostMultiplier) {
+  const deceleration = TOUCH_SCREEN_PPI_PER_DEVICE_PIXEL * (window.devicePixelRatio || 1) * 2.7559e-5;
+  const speed = Math.abs(velocity) / 1000;
+  const brake = speed / deceleration;
+  const bound = Math.floor(window.innerHeight * boostMultiplier * 3);
+  const distance = Math.sign(velocity) * Math.min(bound, (speed - deceleration * brake * 0.5) * brake);
+  const duration = Math.min(2, Math.abs(velocity) / 2300) * 1000;
+  const slope = Math.abs((velocity * (duration / 1000)) / distance);
+  let p1x = 0.2;
+  let p1y = 1;
+  if (slope * p1x < 1) p1y = p1x * slope;
+  else p1x = p1y / slope;
+  const p2x = 0.55;
+  const p2y = 1;
+  return (elapsed) => {
+    const x = elapsed / duration;
+    if (x >= 1) return { offset: distance, velocity: 0, done: true };
+    const s = bezierParameterAt(x, p1x, p2x);
+    return {
+      offset: distance * bezierPoint(s, p1y, p2y),
+      velocity: (bezierSlope(s, p1y, p2y) / bezierSlope(s, p1x, p2x)) * (distance / duration),
+      done: false,
+    };
+  };
+}
+
+// Whether a touch at target begins inside something within the panel that
+// has a scroll of its own, or takes text input: those keep the browser's own
+// handling.
+function touchStartsInInnerScroller(target, content) {
+  for (let el = target instanceof Element ? target : null; el && el !== content; el = el.parentElement) {
+    if (el.matches("input, textarea, select")) return true;
+    if (el.scrollHeight <= el.clientHeight + 1) continue;
+    const overflowY = getComputedStyle(el).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") return true;
+  }
+  return false;
+}
+
+function setupLinkedTouchScroll(panelState, content) {
+  let gesture = null;
+  // A press that turned out a drag, or a tap that stopped a fling, mustn't go
+  // on to pick a verse: the click it may still produce is swallowed.
+  let swallowClickBefore = 0;
+
+  content.addEventListener("click", (event) => {
+    if (event.timeStamp > swallowClickBefore) return;
+    swallowClickBefore = 0;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+
+  const record = (event) => {
+    const list = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
+    for (const sample of list.length ? list : [event]) {
+      const last = gesture.samples[gesture.samples.length - 1];
+      // Chromium's tracker forgets a finger that sat still for 40ms.
+      if (last && sample.timeStamp - last.time >= 40) gesture.samples.length = 0;
+      gesture.samples.push({ time: sample.timeStamp, y: sample.clientY });
+      if (gesture.samples.length > 20) gesture.samples.shift();
+    }
+  };
+
+  const follow = (delta, time) => {
+    const motion = gesture.motion;
+    const max = Math.max(0, content.scrollHeight - content.clientHeight);
+    motion.target = Math.min(max, Math.max(0, motion.target + delta));
+    if (delta) noteBoostScrollUpdate(delta, time);
+  };
+
+  const startDrag = (event, dx, dy) => {
+    const distance = Math.hypot(dx, dy);
+    gesture.motion = startLinkedMotion(panelState.linkGroupId, {
+      kind: "follow",
+      reference: content,
+      target: content.scrollTop,
+      released: false,
+      sample() {
+        return { position: this.target, velocity: 0, done: this.released };
+      },
+      shift(delta) {
+        this.target += delta;
+      },
+    });
+    // Later moves of this finger come here even off the panel, and its
+    // release can't land on a verse as a click.
+    try {
+      content.setPointerCapture(gesture.pointerId);
+    } catch {
+      // The pointer is already gone.
+    }
+    gesture.lastY = event.clientY;
+    noteBoostScrollBegin(event.timeStamp);
+    // The slop is taken off the first move: the text starts from where it is.
+    follow(-dy * (Math.max(0, distance - gesture.slop) / distance), event.timeStamp);
+  };
+
+  const release = (ended, event) => {
+    const { motion, samples } = ended;
+    if (linkedGlides.get(panelState.linkGroupId) !== motion) return;
+    // The release's own position isn't part of the fit, and a finger held
+    // still for 80ms before lifting flings nothing.
+    const last = samples[samples.length - 1];
+    let fingerVelocity = last && event.timeStamp - last.time < 80
+      ? estimateTouchVelocity(samples, TOUCH_SCROLL_CONFIG.restricted)
+      : 0;
+    fingerVelocity = Math.max(-TOUCH_SCROLL_CONFIG.maxFling, Math.min(TOUCH_SCROLL_CONFIG.maxFling, fingerVelocity));
+    if (Math.abs(fingerVelocity) <= TOUCH_SCROLL_CONFIG.minFling) {
+      motion.released = true;
+      return;
+    }
+    // A finger moving up scrolls the text down.
+    const raw = -fingerVelocity;
+    const velocity = boostTouchFlingVelocity(raw, event.timeStamp);
+    const curve = createTouchFlingCurve(velocity, Math.abs(velocity / raw));
+    // The fling runs from the release, as the browser's does -- but from no
+    // further back than about a frame, whatever clock the event was stamped
+    // by (one stamped late in the past would start it with a jump).
+    const now = performance.now();
+    const released = now - Math.min(20, Math.max(0, now - event.timeStamp));
+    startLinkedMotion(panelState.linkGroupId, {
+      kind: "fling",
+      reference: content,
+      from: motion.target,
+      lastTop: motion.lastTop,
+      sample(now) {
+        const course = curve(Math.max(0, now - released));
+        if (touchFlingBoost.start) touchFlingBoost.current = course.velocity * 1000;
+        return { position: this.from + course.offset, velocity: course.velocity, done: course.done };
+      },
+      shift(delta) {
+        this.from += delta;
+      },
+    });
+  };
+
+  // The finger let go, was taken by the browser, or lost: the group stays
+  // where it left it.
+  const drop = () => {
+    if (gesture?.motion && linkedGlides.get(panelState.linkGroupId) === gesture.motion) {
+      gesture.motion.released = true;
+    }
+    gesture = null;
+  };
+
+  content.addEventListener("pointerdown", (event) => {
+    swallowClickBefore = 0;
+    if (event.pointerType === "mouse") return;
+    // A second finger: a pinch, not this drag.
+    if (!event.isPrimary) {
+      drop();
+      return;
+    }
+    gesture = null;
+    // Not linkedGlideApplies: once the touch-action is on, the browser won't
+    // pan this panel even mid-nudge, so the drag is the page's to move.
+    if (!content.classList.contains("linked-touch-scroll") || !linkedScrollTakeover(panelState)) return;
+    if (touchStartsInInnerScroller(event.target, content)) return;
+    const stopped = motionsStoppedByPress.get(panelState.linkGroupId);
+    gesture = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startTime: event.timeStamp,
+      lastY: event.clientY,
+      samples: [{ time: event.timeStamp, y: event.clientY }],
+      slop: mobileLayout.matches ? TOUCH_LAYOUT_SLOP : TOUCH_SCROLL_CONFIG.slop,
+      stoppedFling: stopped?.kind === "fling" && stopped.timeStamp === event.timeStamp,
+      motion: null,
+      ignored: false,
+    };
+  });
+
+  content.addEventListener("pointermove", (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId || gesture.ignored) return;
+    record(event);
+    if (!gesture.motion) {
+      const dx = event.clientX - gesture.startX;
+      const dy = event.clientY - gesture.startY;
+      const crossed = mobileLayout.matches
+        ? Math.max(Math.abs(dx), Math.abs(dy)) >= gesture.slop
+        : Math.hypot(dx, dy) > gesture.slop;
+      if (!crossed) return;
+      // Sideways is the panel row's swipe, or the browser's own pan; a press
+      // held this long is a long press; and a panel no longer linked by now
+      // is left be.
+      if (
+        Math.abs(dx) > Math.abs(dy)
+        || event.timeStamp - gesture.startTime >= TOUCH_LONG_PRESS_MS
+        || !linkedScrollTakeover(panelState)
+      ) {
+        gesture.ignored = true;
+        return;
+      }
+      startDrag(event, dx, dy);
+      return;
+    }
+    // Something else has taken the group over (a navigation, say): this
+    // finger no longer moves it.
+    if (linkedGlides.get(panelState.linkGroupId) !== gesture.motion) {
+      gesture.ignored = true;
+      return;
+    }
+    const delta = gesture.lastY - event.clientY;
+    gesture.lastY = event.clientY;
+    follow(delta, event.timeStamp);
+  });
+
+  content.addEventListener("pointerup", (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const ended = gesture;
+    gesture = null;
+    if (ended.motion) {
+      if (!ended.ignored) release(ended, event);
+      swallowClickBefore = event.timeStamp + 400;
+    } else if (ended.stoppedFling && event.timeStamp - ended.startTime < TOUCH_LONG_PRESS_MS) {
+      swallowClickBefore = event.timeStamp + 400;
+    }
+  });
+
+  // The browser took the touch (a pinch, a sideways pan), or the capture went
+  // astray: no pointerup is coming for this finger.
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    content.addEventListener(type, (event) => {
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      // Handing the capture from the verse touched to the panel (startDrag)
+      // has the verse report losing it.
+      if (type === "lostpointercapture" && event.target !== content) return;
+      drop();
+    });
+  }
+}
 
 // Linked panels can each show a different set of translations (see
 // linkToPanel's own comment), so the *same* verse can naturally need a
@@ -9978,6 +10747,11 @@ function scheduleGroupRowHeightSync(groupId) {
       pendingGroupScrollAlignment.delete(groupId);
       alignGroupScroll(groupId, alignTo);
     }
+    // The rows' new heights change how tall the text is, which the stand-in
+    // scrollbars' thumbs follow.
+    for (const panel of state.panels) {
+      if (panel.linkGroupId === groupId) refreshLinkedScrollTakeover(panel);
+    }
   });
 }
 
@@ -10043,6 +10817,10 @@ function updateLinkModeControls(panelState) {
     if (linkedHidingNeedsClearing(panelState)) clearLinkedPartnersHiding(panelState);
     else syncPersistedPanelWidth(elements.panel, panelState);
   }
+  // Linked or not, and showing text or a study tool, decides whether its
+  // scrolling is the group's to drive (see refreshLinkedScrollTakeover). Runs
+  // on every render, as well as on a link or unlink.
+  scheduleLinkedScrollRefresh();
 }
 
 // The link icon's own click is exactly the reading-mode toggle's own

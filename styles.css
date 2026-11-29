@@ -1034,6 +1034,47 @@ input:focus {
   box-shadow: inset 0 0 0 2px rgba(40, 79, 67, 0.3);
 }
 
+/* A linked panel's scrollbar, as the reader sees and drags it, is a stand-in
+   (see mirrorScrollProxy in app.js): this narrow scroller, in .panel-content's
+   own grid cell and laid over its scrollbar -- exactly as wide as that
+   scrollbar's gutter (set by the script) and as tall as the panel -- around a
+   spacer as tall as the panel's text, so its thumb sits and sizes just as the
+   panel's own would, drawn with the same scrollbar-width and -color. The
+   panel's own scrollbar stays underneath, keeping the text exactly as wide,
+   painted transparent. Not positioned and with no z-index, it paints just over
+   .panel-content and under everything positioned over the panel. */
+.panel-scroll-proxy {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: end;
+  align-self: stretch;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--muted-faint) transparent;
+  scrollbar-width: thin;
+}
+
+.panel-scroll-proxy[hidden] {
+  display: none;
+}
+
+.panel-scroll-proxy > div {
+  width: 1px;
+}
+
+.panel-content.scrollbar-proxied {
+  scrollbar-color: transparent transparent;
+}
+
+/* A linked panel's vertical touch drags come to the page, which moves the
+   whole group with the finger (see setupLinkedTouchScroll in app.js): the
+   browser keeps only sideways panning and pinch zoom here. */
+.panel-content.linked-touch-scroll {
+  touch-action: pan-x pinch-zoom;
+}
+
 /* caret-color is inherited -- .panel-content/.lookup-dialog/.copy-dialog's
    own caret-color: transparent (meant only to hide the meaningless
    caret their own container-level focus shows) otherwise silently
@@ -5156,6 +5197,12 @@ body * {
     scrollbar-width: thin;
     touch-action: pan-y pinch-zoom;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* Sideways drags here are the panel row's swipe (setupPanelSwipe), never
+     the browser's, so a linked panel leaves it nothing to pan at all. */
+  .panel-content.linked-touch-scroll {
+    touch-action: pinch-zoom;
   }
 
   .swiping-panels .panel-content {
