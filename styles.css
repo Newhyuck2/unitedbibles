@@ -6616,6 +6616,15 @@ body * {
   stroke-width: 1.7;
 }
 
+/* The page-mode icons' shaded pages (the left one for one column, both for
+   two): a light tint of the icon's own color -- gray, or the accent green
+   while lit -- under the outline. */
+.panel-page-mode-control svg .page-icon-fill {
+  fill: currentColor;
+  fill-opacity: 0.3;
+  stroke: none;
+}
+
 /* Too narrow a panel for two page columns (see twoPageColumnsFit), or a
    linked panel for either: faded like the popup's other disabled icons. */
 .panel-page-mode-control button:disabled,

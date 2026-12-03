@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-87" />
+    <meta name="asset-version" content="20261001-88" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-87" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-88" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1474,19 +1474,23 @@
                        the same pill as the verse-layout pair, but either icon
                        can be off (the panel then scrolls). Each icon is an open
                        book -- two pages meeting at the spine, each page's top
-                       and bottom edge an arch (^) -- with three lines of text on
-                       its left page (one column) or on both (two columns). -->
+                       and bottom edge an arch (^) -- with its left page shaded
+                       (one column) or both pages shaded (two columns), in a
+                       light tint of the icon's own color (.page-icon-fill). -->
                   <div class="panel-page-mode-control" role="group" aria-label="Page mode">
                     <button class="panel-page-mode-one" type="button" aria-label="Page mode, one column" aria-pressed="false">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M12 5.6C9.92 2.9 4.2 2.9 1.6 5.1V20.3C4.2 18.1 9.92 18.1 12 20.8C14.08 18.1 19.8 18.1 22.4 20.3V5.1C19.8 2.9 14.08 2.9 12 5.6Z" stroke-linejoin="round"></path>
-                        <path d="M12 5.6V20.8M4.3 8.2H9.5M4.3 11.4H9.5M4.3 14.6H9.5" stroke-linecap="round"></path>
+                        <path class="page-icon-fill" d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7Z"></path>
+                        <path d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7C14 17.1 19.5 17.1 22 19.3V5.8C19.5 3.6 14 3.6 12 6.2Z" stroke-linejoin="round"></path>
+                        <path d="M12 6.2v13.5" stroke-linecap="round"></path>
                       </svg>
                     </button>
                     <button class="panel-page-mode-two" type="button" aria-label="Page mode, two columns" aria-pressed="false">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M12 5.6C9.92 2.9 4.2 2.9 1.6 5.1V20.3C4.2 18.1 9.92 18.1 12 20.8C14.08 18.1 19.8 18.1 22.4 20.3V5.1C19.8 2.9 14.08 2.9 12 5.6Z" stroke-linejoin="round"></path>
-                        <path d="M12 5.6V20.8M4.3 8.2H9.5M4.3 11.4H9.5M4.3 14.6H9.5M14.5 8.2H19.7M14.5 11.4H19.7M14.5 14.6H19.7" stroke-linecap="round"></path>
+                        <path class="page-icon-fill" d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7Z"></path>
+                        <path class="page-icon-fill" d="M12 6.2C14 3.6 19.5 3.6 22 5.8V19.3C19.5 17.1 14 17.1 12 19.7Z"></path>
+                        <path d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7C14 17.1 19.5 17.1 22 19.3V5.8C19.5 3.6 14 3.6 12 6.2Z" stroke-linejoin="round"></path>
+                        <path d="M12 6.2v13.5" stroke-linecap="round"></path>
                       </svg>
                     </button>
                   </div>
@@ -1723,6 +1727,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-87"></script>
+    <script type="module" src="./app.js?v=20261001-88"></script>
   </body>
 </html>
