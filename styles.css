@@ -4901,6 +4901,16 @@ body * {
   border-radius: 11px 11px 0 0;
 }
 
+/* The text box's bottom corners take the panel's own curve (its 12px radius
+   less its 1px border, as the header's top corners do) -- the box is what
+   clips the verses (a scroller, or a page's clip), so a verse's divider line,
+   or a selected verse's tint, scrolling through a bottom corner now ends at
+   the panel's rounded edge instead of poking out past it. */
+.panel-content {
+  border-bottom-left-radius: 11px;
+  border-bottom-right-radius: 11px;
+}
+
 .translation-line {
   grid-template-columns: 42px minmax(0, 1fr);
 }
@@ -5573,6 +5583,12 @@ body * {
      regardless of the stored preference. This just hides the now-useless
      control for picking a mode that can't actually show here. */
   .panel-verse-layout-control {
+    display: none !important;
+  }
+
+  /* Two page columns never fit a phone held upright (see twoPageColumnsFit),
+     so their icon isn't offered at all; the pill keeps the one-column one. */
+  .panel-page-mode-two {
     display: none !important;
   }
 }
@@ -6550,8 +6566,11 @@ body * {
    ink, not the individually-32x32-boxed look the other three items in
    this popup use), but each icon's own drawn size/stroke matches
    .panel-reading-mode-toggle svg's below exactly, same 32px height as the
-   items beside it so the row stays visually level. */
-.panel-verse-layout-control {
+   items beside it so the row stays visually level. The page-mode pair right
+   after it (one column / two columns, see setPageMode) is the same pill --
+   only either of its icons can be off, and the two-column one disabled. */
+.panel-verse-layout-control,
+.panel-page-mode-control {
   display: flex;
   align-items: center;
   height: 32px;
@@ -6561,7 +6580,8 @@ body * {
   background: var(--surface-strong);
 }
 
-.panel-verse-layout-control button {
+.panel-verse-layout-control button,
+.panel-page-mode-control button {
   display: grid;
   width: 29px;
   height: 28px;
@@ -6573,23 +6593,36 @@ body * {
   color: var(--muted);
 }
 
-.panel-verse-layout-control button:hover {
+.panel-verse-layout-control button:hover,
+.panel-page-mode-control button:hover {
   background: var(--hover-bg);
 }
 
 .panel-verse-layout-control button.selected,
-.panel-verse-layout-control button.selected:hover {
+.panel-verse-layout-control button.selected:hover,
+.panel-page-mode-control button.selected,
+.panel-page-mode-control button.selected:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.panel-verse-layout-control svg {
+.panel-verse-layout-control svg,
+.panel-page-mode-control svg {
   width: 20px;
   height: 20px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-width: 1.7;
+}
+
+/* Too narrow a panel for two page columns (see twoPageColumnsFit), or a
+   linked panel for either: faded like the popup's other disabled icons. */
+.panel-page-mode-control button:disabled,
+.panel-page-mode-control button:disabled:hover {
+  background: transparent;
+  cursor: default;
+  opacity: 0.28;
 }
 
 /* Sized and bordered to match .translation-picker-toggle (the add-version
@@ -6599,7 +6632,6 @@ body * {
    toggle's own open-state border/fill. Shared by all three of this popup's
    own buttons -- per explicit request, each must be exactly this size. */
 .panel-reading-mode-toggle,
-.panel-page-mode-toggle,
 .panel-link-mode-toggle,
 .panel-translation-name-toggle {
   display: grid;
@@ -6614,7 +6646,6 @@ body * {
 }
 
 .panel-reading-mode-toggle:hover,
-.panel-page-mode-toggle:hover,
 .panel-link-mode-toggle:hover,
 .panel-translation-name-toggle:hover {
   border-color: var(--line-strong);
@@ -6622,7 +6653,6 @@ body * {
 }
 
 .panel-reading-mode-toggle svg,
-.panel-page-mode-toggle svg,
 .panel-link-mode-toggle svg,
 .panel-translation-name-toggle svg {
   width: 20px;
@@ -6635,8 +6665,6 @@ body * {
 
 .panel-reading-mode-toggle.selected,
 .panel-reading-mode-toggle.selected:hover,
-.panel-page-mode-toggle.selected,
-.panel-page-mode-toggle.selected:hover,
 .panel-link-mode-toggle.selected,
 .panel-link-mode-toggle.selected:hover,
 .panel-translation-name-toggle.selected,
@@ -6656,7 +6684,6 @@ body * {
 }
 
 .panel-reading-mode-toggle:disabled,
-.panel-page-mode-toggle:disabled,
 .panel-link-mode-toggle:disabled,
 .panel-translation-name-toggle:disabled {
   cursor: default;
@@ -6729,7 +6756,7 @@ body * {
 }
 
 .bible-panel.reading-mode-active .panel-more-menu .panel-link-mode-toggle,
-.bible-panel.reading-mode-active .panel-more-menu .panel-page-mode-toggle,
+.bible-panel.reading-mode-active .panel-more-menu .panel-page-mode-control,
 .bible-panel.reading-mode-active .panel-more-menu .panel-translation-name-toggle,
 .bible-panel.reading-mode-active .panel-more-menu .panel-verse-layout-control {
   display: none;
@@ -7017,6 +7044,53 @@ body * {
 .bible-panel.page-mode-active.page-overflowing .panel-content {
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+/* A page's frame (see buildPageSpread): one column, or two side by side with
+   a 25px gutter between them (PAGE_COLUMN_GAP in app.js) and a hairline down
+   its middle, the right column going on where the left one ends. The frame is
+   as tall as the page's room (set inline), so that hairline runs its whole
+   height. Each column is laid out like the panel itself would be, only
+   narrower: its verse rows keep their own padding, number gutter and
+   dividers, and its first row drops its top divider (the first-child rules). */
+.page-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.page-spread--two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 25px;
+  background: linear-gradient(var(--hairline), var(--hairline)) center top / 1px 100% no-repeat;
+}
+
+.page-column {
+  min-width: 0;
+}
+
+/* Side-by-side versions on a two-column page: the names row over the verses
+   repeats over each page column (see renderPanelBody), split by the same
+   gutter, each half padded like a verse row so its names stand right over
+   their columns. */
+.bible-panel[data-verse-layout="columns"] .panel-column-header.panel-column-header--pages {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 25px;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.panel-column-header-page {
+  display: grid;
+  grid-template-columns: repeat(var(--translation-count, 1), minmax(0, 1fr));
+  gap: 16px;
+  padding: 0 6px 0 31px;
+}
+
+@media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
+  .panel-column-header-page {
+    padding-left: 39px;
+  }
 }
 
 /* The row heading a chapter's first verse on a page (see

@@ -880,7 +880,7 @@ function freshState() {
       originalLanguageHiddenParts: [],
       activeStudyTool: null,
       readingMode: false,
-      pageMode: false,
+      pageMode: 0,
       translationNamesShown: true,
       verseLayout: "stacked",
       history: [{ book: 0, chapter: 1, verse: 1 }],
@@ -1054,9 +1054,11 @@ function sanitizeState() {
         : [];
       const readingMode = Boolean(panel.readingMode);
       const linkGroupId = Number.isInteger(panel.linkGroupId) && panel.linkGroupId >= 0 ? panel.linkGroupId : null;
-      // Page mode and linking exclude each other the way reading mode and
-      // linking do (see pageModeEligible): a linked save keeps its link.
-      const pageMode = Boolean(panel.pageMode) && linkGroupId == null;
+      // Page mode: 0 off, 1 or 2 columns (a save from before two columns
+      // existed holds true for one). It and linking exclude each other the way
+      // reading mode and linking do (see pageModeEligible): a linked save keeps
+      // its link.
+      const pageMode = linkGroupId != null || !panel.pageMode ? 0 : panel.pageMode === 2 ? 2 : 1;
       // Defaults true (shown) for both a fresh panel and an older save from
       // before this toggle existed -- explicit false is the only way to
       // end up hidden, matching the toggle's own default-on state (see the
@@ -4601,7 +4603,8 @@ function createPanelElement(panelState) {
   const verseLayoutColumnsEl = fragment.querySelector(".panel-verse-layout-columns");
   const columnHeaderEl = fragment.querySelector(".panel-column-header");
   const readingModeToggleEl = fragment.querySelector(".panel-reading-mode-toggle");
-  const pageModeToggleEl = fragment.querySelector(".panel-page-mode-toggle");
+  const pageModeOneEl = fragment.querySelector(".panel-page-mode-one");
+  const pageModeTwoEl = fragment.querySelector(".panel-page-mode-two");
   const linkModeToggleEl = fragment.querySelector(".panel-link-mode-toggle");
   const translationNameToggleEl = fragment.querySelector(".panel-translation-name-toggle");
   const moreControlEl = fragment.querySelector(".panel-more-control");
@@ -4805,8 +4808,17 @@ function createPanelElement(panelState) {
   verseLayoutStackedEl.addEventListener("click", () => setPanelVerseLayout(panelState, "stacked"));
   verseLayoutColumnsEl.addEventListener("click", () => setPanelVerseLayout(panelState, "columns"));
   // Page mode is the same kind as the layout pair: it only changes how this
-  // panel shows its text, applied on the spot, so the popup stays open.
-  pageModeToggleEl.addEventListener("click", () => togglePageMode(panelState));
+  // panel shows its text, applied on the spot, so the popup stays open. Unlike
+  // that pair either icon can be off: pressing the one that is lit turns page
+  // mode off (the panel scrolls again), pressing the other switches to it.
+  pageModeOneEl.addEventListener("click", () => {
+    const showingOne = Boolean(panelState.pageMode) && pageColumnsOf(panelState) === 1;
+    setPageMode(panelState, showingOne ? 0 : 1);
+  });
+  pageModeTwoEl.addEventListener("click", () => {
+    const showingTwo = Boolean(panelState.pageMode) && pageColumnsOf(panelState) === 2;
+    setPageMode(panelState, showingTwo ? 0 : 2);
+  });
   readingModeToggleEl.addEventListener("click", () => {
     closePanelMoreMenu();
     toggleReadingMode(panelState);
@@ -4981,7 +4993,8 @@ function createPanelElement(panelState) {
     verseLayoutColumns: verseLayoutColumnsEl,
     columnHeader: columnHeaderEl,
     readingModeToggle: readingModeToggleEl,
-    pageModeToggle: pageModeToggleEl,
+    pageModeOne: pageModeOneEl,
+    pageModeTwo: pageModeTwoEl,
     linkModeToggle: linkModeToggleEl,
     translationNameToggle: translationNameToggleEl,
     moreControl: moreControlEl,
@@ -5013,6 +5026,8 @@ function createPanelElement(panelState) {
     if (panelState.linkGroupId != null) scheduleGroupRowHeightSync(panelState.linkGroupId);
     // ...and its scrollbar's size and gutter, which the stand-in follows.
     scheduleLinkedScrollRefresh();
+    // ...and whether it is wide enough for two page columns (see twoPageColumnsFit).
+    updatePageModeControls(panelState);
   });
   actionBarResizeObserver.observe(panel);
   panelElements.get(id).actionBarResizeObserver = actionBarResizeObserver;
@@ -5128,7 +5143,7 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
     activeStudyTool: null,
     readingMode: false,
     // Starts on the scrolling chapter, as it starts out of reading mode.
-    pageMode: false,
+    pageMode: 0,
     translationNamesShown: source?.translationNamesShown ?? true,
     verseLayout: source?.verseLayout === "columns" ? "columns" : "stacked",
   };
@@ -6013,12 +6028,23 @@ async function loadPanel(panelState, targetVerse = null) {
   elements.panel.dataset.requestKey = requestKey;
   clearPanelSelection(panelState);
   clearWordLookup(panelState);
-  elements.content.innerHTML = '<div class="panel-message">Loading…</div>';
+  // A page on screen stays there until the next one is ready to take its
+  // place whole (see renderPage) -- turning a page never flashes "Loading…".
+  const paging = isPaging(panelState);
+  if (!paging || !elements.content.querySelector(".verse-group")) {
+    elements.content.innerHTML = '<div class="panel-message">Loading…</div>';
+  }
   updatePanelControls(panelState);
 
   try {
     const data = await getChapter(panelState.book, panelState.chapter);
     if (elements.panel.dataset.requestKey !== requestKey) return false;
+    // ...and with every chapter it is likely to run into fetched before it is
+    // laid out, so a page reaching into the next chapter shows both at once.
+    if (paging) {
+      await preparePageData(panelState, panelState.book, panelState.chapter, panelState.pageBackward ? -1 : 1);
+      if (elements.panel.dataset.requestKey !== requestKey) return false;
+    }
     panelState.data = data;
     panelState.verse = targetVerse || 1;
     panelState.scrollTargetVerse = panelState.verse;
@@ -6060,10 +6086,12 @@ async function goToPassage(panelState, passage, { record = true, page = null } =
   if (chapterChanged) {
     loaded = await loadPanel(panelState, target.verse);
   } else if (isPaging(panelState)) {
-    // A page isn't scrolled to its passage: it's laid out from it afresh, and a
-    // selection on the old page goes with it.
+    // A page isn't scrolled to its passage: it's laid out from it afresh (with
+    // the chapters it runs into fetched first, see loadPanel), and a selection
+    // on the old page goes with it.
     clearPanelSelection(panelState);
     clearWordLookup(panelState);
+    await preparePageData(panelState, panelState.book, panelState.chapter, panelState.pageBackward ? -1 : 1);
     renderPanelBody(panelState);
   } else {
     updatePanelControls(panelState);
@@ -7679,18 +7707,24 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
   return group;
 }
 
-// ---- Page mode (the "..." popup's open-book icon) ---------------------------
+// ---- Page mode (the "..." popup's open-book icons) --------------------------
 // The panel shows one page at a time instead of a scrolling chapter: as many
 // whole verses as fit its height at the current font size, starting from the
 // verse its selectors are on, and none past them -- the panel never scrolls.
 // The chevrons that step chapters (.chapter-jump) turn the page instead. A page
-// runs on from one chapter into the next; every chapter's first verse is headed
-// by a row of its own with the chapter's number, where the verse numbers stand,
-// in reading mode's chapter-number type (see buildPageChapterHeading). A page
-// never runs past the end of a book, so every book starts a page of its own at
-// 1:1. A page is held by its first verse -- panelState.chapter/verse, which
-// the selectors show -- and, once it was turned to backwards, by its last one
-// too (pageEnd), so turning back and then forward lands on the very same page.
+// is one column, or two side by side (pageMode 1 or 2) -- the right one going
+// on from where the left one ends. A page runs on from one chapter into the
+// next; every chapter's first verse is headed by a row of its own with the
+// chapter's number, where the verse numbers stand, in reading mode's
+// chapter-number type (see buildPageChapterHeading). A page never runs past the
+// end of a book, so every book starts a page of its own at 1:1. A page is held
+// by its first verse -- panelState.chapter/verse, which the selectors show --
+// and, once it was turned to backwards, by its last one too (pageEnd), so
+// turning back and then forward lands on the very same page. A page is only
+// ever shown whole: one still missing a chapter it reaches into (or that
+// chapter's original-language words) leaves the page before it on screen
+// until everything has come in (see renderPage), and the chapters a page is
+// likely to need are fetched before it is laid out (see preparePageData).
 // Turning a page is a move of the panel like any other (it lets go of the TSK
 // view's own passage, see goToPassage), but the history keeps one entry for
 // the pages read in a row (see syncPageHistory).
@@ -7698,6 +7732,13 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // Verses built and measured at a time: a page stops building once it is full,
 // rather than building a whole long chapter for the few verses that fit.
 const PAGE_BUILD_BATCH = 8;
+
+// Two page columns need at least this much room each, plus the gutter between
+// them (the column gap of .page-spread--two in styles.css) -- a narrower panel
+// has its two-column icon disabled, and one set to two columns shows one until
+// it is widened again. A phone in portrait never offers two.
+const PAGE_COLUMN_MIN_WIDTH = 300;
+const PAGE_COLUMN_GAP = 25;
 
 // Only excluded while linked, as reading mode is (see readingModeEligible): a
 // linked group scrolls as one, its rows evened out across its panels, which a
@@ -7713,14 +7754,32 @@ function isPaging(panelState) {
     && !panelState.readingMode && !panelState.activeStudyTool;
 }
 
+function twoPageColumnsFit(panelState) {
+  if (phonePortraitLayout.matches) return false;
+  const elements = panelElements.get(panelState.id);
+  return Boolean(elements) && elements.panel.clientWidth >= PAGE_COLUMN_MIN_WIDTH * 2 + PAGE_COLUMN_GAP;
+}
+
+// How many columns a page has right now: two when the panel is set to two and
+// has the room, one otherwise.
+function pageColumnsOf(panelState) {
+  return panelState.pageMode === 2 && twoPageColumnsFit(panelState) ? 2 : 1;
+}
+
+// The pair's lit icon is the number of columns actually shown -- the
+// one-column icon while a panel set to two is too narrow for them -- so
+// pressing a lit icon always turns page mode off.
 function updatePageModeControls(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
   const eligible = pageModeEligible(panelState);
-  const on = eligible && Boolean(panelState.pageMode);
-  elements.pageModeToggle.disabled = !eligible;
-  elements.pageModeToggle.classList.toggle("selected", on);
-  elements.pageModeToggle.setAttribute("aria-pressed", String(on));
+  const columns = eligible && panelState.pageMode ? pageColumnsOf(panelState) : 0;
+  elements.pageModeOne.disabled = !eligible;
+  elements.pageModeTwo.disabled = !eligible || !twoPageColumnsFit(panelState);
+  elements.pageModeOne.classList.toggle("selected", columns === 1);
+  elements.pageModeTwo.classList.toggle("selected", columns === 2);
+  elements.pageModeOne.setAttribute("aria-pressed", String(columns === 1));
+  elements.pageModeTwo.setAttribute("aria-pressed", String(columns === 2));
 }
 
 // The first verse whose row shows more than a sliver at the top of the
@@ -7735,32 +7794,48 @@ function topVisibleVerse(panelState) {
   return null;
 }
 
-function togglePageMode(panelState) {
+// Page mode off (0), or on with one or two columns. Turned on, the first page
+// opens on the verse the reader had scrolled to, which the selectors then show
+// (one just picked from them is that verse already); turned off, the page's
+// first verse goes to the top of the scrolling chapter. Switching between one
+// and two columns keeps the page's first verse.
+async function setPageMode(panelState, mode) {
   if (!pageModeEligible(panelState)) return;
-  const turningOn = !panelState.pageMode;
-  // The first page opens on the verse the reader had scrolled to, which the
-  // selectors then show (one just picked from them is that verse already).
+  const wasOn = Boolean(panelState.pageMode);
+  const turningOn = !wasOn && mode > 0;
+  const turningOff = wasOn && mode === 0;
   if (turningOn && !panelState.readingMode && !panelState.activeStudyTool) {
     const top = topVisibleVerse(panelState);
     if (top != null) panelState.verse = top;
   }
-  panelState.pageMode = turningOn;
+  panelState.pageMode = mode;
   resetPageRun(panelState);
   // A selection or a picked word belongs to rows about to be built afresh --
   // on a page, maybe from another chapter (see selectionChapterOf).
-  clearPanelSelection(panelState);
-  clearWordLookup(panelState);
-  // Back on the scrolling chapter, the page's first verse is at the top.
-  if (!turningOn) panelState.scrollTargetVerse = panelState.verse;
+  if (turningOn || turningOff) {
+    clearPanelSelection(panelState);
+    clearWordLookup(panelState);
+  }
+  if (turningOff) {
+    panelState.scrollTargetVerse = panelState.verse;
+    panelState.pagePending = false;
+  }
   saveState();
+  updatePageModeControls(panelState);
+  if (mode > 0 && isPaging(panelState)) {
+    await preparePageData(panelState, panelState.book, panelState.chapter, 1);
+    // Another press came in while that was being fetched: it renders.
+    if (panelState.pageMode !== mode) return;
+  }
   renderPanelBody(panelState);
   if (turningOn) syncPageHistory(panelState);
 }
 
 // Lets go of what holds the current page beyond its first verse -- its set
 // last verse, and the trail of pages turned (see turnPage) -- so the page is
-// laid out afresh from that verse: for page mode's turning on or off, and for
-// a new text size or panel size, which every page so far was laid out for.
+// laid out afresh from that verse: for page mode's turning on, off or to
+// another number of columns, and for a new text size or panel size, which
+// every page so far was laid out for.
 function resetPageRun(panelState) {
   panelState.pageEnd = null;
   panelState.pageBackward = false;
@@ -7794,10 +7869,30 @@ function pageOriginalLanguageIds(panelState) {
   ));
 }
 
+// Fetches what a page starting (direction 1) or ending (direction -1) in
+// `chapter` of `book` will most likely need -- that chapter and the two after
+// it (or before it) in the book, with the words of every original-language
+// chip the page shows (HEB or GRK as that book's testament has it, see
+// syncOriginalLanguageForTestament) -- so the page lays out at once, all its
+// chapters together. Never rejects: whatever didn't come in is fetched again
+// when the page asks for it (see pageChapterSource).
+async function preparePageData(panelState, book, chapter, direction) {
+  const last = manifest.books[book].chapters;
+  const chapters = [0, 1, 2].map((step) => chapter + step * direction).filter((item) => item >= 1 && item <= last);
+  const testamentOriginal = originalLanguageForTestament(testamentForBook(book));
+  const ids = [...new Set(pageOriginalLanguageIds(panelState).map((id) => (
+    EXCLUSIVE_ORIGINAL_LANGUAGE_IDS.includes(id) ? testamentOriginal : id
+  )))].filter((id) => originalLanguageCovers(id, book));
+  await Promise.allSettled(chapters.flatMap((item) => [
+    getChapter(book, item),
+    ...ids.map((id) => getInterlinearChapter(book, item, id)),
+  ]));
+}
+
 // Fetches what a page is missing (once per key at a time) and lays the page
 // out again when it is in -- if the panel is still paging the same book. A
 // fetch that fails is not retried by the page itself: the page just ends where
-// that data would have begun, until the panel moves (see goToPassage).
+// that chapter would have begun, until the panel moves (see goToPassage).
 function requestPageData(panelState, key, load) {
   panelState.pageFetches ??= new Set();
   if (panelState.pageFetches.has(key) || panelState.pageFetchFailed?.has(key)) return;
@@ -7816,8 +7911,9 @@ function requestPageData(panelState, key, load) {
 
 // What a page needs from one chapter of the panel's book: its verses, and the
 // words of every original-language chip it shows -- or null while any of that
-// is still on its way, a chapter's verses only ever being laid out whole (the
-// words arriving later would make its rows taller, and the page too long).
+// is still on its way (a chapter's verses only ever being laid out whole: the
+// words arriving later would make its rows taller, and the page too long), or
+// { unavailable } for a chapter that couldn't be fetched (the page ends there).
 function pageChapterSource(panelState, chapter) {
   const { book } = panelState;
   const key = `${book}:${chapter}`;
@@ -7829,6 +7925,7 @@ function pageChapterSource(panelState, chapter) {
   const kept = panelState.pageSources?.get(key) ?? panelState.pageSourcesBefore?.get(key);
   const data = own ? panelState.data : chapterCache.get(key) ?? kept?.data;
   if (!data) {
+    if (panelState.pageFetchFailed?.has(key)) return { chapter, unavailable: true };
     requestPageData(panelState, key, () => getChapter(book, chapter));
     return null;
   }
@@ -7890,8 +7987,26 @@ function pageMetrics(content) {
   };
 }
 
-function placePendingNoteIcons(content) {
-  for (const icon of content.querySelectorAll(".verse-note-icon--pending")) {
+// A page's frame, put into the text box in place of whatever was there: one
+// column, or two with a gutter (and a hairline down its middle) between them,
+// as tall as the page's room so that hairline runs its whole height.
+function buildPageSpread(content, count, metrics) {
+  const element = document.createElement("div");
+  element.className = "page-spread";
+  element.classList.toggle("page-spread--two", count === 2);
+  element.style.minHeight = `${Math.max(0, metrics.limit)}px`;
+  const columns = Array.from({ length: count }, () => {
+    const column = document.createElement("div");
+    column.className = "page-column";
+    element.append(column);
+    return column;
+  });
+  content.replaceChildren(element);
+  return columns;
+}
+
+function placePendingNoteIcons(container) {
+  for (const icon of container.querySelectorAll(".verse-note-icon--pending")) {
     finalizeVerseNoteIconPlacement(icon);
   }
 }
@@ -7904,48 +8019,61 @@ function passageAfterChapter(book, chapter) {
   return null;
 }
 
-// Drops whatever runs past the page's bottom: the first piece that does and
-// every piece after it. A chapter heading never closes a page -- it goes along
-// with the verse it heads -- but a page always keeps its first verse (and that
-// verse's heading), even one too tall for the page on its own.
-function trimPage(pieces, metrics) {
-  let cut = pieces.findIndex((piece) => piece.el.getBoundingClientRect().bottom - metrics.top > metrics.limit + 0.5);
-  if (cut < 0) return { dropped: null, overflowing: false };
-  while (cut > 0 && pieces[cut - 1].verse == null) cut -= 1;
-  const minimum = Math.min(pieces[0]?.verse == null ? 2 : 1, pieces.length);
-  let overflowing = false;
-  if (cut < minimum) {
-    cut = minimum;
-    overflowing = true;
+// Puts a batch of pieces (verse rows and chapter headings, in reading order) at
+// the end of the page: into the column being filled, and whatever runs past its
+// bottom on into the next column -- a heading always going along with the verse
+// it heads. Returns the first piece the page has no room left for (it and all
+// after it are left off), or null when everything fit. The page's very first
+// verse (and its heading) stays even when it alone is taller than a column; the
+// page then scrolls (see .page-overflowing).
+function placePageBatch(layout, batch) {
+  let moving = batch;
+  for (;;) {
+    const column = layout.columns[layout.index];
+    const placed = layout.placed[layout.index];
+    column.append(...moving.map((piece) => piece.el));
+    placed.push(...moving);
+    placePendingNoteIcons(column);
+    let cut = placed.findIndex((piece) => piece.el.getBoundingClientRect().bottom - layout.metrics.top > layout.metrics.limit + 0.5);
+    if (cut < 0) return null;
+    while (cut > 0 && placed[cut - 1].verse == null) cut -= 1;
+    if (cut === 0 && layout.index === 0) {
+      cut = Math.min(placed[0].verse == null ? 2 : 1, placed.length);
+      layout.overflowing = true;
+      if (cut >= placed.length) return null;
+    }
+    const left = placed.splice(cut);
+    for (const piece of left) piece.el.remove();
+    if (layout.index >= layout.columns.length - 1) return left[0];
+    layout.index += 1;
+    moving = left;
   }
-  const dropped = pieces[cut] ?? null;
-  for (const piece of pieces.splice(cut)) piece.el.remove();
-  return { dropped, overflowing };
 }
 
 // A page from its first verse down: chapter after chapter of the book, a few
-// verses at a time, until the next one doesn't fit, the page's last verse
-// (pageEnd) is passed, or the book ends.
-function buildPageForward(panelState, content, enabled, metrics) {
+// verses at a time, column after column, until the next verse doesn't fit, the
+// page's last verse (pageEnd) is passed, or the book ends.
+function buildPageForward(panelState, content, enabled, metrics, columnCount) {
   const { book } = panelState;
   const lastChapter = manifest.books[book].chapters;
-  const pieces = [];
   let chapter = panelState.chapter;
   let fromVerse = panelState.verse;
   // A last verse before the first can't be meant (nothing sets one, but a
   // page with no verses on it would have nowhere to turn to).
   const end = panelState.pageEnd;
   const cap = end && (end.chapter > chapter || (end.chapter === chapter && end.verse >= fromVerse)) ? end : null;
-  let overflowing = false;
+  const columns = buildPageSpread(content, columnCount, metrics);
+  const layout = { columns, index: 0, placed: columns.map(() => []), metrics, overflowing: false };
   let pending = false;
   let next = null;
   for (;;) {
     const source = pageChapterSource(panelState, chapter);
     if (!source) {
-      // Waiting for this chapter: the page so far ends right before it -- or,
-      // with nothing on it yet, has no next page to offer until it's in.
       pending = true;
-      next = pieces.length ? { book, chapter, verse: 1 } : null;
+      break;
+    }
+    if (source.unavailable) {
+      next = { book, chapter, verse: 1 };
       break;
     }
     keepPageSource(panelState, source);
@@ -7967,13 +8095,8 @@ function buildPageForward(panelState, content, enabled, metrics) {
         if (verse === opens) batch.push({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
         batch.push({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse });
       }
-      content.append(...batch.map((piece) => piece.el));
-      placePendingNoteIcons(content);
-      pieces.push(...batch);
-      const trimmed = trimPage(pieces, metrics);
-      overflowing ||= trimmed.overflowing;
-      if (trimmed.dropped) {
-        const { dropped } = trimmed;
+      const dropped = batch.length ? placePageBatch(layout, batch) : null;
+      if (dropped) {
         next = { book, chapter: dropped.chapter, verse: dropped.verse ?? dropped.opens };
         done = true;
       }
@@ -7988,27 +8111,33 @@ function buildPageForward(panelState, content, enabled, metrics) {
     chapter += 1;
     fromVerse = 0;
   }
-  return { pieces, next, overflowing, pending, top: null };
+  return { pieces: layout.placed.flat(), next, overflowing: layout.overflowing, pending };
 }
 
-// A page from its last verse up (pageEnd, set by turning back -- see
-// turnPage): the verses before it, chapter by chapter back toward the book's
-// start, a few at a time until there's more than fits, and then the page is
-// all of them from the earliest that still lets every one fit.
-function buildPageBackward(panelState, content, enabled, metrics) {
+// Where the page that ends at pageEnd (set by turning back -- see turnPage)
+// starts, holding as many verses before it as fit: the verses back from there,
+// chapter by chapter toward the book's start, are laid out a few at a time in
+// one column of the page's width until there's more than the page holds; then
+// the columns are filled from the last one back to the first, each taking as
+// many as fit, and the first column's first piece is where the page starts.
+// The page itself is then laid out forward from there (see renderPage), which
+// fits all of it -- filling columns forward takes in at least as much. Returns
+// { pending } while a chapter it needs is still on its way.
+function findPageTopBackward(panelState, content, enabled, metrics, columnCount) {
   const { book } = panelState;
   const end = panelState.pageEnd;
+  // Measured in the first column of a frame like the page's own, so a verse
+  // wraps there exactly as it will on the page.
+  const [column] = buildPageSpread(content, columnCount, metrics);
+  const capacity = metrics.limit * columnCount;
   let pieces = [];
   let chapter = end.chapter;
-  let pending = false;
   let full = false;
   const height = () => pieces.at(-1).el.getBoundingClientRect().bottom - pieces[0].el.getBoundingClientRect().top;
   while (!full) {
     const source = pageChapterSource(panelState, chapter);
-    if (!source) {
-      pending = true;
-      break;
-    }
+    if (!source) return { pending: true };
+    if (source.unavailable) break;
     keepPageSource(panelState, source);
     const verses = source.data.v;
     const opens = Number(verses[0]?.[0]);
@@ -8024,10 +8153,10 @@ function buildPageBackward(panelState, content, enabled, metrics) {
         batch.unshift({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse, opensChapter: verse === opens });
         if (verse === opens) batch.unshift({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
       }
-      content.prepend(...batch.map((piece) => piece.el));
-      placePendingNoteIcons(content);
+      column.prepend(...batch.map((piece) => piece.el));
+      placePendingNoteIcons(column);
       pieces = [...batch, ...pieces];
-      if (height() > metrics.limit + 0.5) {
+      if (height() > capacity + 0.5) {
         full = true;
         break;
       }
@@ -8035,35 +8164,35 @@ function buildPageBackward(panelState, content, enabled, metrics) {
     if (full || chapter <= 1) break;
     chapter -= 1;
   }
-  if (!pieces.length) return { pieces, next: null, overflowing: false, pending, top: null };
-  // The earliest piece the page can start with and still fit: a heading, or a
-  // verse that isn't its chapter's first (that one comes with its heading).
-  // Its top border goes once it is the page's first row (see the first-child
-  // rules in styles.css), and so doesn't count.
-  const endBottom = pieces.at(-1).el.getBoundingClientRect().bottom;
-  const minimumStart = pieces.at(-1).opensChapter ? Math.max(0, pieces.length - 2) : pieces.length - 1;
-  let start = minimumStart;
-  let overflowing = true;
-  for (let index = 0; index <= minimumStart; index += 1) {
-    const piece = pieces[index];
-    if (piece.opensChapter) continue;
-    const border = index > 0 ? Number.parseFloat(getComputedStyle(piece.el).borderTopWidth) || 0 : 0;
-    if (endBottom - piece.el.getBoundingClientRect().top - border <= metrics.limit + 0.5) {
-      start = index;
-      overflowing = false;
-      break;
+  if (!pieces.length) return { top: { chapter: end.chapter, verse: end.verse } };
+  // A run of pieces as one column holds them: from the top of its first to the
+  // bottom of its last, less the first one's top border, which goes once it is
+  // a column's first row (see the first-child rules in styles.css).
+  const fits = (from, to) => {
+    const border = from > 0 ? Number.parseFloat(getComputedStyle(pieces[from].el).borderTopWidth) || 0 : 0;
+    return pieces[to].el.getBoundingClientRect().bottom - pieces[from].el.getBoundingClientRect().top - border <= metrics.limit + 0.5;
+  };
+  let to = pieces.length - 1;
+  let start = to;
+  for (let filled = 0; filled < columnCount && to >= 0; filled += 1) {
+    // A column can start with a heading, or a verse that isn't its chapter's
+    // first (that one comes with its heading); the earliest one that still
+    // fits starts it. A last verse too tall for a column on its own (with its
+    // heading) takes a column by itself.
+    let from = -1;
+    for (let index = 0; index <= to; index += 1) {
+      if (pieces[index].opensChapter) continue;
+      if (fits(index, to)) {
+        from = index;
+        break;
+      }
     }
+    if (from < 0) from = pieces[to].opensChapter ? Math.max(0, to - 1) : to;
+    start = from;
+    to = from - 1;
   }
-  for (const piece of pieces.splice(0, start)) piece.el.remove();
-  const first = pieces[0];
-  const top = { chapter: first.chapter, verse: first.verse ?? first.opens };
-  // What follows the page: the verse after its last one.
-  const endVerses = panelState.pageSources.get(`${book}:${end.chapter}`)?.data.v ?? [];
-  const endIndex = endVerses.findIndex(([verse]) => Number(verse) === end.verse);
-  const next = endIndex >= 0 && endIndex < endVerses.length - 1
-    ? { book, chapter: end.chapter, verse: Number(endVerses[endIndex + 1][0]) }
-    : passageAfterChapter(book, end.chapter);
-  return { pieces, next, overflowing, pending, top };
+  const first = pieces[start];
+  return { top: { chapter: first.chapter, verse: first.verse ?? first.opens } };
 }
 
 // The last verse row among a page's pieces (headings aside), or null.
@@ -8074,50 +8203,73 @@ function lastPageVerse(pieces) {
   return null;
 }
 
+// Makes `top` the page's first verse -- the panel's passage, which the
+// selectors (and the history entry, see syncPageHistory) show -- once a page
+// found backwards has settled where it starts; it is held by both ends now
+// (see turnPage).
+function settlePageTop(panelState, top) {
+  panelState.chapter = top.chapter;
+  panelState.verse = top.verse;
+  panelState.data = panelState.pageSources.get(`${panelState.book}:${top.chapter}`)?.data ?? panelState.data;
+  panelState.pageBackward = false;
+  saveState();
+  syncPageHistory(panelState);
+}
+
 // Builds the page into the panel's text box (see the page-mode comment above):
-// forward from its first verse, or -- right after turning back -- backward
-// from its last, which then settles where the page starts.
+// forward from its first verse -- or, right after turning back, from where the
+// page ending at pageEnd starts (see findPageTopBackward). All of it is built
+// and measured in place within the one task, so nothing half-done is ever
+// painted: a page still missing a chapter puts back what was on screen, and is
+// shown whole once the rest has arrived (requestPageData renders it again).
 function renderPage(panelState, elements, enabled) {
   const { content } = elements;
-  content.replaceChildren();
+  const shown = [...content.childNodes];
+  const shownSources = panelState.pageSources;
   // The last render's chapters stay at hand for this one (see
   // pageChapterSource); only the ones this page uses are kept after it.
   panelState.pageSourcesBefore = panelState.pageSources;
   panelState.pageSources = new Map();
   const metrics = pageMetrics(content);
-  let backward = Boolean(panelState.pageBackward && panelState.pageEnd);
-  let result = backward
-    ? buildPageBackward(panelState, content, enabled, metrics)
-    : buildPageForward(panelState, content, enabled, metrics);
-  // A page turned back to from memory (see turnPage) has to run all the way to
-  // the verse before the page left -- if the text has grown taller since it was
-  // last shown, it no longer does, and the page is found backwards from that
-  // verse instead, so nothing between the two pages goes unseen.
-  if (!backward && panelState.pageMustReach && !result.pending) {
-    const end = panelState.pageEnd;
-    const last = lastPageVerse(result.pieces);
-    panelState.pageMustReach = false;
-    if (end && !(last && last.chapter === end.chapter && last.verse === end.verse)) {
-      panelState.pageBackward = true;
-      content.replaceChildren();
-      panelState.pageSourcesBefore = new Map([...(panelState.pageSourcesBefore ?? []), ...panelState.pageSources]);
-      panelState.pageSources = new Map();
-      backward = true;
-      result = buildPageBackward(panelState, content, enabled, metrics);
+  const columnCount = pageColumnsOf(panelState);
+  let result = { pending: true };
+  if (panelState.pageBackward && panelState.pageEnd) {
+    const found = findPageTopBackward(panelState, content, enabled, metrics, columnCount);
+    if (!found.pending) {
+      settlePageTop(panelState, found.top);
+      result = buildPageForward(panelState, content, enabled, metrics, columnCount);
+    }
+  } else {
+    result = buildPageForward(panelState, content, enabled, metrics, columnCount);
+    // A page turned back to from memory (see turnPage) has to run all the way
+    // to the verse before the page left -- if the text has grown taller since
+    // it was last shown, it no longer does, and the page is found backwards
+    // from that verse instead, so nothing between the two pages goes unseen.
+    if (panelState.pageMustReach && !result.pending) {
+      const end = panelState.pageEnd;
+      const last = lastPageVerse(result.pieces);
+      panelState.pageMustReach = false;
+      if (end && !(last && last.chapter === end.chapter && last.verse === end.verse)) {
+        panelState.pageBackward = true;
+        panelState.pageSourcesBefore = new Map([...(panelState.pageSourcesBefore ?? []), ...panelState.pageSources]);
+        panelState.pageSources = new Map();
+        const found = findPageTopBackward(panelState, content, enabled, metrics, columnCount);
+        result = { pending: true };
+        if (!found.pending) {
+          settlePageTop(panelState, found.top);
+          result = buildPageForward(panelState, content, enabled, metrics, columnCount);
+        }
+      }
     }
   }
-  if (backward && !result.pending && result.top) {
-    // The page's first verse is the panel's passage from here on, which the
-    // selectors (and the history entry, see syncPageHistory) show; the page is
-    // held by both ends now (see turnPage).
-    panelState.chapter = result.top.chapter;
-    panelState.verse = result.top.verse;
-    panelState.data = panelState.pageSources.get(`${panelState.book}:${result.top.chapter}`)?.data ?? panelState.data;
-    panelState.pageBackward = false;
-    saveState();
-    syncPageHistory(panelState);
+  panelState.pagePending = Boolean(result.pending);
+  if (result.pending) {
+    content.replaceChildren(...shown);
+    panelState.pageSources = shownSources;
+    panelState.pageSourcesBefore = null;
+    if (!content.firstChild) content.innerHTML = '<div class="panel-message">Loading…</div>';
+    return;
   }
-  if (!content.firstChild) content.innerHTML = '<div class="panel-message">Loading…</div>';
   elements.panel.classList.toggle("page-overflowing", result.overflowing);
   const last = lastPageVerse(result.pieces);
   panelState.pageInfo = {
@@ -8144,19 +8296,18 @@ function syncPageHistory(panelState) {
   saveState();
 }
 
-// Fetches the chapters a page turn in either direction is likely to need, so
-// the next or previous page lays out at once.
+// Fetches the chapters a page turn in either direction is likely to need (see
+// preparePageData) -- the next page's chapter and the two after it, and the
+// three before this page (the previous book's last ones at a book's start) --
+// so the next or previous page lays out at once.
 function prefetchAroundPage(panelState) {
-  const { book } = panelState;
-  const chapters = new Set();
   const next = panelState.pageInfo?.next;
-  if (next && next.book === book) chapters.add(next.chapter);
-  if (panelState.chapter > 1) chapters.add(panelState.chapter - 1);
-  for (const chapter of chapters) {
-    if (!chapterCache.has(`${book}:${chapter}`)) getChapter(book, chapter).catch(() => {});
-    for (const id of pageOriginalLanguageIds(panelState)) {
-      if (!interlinearCache.has(`${id}:${book}:${chapter}`)) getInterlinearChapter(book, chapter, id).catch(() => {});
-    }
+  if (next) preparePageData(panelState, next.book, next.chapter, 1);
+  if (panelState.chapter > 1) {
+    preparePageData(panelState, panelState.book, panelState.chapter - 1, -1);
+  } else if (panelState.book > 0) {
+    const book = panelState.book - 1;
+    preparePageData(panelState, book, manifest.books[book].chapters, -1);
   }
 }
 
@@ -8196,7 +8347,9 @@ function pageTrailOf(panelState) {
 }
 
 async function turnPage(panelState, direction) {
-  if (panelState.pageTurning) return;
+  // A page still waiting for a chapter (see renderPage) has no last verse or
+  // next page of its own yet to turn from.
+  if (panelState.pageTurning || panelState.pagePending) return;
   panelState.pageTurning = true;
   try {
     const trail = pageTrailOf(panelState);
@@ -8289,7 +8442,7 @@ function renderPanelBody(panelState) {
   // the branch below and toggleReadingMode).
   if (panelState.readingMode && !readingModeEligible(panelState)) panelState.readingMode = false;
   // Linking ends page mode the same way (see pageModeEligible).
-  if (panelState.pageMode && !pageModeEligible(panelState)) panelState.pageMode = false;
+  if (panelState.pageMode && !pageModeEligible(panelState)) panelState.pageMode = 0;
   updateReadingModeControls(panelState);
   updatePageModeControls(panelState);
   // The link-mode toggle's own disabled state also depends on
@@ -8306,6 +8459,7 @@ function renderPanelBody(panelState) {
   // the text really gets.
   const paging = isPaging(panelState);
   elements.panel.classList.toggle("page-mode-active", paging);
+  elements.panel.classList.toggle("page-columns-two", paging && pageColumnsOf(panelState) === 2);
   if (!paging) elements.panel.classList.remove("page-overflowing");
   if (panelState.readingMode) {
     if (readingTranslation) renderReadingFlow(panelState, readingTranslation);
@@ -8371,29 +8525,41 @@ function renderPanelBody(panelState) {
     // row in columns mode instead -- it exists purely to carry those same
     // names, so there's nothing left to leave behind once they're off.
     elements.columnHeader.classList.toggle("panel-column-header--names-hidden", !panelState.translationNamesShown);
-    elements.columnHeader.replaceChildren(
-      ...visibleTranslations.map((translation) => {
-        const heading = document.createElement("span");
-        // Reuses .translation-label verbatim (color/font-size/weight/
-        // letter-spacing, including its own dark-theme brightness rule) --
-        // per explicit request this must read identically to the inline
-        // label it replaces, not a separate lookalike style declared here.
-        // .panel-column-heading (styles.css) only adds this context's own
-        // layout (centered within its grid cell instead of inline-flex).
-        heading.className = "translation-label panel-column-heading";
-        heading.lang = translationLanguage(translation);
-        heading.textContent = translationMeta(translation).label;
-        setTranslationColor(heading, translation);
-        // Follows the translation's text color pick exactly as the inline
-        // label it stands in for does (see buildTranslationLinesInto).
-        applyTextColorPick(
-          heading,
-          "translation-label--pick",
-          chromaticTextColor(panelState.translationTextColors[translation]),
-        );
-        return heading;
-      }),
-    );
+    const buildHeadings = () => visibleTranslations.map((translation) => {
+      const heading = document.createElement("span");
+      // Reuses .translation-label verbatim (color/font-size/weight/
+      // letter-spacing, including its own dark-theme brightness rule) --
+      // per explicit request this must read identically to the inline
+      // label it replaces, not a separate lookalike style declared here.
+      // .panel-column-heading (styles.css) only adds this context's own
+      // layout (centered within its grid cell instead of inline-flex).
+      heading.className = "translation-label panel-column-heading";
+      heading.lang = translationLanguage(translation);
+      heading.textContent = translationMeta(translation).label;
+      setTranslationColor(heading, translation);
+      // Follows the translation's text color pick exactly as the inline
+      // label it stands in for does (see buildTranslationLinesInto).
+      applyTextColorPick(
+        heading,
+        "translation-label--pick",
+        chromaticTextColor(panelState.translationTextColors[translation]),
+      );
+      return heading;
+    });
+    // A two-column page has the verses' version columns once in each page
+    // column, so the names row repeats over each, at its place.
+    const twoPageColumns = paging && pageColumnsOf(panelState) === 2;
+    elements.columnHeader.classList.toggle("panel-column-header--pages", twoPageColumns);
+    if (twoPageColumns) {
+      elements.columnHeader.replaceChildren(...[0, 1].map(() => {
+        const half = document.createElement("div");
+        half.className = "panel-column-header-page";
+        half.append(...buildHeadings());
+        return half;
+      }));
+    } else {
+      elements.columnHeader.replaceChildren(...buildHeadings());
+    }
     // In page mode the rows are built, measured and kept or dropped in place
     // (see renderPage below); otherwise every verse of the chapter is a row.
     if (!paging) {
@@ -8502,9 +8668,11 @@ function updatePanelControls(panelState) {
   elements.previous.setAttribute("aria-label", paging ? "Previous page" : "Previous chapter");
   elements.next.setAttribute("aria-label", paging ? "Next page" : "Next chapter");
   if (paging) {
+    // Both wait while the page is still waiting for a chapter (see renderPage).
     const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
-    elements.previous.disabled = panelState.book === 0 && panelState.chapter === 1 && panelState.verse <= opens;
-    elements.next.disabled = !panelState.pageInfo?.next;
+    elements.previous.disabled = Boolean(panelState.pagePending)
+      || (panelState.book === 0 && panelState.chapter === 1 && panelState.verse <= opens);
+    elements.next.disabled = Boolean(panelState.pagePending) || !panelState.pageInfo?.next;
     return;
   }
   elements.previous.disabled = panelState.book === 0 && panelState.chapter === 1;
