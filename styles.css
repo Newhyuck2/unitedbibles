@@ -6599,6 +6599,7 @@ body * {
    toggle's own open-state border/fill. Shared by all three of this popup's
    own buttons -- per explicit request, each must be exactly this size. */
 .panel-reading-mode-toggle,
+.panel-page-mode-toggle,
 .panel-link-mode-toggle,
 .panel-translation-name-toggle {
   display: grid;
@@ -6613,6 +6614,7 @@ body * {
 }
 
 .panel-reading-mode-toggle:hover,
+.panel-page-mode-toggle:hover,
 .panel-link-mode-toggle:hover,
 .panel-translation-name-toggle:hover {
   border-color: var(--line-strong);
@@ -6620,6 +6622,7 @@ body * {
 }
 
 .panel-reading-mode-toggle svg,
+.panel-page-mode-toggle svg,
 .panel-link-mode-toggle svg,
 .panel-translation-name-toggle svg {
   width: 20px;
@@ -6632,6 +6635,8 @@ body * {
 
 .panel-reading-mode-toggle.selected,
 .panel-reading-mode-toggle.selected:hover,
+.panel-page-mode-toggle.selected,
+.panel-page-mode-toggle.selected:hover,
 .panel-link-mode-toggle.selected,
 .panel-link-mode-toggle.selected:hover,
 .panel-translation-name-toggle.selected,
@@ -6651,6 +6656,7 @@ body * {
 }
 
 .panel-reading-mode-toggle:disabled,
+.panel-page-mode-toggle:disabled,
 .panel-link-mode-toggle:disabled,
 .panel-translation-name-toggle:disabled {
   cursor: default;
@@ -6723,6 +6729,7 @@ body * {
 }
 
 .bible-panel.reading-mode-active .panel-more-menu .panel-link-mode-toggle,
+.bible-panel.reading-mode-active .panel-more-menu .panel-page-mode-toggle,
 .bible-panel.reading-mode-active .panel-more-menu .panel-translation-name-toggle,
 .bible-panel.reading-mode-active .panel-more-menu .panel-verse-layout-control {
   display: none;
@@ -6994,6 +7001,49 @@ body * {
 
 .bible-panel.panel-no-translations .verse-group {
   border-top: 0;
+}
+
+/* ---- Page mode (see renderPage in app.js): a page holds only the verses
+   that fit, so the panel never scrolls -- clipped, not just hidden, so
+   nothing can scroll it from script either (a focused field, a
+   scrollIntoView). The text box keeps its bottom padding: a page ends above
+   the strip the page-turn chevrons and the verse-actions bar float in. ---- */
+.bible-panel.page-mode-active .panel-content {
+  overflow: clip;
+}
+
+/* The one page that does scroll: one whose first verse alone is taller than
+   the panel (many versions on a short panel), rather than hide its end. */
+.bible-panel.page-mode-active.page-overflowing .panel-content {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* The row heading a chapter's first verse on a page (see
+   buildPageChapterHeading): a row of its own, framed like a verse's (same top
+   and bottom padding, same hairline above), empty but for the chapter's
+   number standing where the verse numbers do -- the 20px column 3px in from
+   the panel's edge, centered in it like they are, a longer number growing to
+   the right. The number has reading mode's chapter-number type (see
+   .reading-chapter-number): bold, 4px over the text size, in the text's ink. */
+.page-chapter-heading {
+  padding: 3px 6px 4px 3px;
+  border-top: 1px solid var(--hairline);
+  line-height: 1.35;
+}
+
+.page-chapter-heading:first-child,
+.bible-panel.panel-no-translations .page-chapter-heading {
+  border-top: 0;
+}
+
+.page-chapter-number {
+  display: inline-block;
+  min-width: 20px;
+  color: var(--ink);
+  font-size: calc(var(--verse-font-size) + 4px);
+  font-weight: 700;
+  text-align: center;
 }
 /* A study tool's own DOM (see createEmbeddedTskTool/StrongsTool in app.js)
    nests the *same* shell markup and classes the equivalent modal dialog

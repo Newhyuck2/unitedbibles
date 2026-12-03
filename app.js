@@ -880,6 +880,7 @@ function freshState() {
       originalLanguageHiddenParts: [],
       activeStudyTool: null,
       readingMode: false,
+      pageMode: false,
       translationNamesShown: true,
       verseLayout: "stacked",
       history: [{ book: 0, chapter: 1, verse: 1 }],
@@ -1053,6 +1054,9 @@ function sanitizeState() {
         : [];
       const readingMode = Boolean(panel.readingMode);
       const linkGroupId = Number.isInteger(panel.linkGroupId) && panel.linkGroupId >= 0 ? panel.linkGroupId : null;
+      // Page mode and linking exclude each other the way reading mode and
+      // linking do (see pageModeEligible): a linked save keeps its link.
+      const pageMode = Boolean(panel.pageMode) && linkGroupId == null;
       // Defaults true (shown) for both a fresh panel and an older save from
       // before this toggle existed -- explicit false is the only way to
       // end up hidden, matching the toggle's own default-on state (see the
@@ -1076,6 +1080,7 @@ function sanitizeState() {
         originalLanguageHiddenParts,
         activeStudyTool,
         readingMode,
+        pageMode,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1127,6 +1132,7 @@ function saveState() {
         originalLanguageHiddenParts,
         activeStudyTool,
         readingMode,
+        pageMode,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1147,6 +1153,7 @@ function saveState() {
         originalLanguageHiddenParts,
         activeStudyTool,
         readingMode,
+        pageMode,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1523,6 +1530,7 @@ function updatePanelCountControls() {
   // one.
   for (const panelState of state.panels) {
     updateReadingModeControls(panelState);
+    updatePageModeControls(panelState);
     updateLinkModeControls(panelState);
   }
 }
@@ -4593,6 +4601,7 @@ function createPanelElement(panelState) {
   const verseLayoutColumnsEl = fragment.querySelector(".panel-verse-layout-columns");
   const columnHeaderEl = fragment.querySelector(".panel-column-header");
   const readingModeToggleEl = fragment.querySelector(".panel-reading-mode-toggle");
+  const pageModeToggleEl = fragment.querySelector(".panel-page-mode-toggle");
   const linkModeToggleEl = fragment.querySelector(".panel-link-mode-toggle");
   const translationNameToggleEl = fragment.querySelector(".panel-translation-name-toggle");
   const moreControlEl = fragment.querySelector(".panel-more-control");
@@ -4795,6 +4804,9 @@ function createPanelElement(panelState) {
   // closes it then (see the pointerdown/keydown handlers below).
   verseLayoutStackedEl.addEventListener("click", () => setPanelVerseLayout(panelState, "stacked"));
   verseLayoutColumnsEl.addEventListener("click", () => setPanelVerseLayout(panelState, "columns"));
+  // Page mode is the same kind as the layout pair: it only changes how this
+  // panel shows its text, applied on the spot, so the popup stays open.
+  pageModeToggleEl.addEventListener("click", () => togglePageMode(panelState));
   readingModeToggleEl.addEventListener("click", () => {
     closePanelMoreMenu();
     toggleReadingMode(panelState);
@@ -4921,8 +4933,15 @@ function createPanelElement(panelState) {
       syncGroupScroll(panelState, content.scrollTop);
     }
   });
-  previous.addEventListener("click", () => navigateChapter(panelState, -1));
-  next.addEventListener("click", () => navigateChapter(panelState, 1));
+  // The chevrons step chapters -- or, in page mode, turn pages (see turnPage).
+  previous.addEventListener("click", () => {
+    if (isPaging(panelState)) turnPage(panelState, -1);
+    else navigateChapter(panelState, -1);
+  });
+  next.addEventListener("click", () => {
+    if (isPaging(panelState)) turnPage(panelState, 1);
+    else navigateChapter(panelState, 1);
+  });
   setupPanelResize(panel, resizeHandle, panelState);
   setupPanelMoveReveal(panel, moveLeft, moveRight);
   setupPanelSwipe(panel);
@@ -4962,6 +4981,7 @@ function createPanelElement(panelState) {
     verseLayoutColumns: verseLayoutColumnsEl,
     columnHeader: columnHeaderEl,
     readingModeToggle: readingModeToggleEl,
+    pageModeToggle: pageModeToggleEl,
     linkModeToggle: linkModeToggleEl,
     translationNameToggle: translationNameToggleEl,
     moreControl: moreControlEl,
@@ -4996,9 +5016,21 @@ function createPanelElement(panelState) {
   });
   actionBarResizeObserver.observe(panel);
   panelElements.get(id).actionBarResizeObserver = actionBarResizeObserver;
+  // A page holds what fits the text box (see renderPage), so a box that comes
+  // out another size -- a window resize, the drag handle, the header gaining
+  // or losing a row of chips -- lays the page out again from its first verse.
+  const pageResizeObserver = new ResizeObserver(() => {
+    if (!isPaging(panelState)) return;
+    if (panelState.pageRenderedSize === pageBoxSize(content)) return;
+    resetPageRun(panelState);
+    schedulePageRender(panelState);
+  });
+  pageResizeObserver.observe(content);
+  panelElements.get(id).pageResizeObserver = pageResizeObserver;
   panelTrack.append(fragment);
   translationControl.render();
   updateReadingModeControls(panelState);
+  updatePageModeControls(panelState);
   updatePanelNumbers();
   updatePanelMoveButtons();
   updateRemoveButtons();
@@ -5095,6 +5127,8 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
     ...inheritedTranslationSettings(source),
     activeStudyTool: null,
     readingMode: false,
+    // Starts on the scrolling chapter, as it starts out of reading mode.
+    pageMode: false,
     translationNamesShown: source?.translationNamesShown ?? true,
     verseLayout: source?.verseLayout === "columns" ? "columns" : "stacked",
   };
@@ -5180,6 +5214,7 @@ function removePanel(id) {
   const removedPanel = removedElements?.panel;
   const removedPanelState = state.panels[index];
   removedElements?.actionBarResizeObserver.disconnect();
+  removedElements?.pageResizeObserver.disconnect();
   removedElements?.translationControl.destroy();
   removedElements?.readingTranslationPicker.destroy();
   removedPanelState.strNav?.destroy();
@@ -5680,6 +5715,24 @@ function hasVerseSelection(panelState) {
   return selectedVerseNumbers(panelState).length > 0;
 }
 
+// The chapter the selected verse numbers belong to. Always the panel's own
+// chapter, except on a page that runs on into the next one (see renderPage):
+// a verse clicked there is picked in its own chapter -- a selection never
+// spans two chapters, so clicking into the other one starts a new selection
+// there (see selectVerse). Everything that acts on the selection (copy,
+// highlight, note, bookmark, TSK) reads it from here.
+function selectionChapterOf(panelState) {
+  return panelState.selectionChapter ?? panelState.chapter;
+}
+
+// A chapter's verses as the panel has them: its own chapter's, or one more a
+// page has shown along with it (see renderPage).
+function panelChapterData(panelState, chapter) {
+  if (chapter === panelState.chapter) return panelState.data;
+  const key = `${panelState.book}:${chapter}`;
+  return panelState.pageSources?.get(key)?.data ?? chapterCache.get(key) ?? null;
+}
+
 function syncSelectedVersesFromRange(panelState) {
   panelState.selectedVerses = new Set(selectedVerseNumbers(panelState));
 }
@@ -5696,9 +5749,13 @@ function updatePanelSelection(panelState) {
   if (!elements) return;
   const selected = new Set(selectedVerseNumbers(panelState));
   const hasSelection = selected.size > 0;
+  const selectionChapter = selectionChapterOf(panelState);
   elements.content.querySelectorAll(".verse-group").forEach((group) => {
     const verse = Number(group.dataset.verse);
-    group.classList.toggle("selected", selected.has(verse));
+    // A page's rows carry their chapter (see buildVerseGroup): verse 3 of the
+    // next chapter is not verse 3 of this one.
+    const chapter = group.dataset.chapter ? Number(group.dataset.chapter) : panelState.chapter;
+    group.classList.toggle("selected", chapter === selectionChapter && selected.has(verse));
   });
   elements.panel.classList.toggle("selection-active", hasSelection);
   elements.verseActions.hidden = !hasSelection;
@@ -5778,7 +5835,7 @@ function clearWordLookup(panelState) {
   updateWordLookup(panelState);
 }
 
-function selectInterlinearWord(panelState, verseNumber, wordEl, word) {
+function selectInterlinearWord(panelState, verseNumber, wordEl, word, chapter = panelState.chapter) {
   if (wordEl.classList.contains("selected")) {
     clearWordLookup(panelState);
     return;
@@ -5787,7 +5844,8 @@ function selectInterlinearWord(panelState, verseNumber, wordEl, word) {
   const elements = panelElements.get(panelState.id);
   elements?.content.querySelectorAll(".interlinear-word.selected").forEach((el) => el.classList.remove("selected"));
   wordEl.classList.add("selected");
-  panelState.selectedWord = { verse: verseNumber, ...word };
+  // The chapter too: a page can show the same verse number of two chapters.
+  panelState.selectedWord = { verse: verseNumber, chapter, ...word };
   updateWordLookup(panelState);
 }
 
@@ -5795,6 +5853,8 @@ function selectInterlinearWord(panelState, verseNumber, wordEl, word) {
 // area, so a verse tapped near the bottom is nudged up just far enough to
 // clear them (.verse-group's scroll-margin-bottom sets the clearance).
 function revealVerseAboveActions(panelState, verse) {
+  // A page doesn't scroll, and already ends above the bars (see renderPage).
+  if (isPaging(panelState)) return;
   const elements = panelElements.get(panelState.id);
   const group = elements?.content.querySelector(`.verse-group[data-verse="${verse}"]`);
   if (!group) return;
@@ -5836,6 +5896,7 @@ function clearPanelSelection(panelState) {
   panelState.selectionAnchor = null;
   panelState.selectionEnd = null;
   panelState.selectedVerses = new Set();
+  panelState.selectionChapter = null;
   updatePanelSelection(panelState);
 }
 
@@ -5858,8 +5919,17 @@ function setPanelSelectionMode(panelState, mode) {
   updatePanelSelection(panelState);
 }
 
-function selectVerse(panelState, verse) {
+function selectVerse(panelState, verse, chapter = panelState.chapter) {
+  // A verse of the other chapter on a page (see selectionChapterOf) starts a
+  // selection of its own there instead of joining one in this chapter.
+  if (chapter !== selectionChapterOf(panelState)) {
+    panelState.selectionAnchor = null;
+    panelState.selectionEnd = null;
+    panelState.selectedVerses = new Set();
+  }
+  panelState.selectionChapter = chapter === panelState.chapter ? null : chapter;
   panelState.lastClickedVerse = verse;
+  panelState.lastClickedChapter = chapter;
   clearWordLookup(panelState);
   if (!hasVerseSelection(panelState)) {
     panelState.selectionMode = state.copySelectionMode;
@@ -5965,7 +6035,7 @@ async function loadPanel(panelState, targetVerse = null) {
 // would try to fan out to the *same* group all over again.
 let syncingGroupNavigation = false;
 
-async function goToPassage(panelState, passage, { record = true } = {}) {
+async function goToPassage(panelState, passage, { record = true, page = null } = {}) {
   const target = normalizePassage(passage.book, passage.chapter, passage.verse);
   const chapterChanged = panelState.book !== target.book || panelState.chapter !== target.chapter || !panelState.data;
   panelState.book = target.book;
@@ -5975,10 +6045,26 @@ async function goToPassage(panelState, passage, { record = true } = {}) {
   // panel is on: whatever a cross-reference link or a verse click had pointed TSK
   // at instead (see tskPassageOf) is let go of.
   panelState.tskPassage = null;
+  // In page mode the page starts at the passage. Only a page turn (see
+  // turnPage) passes `page`: where the page ends, if it is to end somewhere
+  // set, and how to find its start then; every other move starts a fresh run
+  // of pages, letting go of the old page's end and the pages turned so far.
+  // Any move lets go of the fetches a page gave up on (see requestPageData).
+  panelState.pageEnd = page?.end ?? null;
+  panelState.pageBackward = Boolean(page?.end && page.backward);
+  panelState.pageMustReach = Boolean(page?.end && page.mustReach);
+  if (!page) panelState.pageTrail = null;
+  panelState.pageFetchFailed = null;
   saveState();
   let loaded = true;
   if (chapterChanged) {
     loaded = await loadPanel(panelState, target.verse);
+  } else if (isPaging(panelState)) {
+    // A page isn't scrolled to its passage: it's laid out from it afresh, and a
+    // selection on the old page goes with it.
+    clearPanelSelection(panelState);
+    clearWordLookup(panelState);
+    renderPanelBody(panelState);
   } else {
     updatePanelControls(panelState);
     scrollVerseToTop(panelState, target.verse);
@@ -6100,9 +6186,11 @@ function restoreVerseAnchor(content, anchor) {
 
 // Whether `panel` has any verse of book/chapter on screen -- the test for
 // which panels to re-render after a highlight, bookmark or note of that
-// chapter changes.
+// chapter changes. A page can run on into the next chapter (see renderPage).
 function panelShowsChapter(panel, book, chapter) {
-  return panel.book === book && panel.chapter === chapter;
+  if (panel.book !== book) return false;
+  if (panel.chapter === chapter) return true;
+  return isPaging(panel) && Boolean(panel.pageInfo?.chapters.includes(chapter));
 }
 
 // Re-renders every panel currently showing book/chapter (a linked partner
@@ -6125,7 +6213,8 @@ function rerenderPanelsPreservingVerseAnchor(book, chapter, verseNumber) {
     if (!panelShowsChapter(panel, book, chapter)) continue;
     const elements = panelElements.get(panel.id);
     if (!elements) continue;
-    const group = elements.content.querySelector(`.verse-group[data-verse="${verseNumber}"]`);
+    // A page doesn't scroll -- it's laid out again from its first verse.
+    const group = isPaging(panel) ? null : elements.content.querySelector(`.verse-group[data-verse="${verseNumber}"]`);
     const anchor = group
       ? { verse: verseNumber, offset: group.getBoundingClientRect().top - elements.content.getBoundingClientRect().top }
       : null;
@@ -6232,7 +6321,8 @@ function bookmarkKey(book, chapter, verse) {
 function toggleBookmarkForSelection(panelState) {
   const verses = selectedVerseNumbers(panelState);
   if (!verses.length) return;
-  const { book, chapter } = panelState;
+  const { book } = panelState;
+  const chapter = selectionChapterOf(panelState);
   const allBookmarked = verses.every((verse) => state.bookmarks[bookmarkKey(book, chapter, verse)]);
   for (const verse of verses) {
     const key = bookmarkKey(book, chapter, verse);
@@ -6276,7 +6366,11 @@ function noteKey(book, chapter, verse) {
 // each word block's .interlinear-original there (see styles.css), never its
 // pronunciation/gloss lines -- those two can each be hidden outright
 // instead (see toggleOriginalLanguagePart).
-function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, boldList, dimmedList, originalLanguageHidden, textColors) {
+// `source` is the chapter the verse comes from, with its original-language
+// words (see pageChapterSource): left out, the panel's own chapter.
+function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, boldList, dimmedList, originalLanguageHidden, textColors, source = null) {
+  const chapter = source?.chapter ?? panelState.chapter;
+  const tokensFor = source?.tokensFor ?? ((id, verse) => interlinearTokensForVerse(panelState, verse, id));
   // STR/TSK chips never carry per-verse text of their own -- they only
   // ever render via getStudyToolInstance (see renderPanelBody), so they're
   // excluded here even when enabled but not the active study tool. A
@@ -6290,11 +6384,11 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
   ));
   list.forEach((translation) => {
     if (translation === "NOTE") {
-      buildNoteTranslationLinesInto(pane, panelState, verseNumber);
+      buildNoteTranslationLinesInto(pane, panelState, verseNumber, chapter);
       return;
     }
     const isOriginalLanguage = ORIGINAL_LANGUAGE_IDS.includes(translation);
-    const tokens = isOriginalLanguage ? interlinearTokensForVerse(panelState, verseNumber, translation) : null;
+    const tokens = isOriginalLanguage ? tokensFor(translation, verseNumber) : null;
     const translationText = isOriginalLanguage ? null : texts[translation];
     const hasContent = isOriginalLanguage ? Boolean(tokens?.length) : hasVerseText(translationText);
     const line = document.createElement("div");
@@ -6327,9 +6421,9 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
     line.append(label);
     if (isOriginalLanguage) {
       if (tokens?.length) {
-        const originalFill = state.highlights[highlightKey(translation, panelState.book, panelState.chapter, verseNumber)];
+        const originalFill = state.highlights[highlightKey(translation, panelState.book, chapter, verseNumber)];
         line.append(buildInterlinearWordRow(tokens, translationLanguage(translation), (wordEl, word) => {
-          selectInterlinearWord(panelState, verseNumber, wordEl, word);
+          selectInterlinearWord(panelState, verseNumber, wordEl, word, chapter);
           // Live: STR, here or in any linked panel that has it enabled (see
           // linkGroupPartners -- they're always on this same verse too, see
           // goToPassage's own group fan-out), takes this word as the one it
@@ -6349,6 +6443,7 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
           }
         }, ([original, , , strongs]) => (
           panelState.selectedWord?.verse === verseNumber
+          && (panelState.selectedWord?.chapter ?? panelState.chapter) === chapter
           && panelState.selectedWord?.original === original
           && panelState.selectedWord?.strongs === strongs
         ), translation, originalFill ? { fill: originalFill, pick: textColors[translation] } : null));
@@ -6356,7 +6451,7 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
     } else {
       const text = document.createElement("p");
       text.className = "translation-text";
-      const highlightFill = state.highlights[highlightKey(translation, panelState.book, panelState.chapter, verseNumber)];
+      const highlightFill = state.highlights[highlightKey(translation, panelState.book, chapter, verseNumber)];
       if (highlightFill && hasContent) {
         // An inline span around just the text, not a background on
         // .translation-text itself -- that would color the whole block's
@@ -6372,7 +6467,7 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
         // reasoning on interlinear words).
         mark.addEventListener("click", (event) => {
           event.stopPropagation();
-          showHighlightManagePopup(mark, translation, panelState.book, panelState.chapter, verseNumber, highlightFill);
+          showHighlightManagePopup(mark, translation, panelState.book, chapter, verseNumber, highlightFill);
         });
         text.append(mark);
       } else {
@@ -6395,7 +6490,7 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
 // is always exactly one row, labeled "NOTE" itself rather than a real
 // translation's name, showing that verse's one note in place of Bible text
 // (blank, not skipped, when there isn't one yet -- see buildEditableNoteField).
-function buildNoteTranslationLinesInto(pane, panelState, verseNumber) {
+function buildNoteTranslationLinesInto(pane, panelState, verseNumber, chapter = panelState.chapter) {
   const line = document.createElement("div");
   line.className = "translation-line translation-line--note";
   line.classList.toggle("translation-line--name-hidden", !panelState.translationNamesShown);
@@ -6405,7 +6500,7 @@ function buildNoteTranslationLinesInto(pane, panelState, verseNumber) {
   label.className = "translation-label";
   label.textContent = translationMeta("NOTE").label;
   line.append(label);
-  const key = noteKey(panelState.book, panelState.chapter, verseNumber);
+  const key = noteKey(panelState.book, chapter, verseNumber);
   // Re-rendering rebuilds every verse-group from scratch, and this row's
   // own height almost always changes once real text replaces the empty
   // field -- rerenderPanelsPreservingVerseAnchor keeps the edited verse
@@ -6413,7 +6508,7 @@ function buildNoteTranslationLinesInto(pane, panelState, verseNumber) {
   // scroll anchor, which just picks whichever verse is closest to the
   // viewport's middle) across every panel actually showing this book/
   // chapter, a linked partner included.
-  const onSaved = () => rerenderPanelsPreservingVerseAnchor(panelState.book, panelState.chapter, verseNumber);
+  const onSaved = () => rerenderPanelsPreservingVerseAnchor(panelState.book, chapter, verseNumber);
   line.append(buildEditableNoteField(key, state.notes[key], onSaved));
   pane.append(line);
 }
@@ -7517,6 +7612,640 @@ function createEmbeddedStrongsTool(panelState) {
   };
 }
 
+// One verse's row: its number (a bookmark ribbon when bookmarked, which then
+// opens the bookmark popup instead), its note icon, and a line per version
+// shown; a click on the row selects the verse (see selectVerse). `source` is
+// the chapter the verse belongs to -- the panel's own, or one a page runs on
+// into (see pageChapterSource) -- and a page's row says which (data-chapter),
+// since two chapters' verse 3 can then share the panel.
+function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
+  const { book } = panelState;
+  const { chapter } = source;
+  const group = document.createElement("section");
+  group.className = "verse-group";
+  group.dataset.verse = String(verseNumber);
+  if (source.paged) group.dataset.chapter = String(chapter);
+  const number = document.createElement("span");
+  number.className = "verse-number";
+  number.classList.toggle("verse-number--bookmarked", Boolean(state.bookmarks[bookmarkKey(book, chapter, verseNumber)]));
+  number.textContent = String(verseNumber);
+  // Own click, not the verse-group's -- opens the remove popup instead
+  // of also toggling this verse into/out of copy-selection (see
+  // mark.addEventListener in buildTranslationLinesInto for the same reasoning
+  // on highlighted text). Checked at click time (not capped to whichever
+  // verses were bookmarked when this listener was attached) since the class
+  // is set fresh on every render, including the one right after a toggle --
+  // and a plain, unbookmarked number falls through to the group's own click
+  // as normal.
+  number.addEventListener("click", (event) => {
+    if (!number.classList.contains("verse-number--bookmarked")) return;
+    event.stopPropagation();
+    showBookmarkManagePopup(number, book, chapter, verseNumber);
+  });
+  group.append(number);
+
+  // Placed here only as a pending candidate -- .verse-note-icon--below
+  // vs .verse-note-icon--inline (see finalizeVerseNoteIconPlacement)
+  // depends on this verse's own rendered height, which isn't known
+  // until the row is actually in the document.
+  const noteText = state.notes[noteKey(book, chapter, verseNumber)];
+  if (noteText) {
+    const noteIcon = buildVerseNoteIcon(book, chapter, verseNumber, noteText);
+    noteIcon.classList.add("verse-note-icon--pending");
+    group.append(noteIcon);
+  }
+
+  group.addEventListener("click", () => {
+    selectVerse(panelState, verseNumber, chapter);
+    // Live: if TSK is enabled here (even dimmed, showing plain text
+    // instead) or in a linked panel (see linkGroupPartners), it takes
+    // this verse as the one whose cross references it shows, without
+    // waiting for the verse-actions bar's own cross-references button.
+    // Only what TSK shows changes (see pointTskAt): no panel moves, so
+    // this one keeps the book/chapter/verse its selectors say, and so does
+    // every linked partner -- a clicked verse is not a navigation. Nor does
+    // the click switch a panel over to TSK -- only its chip does that, and
+    // shows this verse then. That holds for every panel, whatever chips it
+    // has and whether or not it is linked to the one clicked.
+    pointTskAt(panelState, { book, chapter, verse: verseNumber });
+  });
+
+  buildTranslationLinesInto(
+    group, panelState, verseNumber, texts,
+    enabled, panelState.boldTranslations, panelState.dimmedTranslations,
+    panelState.originalLanguageHidden, panelState.translationTextColors,
+    source,
+  );
+  return group;
+}
+
+// ---- Page mode (the "..." popup's open-book icon) ---------------------------
+// The panel shows one page at a time instead of a scrolling chapter: as many
+// whole verses as fit its height at the current font size, starting from the
+// verse its selectors are on, and none past them -- the panel never scrolls.
+// The chevrons that step chapters (.chapter-jump) turn the page instead. A page
+// runs on from one chapter into the next; every chapter's first verse is headed
+// by a row of its own with the chapter's number, where the verse numbers stand,
+// in reading mode's chapter-number type (see buildPageChapterHeading). A page
+// never runs past the end of a book, so every book starts a page of its own at
+// 1:1. A page is held by its first verse -- panelState.chapter/verse, which
+// the selectors show -- and, once it was turned to backwards, by its last one
+// too (pageEnd), so turning back and then forward lands on the very same page.
+// Turning a page is a move of the panel like any other (it lets go of the TSK
+// view's own passage, see goToPassage), but the history keeps one entry for
+// the pages read in a row (see syncPageHistory).
+
+// Verses built and measured at a time: a page stops building once it is full,
+// rather than building a whole long chapter for the few verses that fit.
+const PAGE_BUILD_BATCH = 8;
+
+// Only excluded while linked, as reading mode is (see readingModeEligible): a
+// linked group scrolls as one, its rows evened out across its panels, which a
+// page laid out for one panel's height has no way to follow.
+function pageModeEligible(panelState) {
+  return panelState.linkGroupId == null;
+}
+
+// Whether the panel is showing pages right now: page mode on, and verse text
+// to show (reading mode and a study tool's pane each replace it).
+function isPaging(panelState) {
+  return Boolean(panelState.pageMode) && pageModeEligible(panelState)
+    && !panelState.readingMode && !panelState.activeStudyTool;
+}
+
+function updatePageModeControls(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  const eligible = pageModeEligible(panelState);
+  const on = eligible && Boolean(panelState.pageMode);
+  elements.pageModeToggle.disabled = !eligible;
+  elements.pageModeToggle.classList.toggle("selected", on);
+  elements.pageModeToggle.setAttribute("aria-pressed", String(on));
+}
+
+// The first verse whose row shows more than a sliver at the top of the
+// scrolling chapter -- where the reader is.
+function topVisibleVerse(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return null;
+  const contentTop = elements.content.getBoundingClientRect().top;
+  for (const group of elements.content.querySelectorAll(".verse-group[data-verse]")) {
+    if (group.getBoundingClientRect().bottom > contentTop + 12) return Number(group.dataset.verse);
+  }
+  return null;
+}
+
+function togglePageMode(panelState) {
+  if (!pageModeEligible(panelState)) return;
+  const turningOn = !panelState.pageMode;
+  // The first page opens on the verse the reader had scrolled to, which the
+  // selectors then show (one just picked from them is that verse already).
+  if (turningOn && !panelState.readingMode && !panelState.activeStudyTool) {
+    const top = topVisibleVerse(panelState);
+    if (top != null) panelState.verse = top;
+  }
+  panelState.pageMode = turningOn;
+  resetPageRun(panelState);
+  // A selection or a picked word belongs to rows about to be built afresh --
+  // on a page, maybe from another chapter (see selectionChapterOf).
+  clearPanelSelection(panelState);
+  clearWordLookup(panelState);
+  // Back on the scrolling chapter, the page's first verse is at the top.
+  if (!turningOn) panelState.scrollTargetVerse = panelState.verse;
+  saveState();
+  renderPanelBody(panelState);
+  if (turningOn) syncPageHistory(panelState);
+}
+
+// Lets go of what holds the current page beyond its first verse -- its set
+// last verse, and the trail of pages turned (see turnPage) -- so the page is
+// laid out afresh from that verse: for page mode's turning on or off, and for
+// a new text size or panel size, which every page so far was laid out for.
+function resetPageRun(panelState) {
+  panelState.pageEnd = null;
+  panelState.pageBackward = false;
+  panelState.pageMustReach = false;
+  panelState.pageTrail = null;
+}
+
+// Changes when the text box's size does; a page laid out at another size is
+// laid out again (see the page ResizeObserver in createPanelElement).
+function pageBoxSize(content) {
+  return `${content.clientWidth}x${content.clientHeight}`;
+}
+
+// Lays the page out again on the next frame -- once, however many causes ask.
+function schedulePageRender(panelState) {
+  if (panelState.pageRenderScheduled) return;
+  panelState.pageRenderScheduled = true;
+  requestAnimationFrame(() => {
+    panelState.pageRenderScheduled = false;
+    if (isPaging(panelState) && panelElements.has(panelState.id)) renderPanelBody(panelState);
+  });
+}
+
+// The HEB/GRK/LXX chips whose words a page shows (a hidden or faded one shows
+// none, see buildTranslationLinesInto).
+function pageOriginalLanguageIds(panelState) {
+  return panelState.enabledTranslations.filter((id) => (
+    ORIGINAL_LANGUAGE_IDS.includes(id)
+    && !(panelState.originalLanguageHidden && EXCLUSIVE_ORIGINAL_LANGUAGE_IDS.includes(id))
+    && !panelState.dimmedTranslations.includes(id)
+  ));
+}
+
+// Fetches what a page is missing (once per key at a time) and lays the page
+// out again when it is in -- if the panel is still paging the same book. A
+// fetch that fails is not retried by the page itself: the page just ends where
+// that data would have begun, until the panel moves (see goToPassage).
+function requestPageData(panelState, key, load) {
+  panelState.pageFetches ??= new Set();
+  if (panelState.pageFetches.has(key) || panelState.pageFetchFailed?.has(key)) return;
+  panelState.pageFetches.add(key);
+  const { book } = panelState;
+  load()
+    .catch(() => {
+      panelState.pageFetchFailed ??= new Set();
+      panelState.pageFetchFailed.add(key);
+    })
+    .finally(() => {
+      panelState.pageFetches.delete(key);
+      if (isPaging(panelState) && panelState.book === book) schedulePageRender(panelState);
+    });
+}
+
+// What a page needs from one chapter of the panel's book: its verses, and the
+// words of every original-language chip it shows -- or null while any of that
+// is still on its way, a chapter's verses only ever being laid out whole (the
+// words arriving later would make its rows taller, and the page too long).
+function pageChapterSource(panelState, chapter) {
+  const { book } = panelState;
+  const key = `${book}:${chapter}`;
+  const own = chapter === panelState.chapter;
+  // What the page showed of this chapter last time, should the shared caches
+  // have let it go since (they keep only the last 40 chapters fetched, and a
+  // list window can fetch many) -- so laying the same page out again never
+  // has to wait for a fetch.
+  const kept = panelState.pageSources?.get(key) ?? panelState.pageSourcesBefore?.get(key);
+  const data = own ? panelState.data : chapterCache.get(key) ?? kept?.data;
+  if (!data) {
+    requestPageData(panelState, key, () => getChapter(book, chapter));
+    return null;
+  }
+  const maps = {};
+  for (const id of pageOriginalLanguageIds(panelState)) {
+    const cached = interlinearCache.get(`${id}:${key}`);
+    if (cached) {
+      maps[id] = new Map(cached.v);
+      continue;
+    }
+    if (kept?.maps[id]) {
+      maps[id] = kept.maps[id];
+      continue;
+    }
+    const entry = own ? panelState.interlinearVerses?.[id] : null;
+    if (entry && !entry.loading && entry.book === book && entry.chapter === chapter) {
+      maps[id] = entry.map;
+      continue;
+    }
+    if (panelState.pageFetchFailed?.has(`${id}:${key}`)) {
+      maps[id] = new Map();
+      continue;
+    }
+    // The panel's own chapter is already on its way (see ensureInterlinearData,
+    // which renders the panel again when it is in).
+    if (!entry?.loading) requestPageData(panelState, `${id}:${key}`, () => getInterlinearChapter(book, chapter, id));
+    return null;
+  }
+  return { chapter, data, maps, paged: true, tokensFor: (id, verse) => maps[id]?.get(verse) ?? null };
+}
+
+// Notes what a page laid out from one chapter (see pageChapterSource's `kept`,
+// and panelChapterData, which the copy, highlight and note windows read).
+function keepPageSource(panelState, source) {
+  panelState.pageSources.set(`${panelState.book}:${source.chapter}`, { data: source.data, maps: source.maps });
+}
+
+// The row heading a chapter's first verse on a page: empty but for the
+// chapter's number, standing where the verse numbers do.
+function buildPageChapterHeading(chapter) {
+  const heading = document.createElement("div");
+  heading.className = "page-chapter-heading";
+  heading.dataset.chapter = String(chapter);
+  const number = document.createElement("span");
+  number.className = "page-chapter-number";
+  number.textContent = String(chapter);
+  heading.append(number);
+  return heading;
+}
+
+// Where a page's text is measured from and down to: the top of the text box,
+// and its bottom less its bottom padding -- the strip the floating chevrons and
+// the verse-actions bar sit in, so a page never ends under them.
+function pageMetrics(content) {
+  const style = getComputedStyle(content);
+  return {
+    top: content.getBoundingClientRect().top + content.clientTop,
+    limit: content.clientHeight - (Number.parseFloat(style.paddingBottom) || 0),
+  };
+}
+
+function placePendingNoteIcons(content, enabled) {
+  for (const icon of content.querySelectorAll(".verse-note-icon--pending")) {
+    finalizeVerseNoteIconPlacement(icon, enabled.length);
+  }
+}
+
+// The passage right after the last verse of `chapter` -- the next chapter's
+// first verse, or the next book's 1:1 at a book's end (null after Revelation).
+function passageAfterChapter(book, chapter) {
+  if (chapter < manifest.books[book].chapters) return { book, chapter: chapter + 1, verse: 1 };
+  if (book < manifest.books.length - 1) return { book: book + 1, chapter: 1, verse: 1 };
+  return null;
+}
+
+// Drops whatever runs past the page's bottom: the first piece that does and
+// every piece after it. A chapter heading never closes a page -- it goes along
+// with the verse it heads -- but a page always keeps its first verse (and that
+// verse's heading), even one too tall for the page on its own.
+function trimPage(pieces, metrics) {
+  let cut = pieces.findIndex((piece) => piece.el.getBoundingClientRect().bottom - metrics.top > metrics.limit + 0.5);
+  if (cut < 0) return { dropped: null, overflowing: false };
+  while (cut > 0 && pieces[cut - 1].verse == null) cut -= 1;
+  const minimum = Math.min(pieces[0]?.verse == null ? 2 : 1, pieces.length);
+  let overflowing = false;
+  if (cut < minimum) {
+    cut = minimum;
+    overflowing = true;
+  }
+  const dropped = pieces[cut] ?? null;
+  for (const piece of pieces.splice(cut)) piece.el.remove();
+  return { dropped, overflowing };
+}
+
+// A page from its first verse down: chapter after chapter of the book, a few
+// verses at a time, until the next one doesn't fit, the page's last verse
+// (pageEnd) is passed, or the book ends.
+function buildPageForward(panelState, content, enabled, metrics) {
+  const { book } = panelState;
+  const lastChapter = manifest.books[book].chapters;
+  const pieces = [];
+  let chapter = panelState.chapter;
+  let fromVerse = panelState.verse;
+  // A last verse before the first can't be meant (nothing sets one, but a
+  // page with no verses on it would have nowhere to turn to).
+  const end = panelState.pageEnd;
+  const cap = end && (end.chapter > chapter || (end.chapter === chapter && end.verse >= fromVerse)) ? end : null;
+  let overflowing = false;
+  let pending = false;
+  let next = null;
+  for (;;) {
+    const source = pageChapterSource(panelState, chapter);
+    if (!source) {
+      // Waiting for this chapter: the page so far ends right before it -- or,
+      // with nothing on it yet, has no next page to offer until it's in.
+      pending = true;
+      next = pieces.length ? { book, chapter, verse: 1 } : null;
+      break;
+    }
+    keepPageSource(panelState, source);
+    const verses = source.data.v;
+    const opens = Number(verses[0]?.[0]);
+    let index = verses.findIndex(([verse]) => Number(verse) >= fromVerse);
+    if (index < 0) index = verses.length;
+    let done = false;
+    while (!done && index < verses.length) {
+      const batch = [];
+      for (let count = 0; count < PAGE_BUILD_BATCH && index < verses.length; count += 1, index += 1) {
+        const [verseNumber, texts] = verses[index];
+        const verse = Number(verseNumber);
+        if (cap && (chapter > cap.chapter || (chapter === cap.chapter && verse > cap.verse))) {
+          next = { book, chapter, verse };
+          done = true;
+          break;
+        }
+        if (verse === opens) batch.push({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
+        batch.push({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse });
+      }
+      content.append(...batch.map((piece) => piece.el));
+      placePendingNoteIcons(content, enabled);
+      pieces.push(...batch);
+      const trimmed = trimPage(pieces, metrics);
+      overflowing ||= trimmed.overflowing;
+      if (trimmed.dropped) {
+        const { dropped } = trimmed;
+        next = { book, chapter: dropped.chapter, verse: dropped.verse ?? dropped.opens };
+        done = true;
+      }
+    }
+    if (done) break;
+    // The whole rest of the chapter fit: the page ends with it if that was
+    // the page's last verse or the book's last chapter, and runs on otherwise.
+    if ((cap && chapter >= cap.chapter) || chapter >= lastChapter) {
+      next = passageAfterChapter(book, chapter);
+      break;
+    }
+    chapter += 1;
+    fromVerse = 0;
+  }
+  return { pieces, next, overflowing, pending, top: null };
+}
+
+// A page from its last verse up (pageEnd, set by turning back -- see
+// turnPage): the verses before it, chapter by chapter back toward the book's
+// start, a few at a time until there's more than fits, and then the page is
+// all of them from the earliest that still lets every one fit.
+function buildPageBackward(panelState, content, enabled, metrics) {
+  const { book } = panelState;
+  const end = panelState.pageEnd;
+  let pieces = [];
+  let chapter = end.chapter;
+  let pending = false;
+  let full = false;
+  const height = () => pieces.at(-1).el.getBoundingClientRect().bottom - pieces[0].el.getBoundingClientRect().top;
+  while (!full) {
+    const source = pageChapterSource(panelState, chapter);
+    if (!source) {
+      pending = true;
+      break;
+    }
+    keepPageSource(panelState, source);
+    const verses = source.data.v;
+    const opens = Number(verses[0]?.[0]);
+    let index = verses.length - 1;
+    if (chapter === end.chapter) {
+      while (index >= 0 && Number(verses[index][0]) > end.verse) index -= 1;
+    }
+    while (index >= 0) {
+      const batch = [];
+      for (let count = 0; count < PAGE_BUILD_BATCH && index >= 0; count += 1, index -= 1) {
+        const [verseNumber, texts] = verses[index];
+        const verse = Number(verseNumber);
+        batch.unshift({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse, opensChapter: verse === opens });
+        if (verse === opens) batch.unshift({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
+      }
+      content.prepend(...batch.map((piece) => piece.el));
+      placePendingNoteIcons(content, enabled);
+      pieces = [...batch, ...pieces];
+      if (height() > metrics.limit + 0.5) {
+        full = true;
+        break;
+      }
+    }
+    if (full || chapter <= 1) break;
+    chapter -= 1;
+  }
+  if (!pieces.length) return { pieces, next: null, overflowing: false, pending, top: null };
+  // The earliest piece the page can start with and still fit: a heading, or a
+  // verse that isn't its chapter's first (that one comes with its heading).
+  // Its top border goes once it is the page's first row (see the first-child
+  // rules in styles.css), and so doesn't count.
+  const endBottom = pieces.at(-1).el.getBoundingClientRect().bottom;
+  const minimumStart = pieces.at(-1).opensChapter ? Math.max(0, pieces.length - 2) : pieces.length - 1;
+  let start = minimumStart;
+  let overflowing = true;
+  for (let index = 0; index <= minimumStart; index += 1) {
+    const piece = pieces[index];
+    if (piece.opensChapter) continue;
+    const border = index > 0 ? Number.parseFloat(getComputedStyle(piece.el).borderTopWidth) || 0 : 0;
+    if (endBottom - piece.el.getBoundingClientRect().top - border <= metrics.limit + 0.5) {
+      start = index;
+      overflowing = false;
+      break;
+    }
+  }
+  for (const piece of pieces.splice(0, start)) piece.el.remove();
+  const first = pieces[0];
+  const top = { chapter: first.chapter, verse: first.verse ?? first.opens };
+  // What follows the page: the verse after its last one.
+  const endVerses = panelState.pageSources.get(`${book}:${end.chapter}`)?.data.v ?? [];
+  const endIndex = endVerses.findIndex(([verse]) => Number(verse) === end.verse);
+  const next = endIndex >= 0 && endIndex < endVerses.length - 1
+    ? { book, chapter: end.chapter, verse: Number(endVerses[endIndex + 1][0]) }
+    : passageAfterChapter(book, end.chapter);
+  return { pieces, next, overflowing, pending, top };
+}
+
+// The last verse row among a page's pieces (headings aside), or null.
+function lastPageVerse(pieces) {
+  for (let index = pieces.length - 1; index >= 0; index -= 1) {
+    if (pieces[index].verse != null) return pieces[index];
+  }
+  return null;
+}
+
+// Builds the page into the panel's text box (see the page-mode comment above):
+// forward from its first verse, or -- right after turning back -- backward
+// from its last, which then settles where the page starts.
+function renderPage(panelState, elements, enabled) {
+  const { content } = elements;
+  content.replaceChildren();
+  // The last render's chapters stay at hand for this one (see
+  // pageChapterSource); only the ones this page uses are kept after it.
+  panelState.pageSourcesBefore = panelState.pageSources;
+  panelState.pageSources = new Map();
+  const metrics = pageMetrics(content);
+  let backward = Boolean(panelState.pageBackward && panelState.pageEnd);
+  let result = backward
+    ? buildPageBackward(panelState, content, enabled, metrics)
+    : buildPageForward(panelState, content, enabled, metrics);
+  // A page turned back to from memory (see turnPage) has to run all the way to
+  // the verse before the page left -- if the text has grown taller since it was
+  // last shown, it no longer does, and the page is found backwards from that
+  // verse instead, so nothing between the two pages goes unseen.
+  if (!backward && panelState.pageMustReach && !result.pending) {
+    const end = panelState.pageEnd;
+    const last = lastPageVerse(result.pieces);
+    panelState.pageMustReach = false;
+    if (end && !(last && last.chapter === end.chapter && last.verse === end.verse)) {
+      panelState.pageBackward = true;
+      content.replaceChildren();
+      panelState.pageSourcesBefore = new Map([...(panelState.pageSourcesBefore ?? []), ...panelState.pageSources]);
+      panelState.pageSources = new Map();
+      backward = true;
+      result = buildPageBackward(panelState, content, enabled, metrics);
+    }
+  }
+  if (backward && !result.pending && result.top) {
+    // The page's first verse is the panel's passage from here on, which the
+    // selectors (and the history entry, see syncPageHistory) show; the page is
+    // held by both ends now (see turnPage).
+    panelState.chapter = result.top.chapter;
+    panelState.verse = result.top.verse;
+    panelState.data = panelState.pageSources.get(`${panelState.book}:${result.top.chapter}`)?.data ?? panelState.data;
+    panelState.pageBackward = false;
+    saveState();
+    syncPageHistory(panelState);
+  }
+  if (!content.firstChild) content.innerHTML = '<div class="panel-message">Loading…</div>';
+  elements.panel.classList.toggle("page-overflowing", result.overflowing);
+  const last = lastPageVerse(result.pieces);
+  panelState.pageInfo = {
+    chapters: [...new Set(result.pieces.map((piece) => piece.chapter))],
+    // The page's last verse, which the trail of pages turned keeps (see turnPage).
+    last: last ? { book: panelState.book, chapter: last.chapter, verse: last.verse } : null,
+    next: result.next,
+  };
+  panelState.pageRenderedSize = pageBoxSize(content);
+  panelState.pageSourcesBefore = null;
+  prefetchAroundPage(panelState);
+}
+
+// The history keeps the page being read, not every page turned: the current
+// entry follows the page's first verse, so going back from wherever the reader
+// moves next returns to the page they were on. Run after a page turn or page
+// mode's turning on -- never inside a navigation that records its own entry
+// (see goToPassage), which would then find itself already recorded.
+function syncPageHistory(panelState) {
+  ensurePanelHistory(panelState);
+  const passage = currentPassage(panelState);
+  if (samePassage(panelState.history[panelState.historyIndex], passage)) return;
+  panelState.history[panelState.historyIndex] = passage;
+  saveState();
+}
+
+// Fetches the chapters a page turn in either direction is likely to need, so
+// the next or previous page lays out at once.
+function prefetchAroundPage(panelState) {
+  const { book } = panelState;
+  const chapters = new Set();
+  const next = panelState.pageInfo?.next;
+  if (next && next.book === book) chapters.add(next.chapter);
+  if (panelState.chapter > 1) chapters.add(panelState.chapter - 1);
+  for (const chapter of chapters) {
+    if (!chapterCache.has(`${book}:${chapter}`)) getChapter(book, chapter).catch(() => {});
+    for (const id of pageOriginalLanguageIds(panelState)) {
+      if (!interlinearCache.has(`${id}:${book}:${chapter}`)) getInterlinearChapter(book, chapter, id).catch(() => {});
+    }
+  }
+}
+
+// The verse just before the page's first one -- in the chapter or book before,
+// at its start (null at Genesis 1:1).
+async function passageBeforePage(panelState) {
+  const { book, chapter, verse } = panelState;
+  const verses = panelState.data?.v ?? [];
+  let index = verses.findIndex(([number]) => Number(number) >= verse);
+  if (index < 0) index = verses.length;
+  if (index > 0) return { book, chapter, verse: Number(verses[index - 1][0]) };
+  if (chapter > 1) {
+    const data = await getChapter(book, chapter - 1);
+    return { book, chapter: chapter - 1, verse: Number(data.v.at(-1)[0]) };
+  }
+  if (book > 0) {
+    const lastChapter = manifest.books[book - 1].chapters;
+    const data = await getChapter(book - 1, lastChapter);
+    return { book: book - 1, chapter: lastChapter, verse: Number(data.v.at(-1)[0]) };
+  }
+  return null;
+}
+
+// The chevrons in page mode. Forward, the next page starts at the first verse
+// this one couldn't hold. Back, the previous page ends right before this one
+// starts: the very page shown there before, if this run of pages came through
+// it (see pageTrail), and otherwise as many verses as fit, back from there --
+// held by that last verse either way, so turning forward again returns here.
+// The trail is two stacks of the pages left behind, each kept as its first and
+// last verse: `back` the ones turned forward from, `forward` the ones turned
+// back from, so turning back and forth over pages already seen shows them
+// again exactly as they were. Any other move of the panel, a new text size or
+// panel size, or page mode's turning on or off, starts a fresh trail.
+function pageTrailOf(panelState) {
+  panelState.pageTrail ??= { back: [], forward: [] };
+  return panelState.pageTrail;
+}
+
+async function turnPage(panelState, direction) {
+  if (panelState.pageTurning) return;
+  panelState.pageTurning = true;
+  try {
+    const trail = pageTrailOf(panelState);
+    const leaving = panelState.pageInfo?.last
+      ? { top: currentPassage(panelState), end: panelState.pageInfo.last }
+      : null;
+    // A chapter that can't be fetched to find where the previous page ends
+    // leaves the page where it is.
+    const passageBefore = async () => {
+      try {
+        return await passageBeforePage(panelState);
+      } catch {
+        return null;
+      }
+    };
+    if (direction > 0) {
+      const next = panelState.pageInfo?.next;
+      if (next) {
+        // A page turned back from before comes back as it was, last verse and all.
+        const remembered = trail.forward.at(-1);
+        const known = Boolean(remembered && samePassage(remembered.top, next));
+        if (known) trail.forward.pop();
+        else trail.forward = [];
+        if (leaving) trail.back.push(leaving);
+        const end = known ? { chapter: remembered.end.chapter, verse: remembered.end.verse } : null;
+        await goToPassage(panelState, next, { record: false, page: { end } });
+      }
+    } else {
+      const end = await passageBefore();
+      if (end) {
+        const remembered = trail.back.at(-1);
+        const known = Boolean(remembered && samePassage(remembered.end, end));
+        if (known) trail.back.pop();
+        else trail.back = [];
+        if (leaving) trail.forward.push(leaving);
+        const pageEnd = { chapter: end.chapter, verse: end.verse };
+        if (known) {
+          await goToPassage(panelState, remembered.top, { record: false, page: { end: pageEnd, mustReach: true } });
+        } else {
+          await goToPassage(panelState, end, { record: false, page: { end: pageEnd, backward: true } });
+        }
+      }
+    }
+    syncPageHistory(panelState);
+  } finally {
+    panelState.pageTurning = false;
+  }
+}
+
 function renderPanelBody(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements || !panelState.data) return;
@@ -7559,7 +8288,10 @@ function renderPanelBody(panelState) {
   // it off; the flow just renders empty with the picker open instead (see
   // the branch below and toggleReadingMode).
   if (panelState.readingMode && !readingModeEligible(panelState)) panelState.readingMode = false;
+  // Linking ends page mode the same way (see pageModeEligible).
+  if (panelState.pageMode && !pageModeEligible(panelState)) panelState.pageMode = false;
   updateReadingModeControls(panelState);
+  updatePageModeControls(panelState);
   // The link-mode toggle's own disabled state also depends on
   // panelState.readingMode (see updateLinkModeControls) -- re-synced here
   // alongside the reading-mode controls so every render (not just the
@@ -7569,6 +8301,12 @@ function renderPanelBody(panelState) {
   updateLinkModeControls(panelState);
   updateTranslationNameToggleControls(panelState);
   updatePanelVerseLayoutControls(panelState);
+  // Set before anything is built: it takes the scrollbar away (see
+  // .page-mode-active in styles.css), and the page is measured at the width
+  // the text really gets.
+  const paging = isPaging(panelState);
+  elements.panel.classList.toggle("page-mode-active", paging);
+  if (!paging) elements.panel.classList.remove("page-overflowing");
   if (panelState.readingMode) {
     if (readingTranslation) renderReadingFlow(panelState, readingTranslation);
     else elements.content.innerHTML = "";
@@ -7656,65 +8394,29 @@ function renderPanelBody(panelState) {
         return heading;
       }),
     );
-    for (const [verseNumber, texts] of panelState.data.v) {
-      const group = document.createElement("section");
-      group.className = "verse-group";
-      group.dataset.verse = String(verseNumber);
-      const number = document.createElement("span");
-      number.className = "verse-number";
-      number.classList.toggle(
-        "verse-number--bookmarked",
-        Boolean(state.bookmarks[bookmarkKey(panelState.book, panelState.chapter, verseNumber)]),
-      );
-      number.textContent = String(verseNumber);
-      // Own click, not the verse-group's -- opens the remove popup instead
-      // of also toggling this verse into/out of copy-selection (see
-      // mark.addEventListener above for the same reasoning on highlighted
-      // text). Checked at click time (not capped to whichever verses were
-      // bookmarked when this listener was attached) since the class is
-      // set fresh on every render, including the one right after a
-      // toggle -- and a plain, unbookmarked number falls through to the
-      // group's own click as normal.
-      number.addEventListener("click", (event) => {
-        if (!number.classList.contains("verse-number--bookmarked")) return;
-        event.stopPropagation();
-        showBookmarkManagePopup(number, panelState.book, panelState.chapter, verseNumber);
-      });
-      group.append(number);
-
-      // Placed here only as a pending candidate -- .verse-note-icon--below
-      // vs .verse-note-icon--inline (see finalizeVerseNoteIconPlacement)
-      // depends on this verse's own rendered height, which isn't known
-      // until the whole fragment is actually in the document.
-      const noteText = state.notes[noteKey(panelState.book, panelState.chapter, verseNumber)];
-      if (noteText) {
-        const noteIcon = buildVerseNoteIcon(panelState.book, panelState.chapter, verseNumber, noteText);
-        noteIcon.classList.add("verse-note-icon--pending");
-        group.append(noteIcon);
+    // In page mode the rows are built, measured and kept or dropped in place
+    // (see renderPage below); otherwise every verse of the chapter is a row.
+    if (!paging) {
+      const ownSource = { chapter: panelState.chapter };
+      for (const [verseNumber, texts] of panelState.data.v) {
+        fragment.append(buildVerseGroup(panelState, ownSource, verseNumber, texts, enabled));
       }
-
-      group.addEventListener("click", () => {
-        selectVerse(panelState, verseNumber);
-        // Live: if TSK is enabled here (even dimmed, showing plain text
-        // instead) or in a linked panel (see linkGroupPartners), it takes
-        // this verse as the one whose cross references it shows, without
-        // waiting for the verse-actions bar's own cross-references button.
-        // Only what TSK shows changes (see pointTskAt): no panel moves, so
-        // this one keeps the book/chapter/verse its selectors say, and so does
-        // every linked partner -- a clicked verse is not a navigation. Nor does
-        // the click switch a panel over to TSK -- only its chip does that, and
-        // shows this verse then. That holds for every panel, whatever chips it
-        // has and whether or not it is linked to the one clicked.
-        pointTskAt(panelState, { book: panelState.book, chapter: panelState.chapter, verse: verseNumber });
-      });
-
-      buildTranslationLinesInto(
-        group, panelState, verseNumber, texts,
-        enabled, panelState.boldTranslations, panelState.dimmedTranslations,
-        panelState.originalLanguageHidden, panelState.translationTextColors,
-      );
-      fragment.append(group);
     }
+  }
+
+  if (paging) {
+    // These three change how tall a row is, so they go on before the page is
+    // measured (a study tool's two can't apply while paging, see isPaging).
+    elements.panel.classList.toggle("no-plain-text-column", hasNoPlainTextColumn(panelState));
+    elements.panel.classList.toggle("study-tool-active", false);
+    elements.panel.classList.toggle("panel-no-translations", panelHasNoTranslations(panelState));
+    // A page always starts at its first verse; nothing is left to scroll to.
+    panelState.scrollTargetVerse = null;
+    renderPage(panelState, elements, enabled);
+    updatePanelSelection(panelState);
+    updatePanelControls(panelState);
+    restoreScrollLeft();
+    return;
   }
 
   // A navigation to a specific verse can still have its Hebrew/Greek
@@ -7794,6 +8496,17 @@ function updatePanelControls(panelState) {
   ensurePanelHistory(panelState);
   elements.historyBack.disabled = panelState.historyIndex <= 0;
   elements.historyForward.disabled = panelState.historyIndex >= panelState.history.length - 1;
+  // In page mode the chevrons turn pages (see turnPage): back stops at a page
+  // opening on Genesis 1:1, forward at the page holding Revelation's last verse.
+  const paging = isPaging(panelState);
+  elements.previous.setAttribute("aria-label", paging ? "Previous page" : "Previous chapter");
+  elements.next.setAttribute("aria-label", paging ? "Next page" : "Next chapter");
+  if (paging) {
+    const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
+    elements.previous.disabled = panelState.book === 0 && panelState.chapter === 1 && panelState.verse <= opens;
+    elements.next.disabled = !panelState.pageInfo?.next;
+    return;
+  }
   elements.previous.disabled = panelState.book === 0 && panelState.chapter === 1;
   const finalBook = manifest.books.length - 1;
   elements.next.disabled =
@@ -7864,6 +8577,14 @@ function changeFontSize(delta) {
   // telling explicitly here instead.
   for (const groupId of new Set(state.panels.map((panel) => panel.linkGroupId).filter((id) => id != null))) {
     scheduleGroupRowHeightSync(groupId);
+  }
+  // A page holds what fits at the old size (see renderPage): larger text
+  // fits fewer verses, smaller text more, so every page is laid out again
+  // from its first verse.
+  for (const panel of state.panels) {
+    if (!isPaging(panel)) continue;
+    resetPageRun(panel);
+    renderPanelBody(panel);
   }
 }
 
@@ -8011,7 +8732,9 @@ function populateCopyDialogAndShow() {
 
 function openCopyDialog(panelState) {
   const selectedVerses = selectedVerseNumbers(panelState);
-  if (!selectedVerses.length || !panelState.data) return;
+  const chapter = selectionChapterOf(panelState);
+  const chapterData = panelChapterData(panelState, chapter);
+  if (!selectedVerses.length || !chapterData) return;
   copyPanelState = panelState;
   copyStatus.textContent = "";
   setCopyReadingModeOn(false);
@@ -8020,8 +8743,8 @@ function openCopyDialog(panelState) {
   // to its own min..max span (the range row can't represent a scattered
   // individual-mode pick, only a single contiguous range).
   copyBook = panelState.book;
-  copyChapter = panelState.chapter;
-  copyChapterDataCache = panelState.data;
+  copyChapter = chapter;
+  copyChapterDataCache = chapterData;
   copyStartVerse = Math.min(...selectedVerses);
   copyEndVerse = Math.max(...selectedVerses);
   copySelectedVerseNumbers = [...selectedVerses];
@@ -8196,12 +8919,14 @@ function populateHighlightDialogAndShow() {
 
 function openHighlightDialog(panelState) {
   const selectedVerses = selectedVerseNumbers(panelState);
-  if (!selectedVerses.length || !panelState.data) return;
+  const chapter = selectionChapterOf(panelState);
+  const chapterData = panelChapterData(panelState, chapter);
+  if (!selectedVerses.length || !chapterData) return;
   highlightPanelState = panelState;
   highlightStatus.textContent = "";
   highlightBook = panelState.book;
-  highlightChapter = panelState.chapter;
-  highlightChapterDataCache = panelState.data;
+  highlightChapter = chapter;
+  highlightChapterDataCache = chapterData;
   highlightStartVerse = Math.min(...selectedVerses);
   highlightEndVerse = Math.max(...selectedVerses);
   highlightSelectedVerseNumbers = [...selectedVerses];
@@ -8409,12 +9134,14 @@ function populateNoteDialogAndShow() {
 
 function openNoteDialog(panelState) {
   const selectedVerses = selectedVerseNumbers(panelState);
-  if (!selectedVerses.length || !panelState.data) return;
+  const chapter = selectionChapterOf(panelState);
+  const chapterData = panelChapterData(panelState, chapter);
+  if (!selectedVerses.length || !chapterData) return;
   notePanelState = panelState;
   noteStatus.textContent = "";
   noteBook = panelState.book;
-  noteChapter = panelState.chapter;
-  noteChapterDataCache = panelState.data;
+  noteChapter = chapter;
+  noteChapterDataCache = chapterData;
   noteStartVerse = Math.min(...selectedVerses);
   noteEndVerse = Math.max(...selectedVerses);
   noteSelectedVerseNumbers = [...selectedVerses];
@@ -10817,7 +11544,7 @@ function updateLinkModeControls(panelState) {
   // button itself becomes "add a new panel and link with it" the moment
   // picking starts (see linkToNewPanel).
   elements.linkModeToggle.disabled = phonePortraitLayout.matches
-    || (!active && panelState.readingMode);
+    || (!active && (panelState.readingMode || panelState.pageMode));
   elements.linkVisibilityControl.hidden = !active;
   // No longer linked -- there's no group left for this panel's own toggle
   // to be hiding, and if it still had that flag set (or partners still
@@ -10972,7 +11699,8 @@ function enterLinkPicking(sourcePanelState) {
     // every other non-source panel, but with no arrow icon and no click
     // reaction, rather than looking identically pickable and only failing
     // silently inside linkToPanel once tapped.
-    elements.linkOverlay.disabled = panel.id !== sourcePanelState.id && panel.readingMode;
+    // A panel in page mode isn't one either (see pageModeEligible).
+    elements.linkOverlay.disabled = panel.id !== sourcePanelState.id && (panel.readingMode || panel.pageMode);
   }
 }
 
@@ -11011,6 +11739,8 @@ function linkToPanel(targetPanelState) {
   // being clickable.
   updateReadingModeControls(sourcePanelState);
   updateReadingModeControls(targetPanelState);
+  updatePageModeControls(sourcePanelState);
+  updatePageModeControls(targetPanelState);
   setActivePanel(sourcePanelState.id);
   goToPassage(
     sourcePanelState,
@@ -11043,12 +11773,14 @@ function unlinkPanel(panelState) {
   // nothing else here is guaranteed to trigger a re-render that would
   // otherwise notice.
   updateReadingModeControls(panelState);
+  updatePageModeControls(panelState);
   clearPanelRowHeightOverrides(panelState);
   const remaining = state.panels.filter((other) => other.linkGroupId === groupId);
   if (remaining.length === 1) {
     remaining[0].linkGroupId = null;
     updateLinkModeControls(remaining[0]);
     updateReadingModeControls(remaining[0]);
+    updatePageModeControls(remaining[0]);
     // The lone survivor's own min-heights were last sized to match
     // whichever partner(s) it was just linked with -- with the group gone,
     // nothing will ever recompute (or clear) them for it again.
@@ -13726,7 +14458,11 @@ async function openTskDialog(panelState) {
   if (panelState) {
     const verse = panelState.lastClickedVerse ?? panelState.verse;
     tskViewState.book = panelState.book;
-    tskViewState.chapter = panelState.chapter;
+    // The clicked verse's own chapter: on a page that runs into the next
+    // chapter it need not be the panel's (see selectVerse).
+    tskViewState.chapter = panelState.lastClickedVerse != null
+      ? panelState.lastClickedChapter ?? panelState.chapter
+      : panelState.chapter;
     tskViewState.verse = verse;
     recordTskHistory(currentPassage(tskViewState));
     // The translation icons only govern which versions' text appears in the

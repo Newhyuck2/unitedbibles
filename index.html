@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-82" />
+    <meta name="asset-version" content="20261001-83" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-82" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-83" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1470,6 +1470,14 @@
                       </svg>
                     </button>
                   </div>
+                  <!-- Page mode (see togglePageMode in app.js): an open book --
+                       two pages meeting at the spine. -->
+                  <button class="panel-page-mode-toggle" type="button" role="menuitem" aria-label="Page mode" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 7.2C10.3 5.7 7.6 5 3.5 5v13c4.1 0 6.8.7 8.5 2.2 1.7-1.5 4.4-2.2 8.5-2.2V5c-4.1 0-6.8.7-8.5 2.2Z" stroke-linejoin="round"></path>
+                      <path d="M12 7.2v13" stroke-linecap="round"></path>
+                    </svg>
+                  </button>
                   <button class="panel-reading-mode-toggle" type="button" role="menuitem" aria-label="Reading mode" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <rect x="4" y="3" width="16" height="18" rx="2"></rect>
@@ -1703,6 +1711,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-82"></script>
+    <script type="module" src="./app.js?v=20261001-83"></script>
   </body>
 </html>
