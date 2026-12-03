@@ -6098,6 +6098,13 @@ function restoreVerseAnchor(content, anchor) {
   if (Math.abs(drift) > 1) content.scrollTop += drift;
 }
 
+// Whether `panel` has any verse of book/chapter on screen -- the test for
+// which panels to re-render after a highlight, bookmark or note of that
+// chapter changes.
+function panelShowsChapter(panel, book, chapter) {
+  return panel.book === book && panel.chapter === chapter;
+}
+
 // Re-renders every panel currently showing book/chapter (a linked partner
 // included), keeping verseNumber pinned in place through both the
 // immediate re-render and any rAF-deferred row-height equalization a
@@ -6115,7 +6122,7 @@ function restoreVerseAnchor(content, anchor) {
 function rerenderPanelsPreservingVerseAnchor(book, chapter, verseNumber) {
   const restores = [];
   for (const panel of state.panels) {
-    if (panel.book !== book || panel.chapter !== chapter) continue;
+    if (!panelShowsChapter(panel, book, chapter)) continue;
     const elements = panelElements.get(panel.id);
     if (!elements) continue;
     const group = elements.content.querySelector(`.verse-group[data-verse="${verseNumber}"]`);
@@ -6234,7 +6241,7 @@ function toggleBookmarkForSelection(panelState) {
   }
   saveState();
   for (const panel of state.panels) {
-    if (panel.book === book && panel.chapter === chapter) renderPanelBody(panel);
+    if (panelShowsChapter(panel, book, chapter)) renderPanelBody(panel);
   }
   clearPanelSelection(panelState);
 }
@@ -8286,7 +8293,7 @@ function applyHighlight() {
   }
   saveState();
   for (const panel of state.panels) {
-    if (panel.book === highlightBook && panel.chapter === highlightChapter) renderPanelBody(panel);
+    if (panelShowsChapter(panel, highlightBook, highlightChapter)) renderPanelBody(panel);
   }
   const highlightedPanelState = highlightPanelState;
   if (highlightedPanelState) clearPanelSelection(highlightedPanelState);
@@ -8453,7 +8460,7 @@ function applyNote() {
   }
   saveState();
   for (const panel of state.panels) {
-    if (panel.book === noteBook && panel.chapter === noteChapter) renderPanelBody(panel);
+    if (panelShowsChapter(panel, noteBook, noteChapter)) renderPanelBody(panel);
   }
   const notedPanelState = notePanelState;
   if (notedPanelState) clearPanelSelection(notedPanelState);
@@ -8526,6 +8533,9 @@ function syncHighlightManageColor(color) {
 }
 
 function showHighlightManagePopup(textEl, translation, book, chapter, verse, color) {
+  // A popup opened afresh starts with just its trash, not still asking about
+  // whatever it was showing before.
+  highlightDeleteConfirm.setOpen(false);
   highlightManageTarget = { translation, book, chapter, verse };
   syncHighlightManageColor(color);
   highlightManagePanelEl = textEl.closest(".bible-panel");
@@ -8536,6 +8546,7 @@ function showHighlightManagePopup(textEl, translation, book, chapter, verse, col
 }
 
 function hideHighlightManagePopup() {
+  highlightDeleteConfirm.setOpen(false);
   setHighlightColorGridOpen(false);
   highlightManagePopup.hidden = true;
   highlightManageTarget = null;
@@ -8590,6 +8601,7 @@ function positionBookmarkManagePopup() {
 // this instead of toggling verse selection -- a single trash icon, no
 // color picker, since a bookmark has nothing to recolor.
 function showBookmarkManagePopup(badgeEl, book, chapter, verse) {
+  bookmarkDeleteConfirm.setOpen(false);
   bookmarkManageTarget = { book, chapter, verse };
   bookmarkManagePanelEl = badgeEl.closest(".bible-panel");
   bookmarkManageAnchorRect = badgeEl.getBoundingClientRect();
@@ -8598,6 +8610,7 @@ function showBookmarkManagePopup(badgeEl, book, chapter, verse) {
 }
 
 function hideBookmarkManagePopup() {
+  bookmarkDeleteConfirm.setOpen(false);
   bookmarkManagePopup.hidden = true;
   bookmarkManageTarget = null;
   bookmarkManageAnchorRect = null;
@@ -9037,6 +9050,7 @@ function finalizeVerseNoteIconPlacement(icon, enabledCount) {
 // the note-list dialog, so editing here saves and reflects back into both
 // of those immediately too.
 function showNoteViewPopup(anchorEl, book, chapter, verse, text) {
+  noteDeleteConfirm.setOpen(false);
   noteViewTarget = { book, chapter, verse };
   noteViewTitle.textContent = `${manifest.books[book].en} ${chapter}:${verse}`;
   noteViewBody.replaceChildren(
@@ -9045,7 +9059,7 @@ function showNoteViewPopup(anchorEl, book, chapter, verse, text) {
       text,
       () => {
         for (const panel of state.panels) {
-          if (panel.book === book && panel.chapter === chapter) renderPanelBody(panel);
+          if (panelShowsChapter(panel, book, chapter)) renderPanelBody(panel);
         }
       },
       // The popup's own inline max-width (set by positionNoteViewPopup, off
@@ -9064,6 +9078,7 @@ function showNoteViewPopup(anchorEl, book, chapter, verse, text) {
 }
 
 function hideNoteViewPopup() {
+  noteDeleteConfirm.setOpen(false);
   noteViewPopup.hidden = true;
   noteViewTarget = null;
   noteViewAnchorRect = null;
@@ -9077,7 +9092,7 @@ function removeNote() {
   saveState();
   hideNoteViewPopup();
   for (const panel of state.panels) {
-    if (panel.book === book && panel.chapter === chapter) renderPanelBody(panel);
+    if (panelShowsChapter(panel, book, chapter)) renderPanelBody(panel);
   }
 }
 
@@ -13908,9 +13923,76 @@ function buildStateListReferenceRow(bookId, chapter, verse, closeDialog) {
   return { item, body, actions, reference };
 }
 
+// Deleting takes two presses wherever a trash icon removes something -- the
+// highlight, bookmark and note popups over the verse text, and every row of
+// the highlight, bookmark and note lists. The trash itself only asks: pressing
+// it opens a check (delete) and an X (keep) right after it -- a popup grows to
+// the right to make room for them; a list row's icons move left instead, its
+// trash already being the row's last -- and stays lit while they show. The
+// check deletes; the X, or the trash pressed again, puts everything back the
+// way it was. `buttonClass` gives the two the size of the trash beside them;
+// `onToggle(open)` runs after every opening and closing, for an owner that has
+// to re-place a popup that just changed width.
+const DELETE_CONFIRM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+const DELETE_CANCEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
+
+function attachDeleteConfirm(trashButton, { buttonClass, confirmLabel, cancelLabel, onConfirm, onToggle }) {
+  const control = document.createElement("span");
+  control.className = "delete-control";
+  // The popups' trash buttons are already in place in index.html; a list
+  // row's is still loose here, and goes in with the control.
+  if (trashButton.parentNode) trashButton.replaceWith(control);
+  const group = document.createElement("span");
+  group.className = "delete-confirm";
+  group.hidden = true;
+  const confirmButton = document.createElement("button");
+  confirmButton.type = "button";
+  confirmButton.className = `${buttonClass} delete-confirm-yes`;
+  confirmButton.setAttribute("aria-label", confirmLabel);
+  confirmButton.innerHTML = DELETE_CONFIRM_ICON;
+  const cancelButton = document.createElement("button");
+  cancelButton.type = "button";
+  cancelButton.className = `${buttonClass} delete-confirm-no`;
+  cancelButton.setAttribute("aria-label", cancelLabel);
+  cancelButton.innerHTML = DELETE_CANCEL_ICON;
+  group.append(confirmButton, cancelButton);
+  control.append(trashButton, group);
+  trashButton.setAttribute("aria-expanded", "false");
+
+  const isOpen = () => !group.hidden;
+  const setOpen = (open) => {
+    if (open === isOpen()) return;
+    group.hidden = !open;
+    control.classList.toggle("delete-confirming", open);
+    trashButton.setAttribute("aria-expanded", String(open));
+    onToggle?.(open);
+  };
+  trashButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setOpen(!isOpen());
+  });
+  confirmButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setOpen(false);
+    onConfirm();
+  });
+  cancelButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setOpen(false);
+  });
+  return { control, group, setOpen, isOpen };
+}
+
+// The one list row (highlight, bookmark or note list) whose trash is asking
+// right now: opening another row's check/X closes this one's, so only ever
+// one question is open at a time.
+let openResultDeleteConfirm = null;
+
 // Same trash icon as highlight-manage-remove/bookmark-manage-remove/
 // note-view-remove, sized like every other search-result-action -- goes
-// last in each row's actions, right of the cross-reference link button.
+// last in each row's actions, right of the cross-reference link button, and
+// asks before it deletes (see attachDeleteConfirm). Returns the control to
+// append: the trash with its check/X after it.
 function buildDeleteResultActionButton(label, onDelete) {
   const button = document.createElement("button");
   button.type = "button";
@@ -13924,9 +14006,40 @@ function buildDeleteResultActionButton(label, onDelete) {
       <path d="M10 11v6M14 11v6"></path>
     </svg>
   `;
+  const confirm = attachDeleteConfirm(button, {
+    buttonClass: "button button-secondary icon-only-button search-result-action",
+    confirmLabel: `${label}: delete`,
+    cancelLabel: `${label}: keep`,
+    onConfirm: onDelete,
+    onToggle: (open) => {
+      if (open) {
+        if (openResultDeleteConfirm && openResultDeleteConfirm !== confirm) openResultDeleteConfirm.setOpen(false);
+        openResultDeleteConfirm = confirm;
+      } else if (openResultDeleteConfirm === confirm) {
+        openResultDeleteConfirm = null;
+      }
+    },
+  });
+  return confirm.control;
+}
+
+// The copy icon of a list row (highlight, bookmark and note lists alike):
+// opens the copy window on that one verse -- which versions it offers is the
+// caller's call (see each row builder).
+function buildCopyResultActionButton(bookId, chapter, verse, onCopy) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button button-secondary icon-only-button search-result-action";
+  button.setAttribute("aria-label", `Copy ${manifest.books[bookId].en} ${chapter}:${verse}`);
+  button.innerHTML = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+    </svg>
+  `;
   button.addEventListener("click", (event) => {
     event.stopPropagation();
-    onDelete();
+    onCopy();
   });
   return button;
 }
@@ -14015,28 +14128,16 @@ function buildHighlightResultRow(group, chaptersByKey) {
     body.append(row);
   }
 
-  const copyButton = document.createElement("button");
-  copyButton.type = "button";
-  copyButton.className = "button button-secondary icon-only-button search-result-action";
-  copyButton.setAttribute("aria-label", `Copy ${manifest.books[bookId].en} ${chapter}:${verse}`);
-  copyButton.innerHTML = `
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="8" y="8" width="11" height="11" rx="2"></rect>
-      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
-    </svg>
-  `;
-  copyButton.addEventListener("click", (event) => {
-    event.stopPropagation();
-    openCopyDialogForVerse(bookId, chapter, verse, entries.map((entry) => entry.translation));
-  });
   actions.append(
-    copyButton,
+    buildCopyResultActionButton(bookId, chapter, verse, () => {
+      openCopyDialogForVerse(bookId, chapter, verse, entries.map((entry) => entry.translation));
+    }),
     buildTskLinkButton(bookId, chapter, verse),
     buildDeleteResultActionButton(`Remove highlight for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
       for (const entry of entries) delete state.highlights[highlightKey(entry.translation, bookId, chapter, verse)];
       saveState();
       for (const panel of state.panels) {
-        if (panel.book === bookId && panel.chapter === chapter) renderPanelBody(panel);
+        if (panelShowsChapter(panel, bookId, chapter)) renderPanelBody(panel);
       }
       renderHighlightList();
     }),
@@ -14126,28 +14227,16 @@ function buildBookmarkResultRow(bookId, chapter, verse, chaptersByKey) {
   const texts = verseTextsOf(chaptersByKey.get(`${bookId}:${chapter}`), verse);
   appendTranslationMatchLines(body, texts, bookmarkListTranslationOrder, bookmarkListTranslationStyle, { book: bookId });
 
-  const copyButton = document.createElement("button");
-  copyButton.type = "button";
-  copyButton.className = "button button-secondary icon-only-button search-result-action";
-  copyButton.setAttribute("aria-label", `Copy ${manifest.books[bookId].en} ${chapter}:${verse}`);
-  copyButton.innerHTML = `
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="8" y="8" width="11" height="11" rx="2"></rect>
-      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
-    </svg>
-  `;
-  copyButton.addEventListener("click", (event) => {
-    event.stopPropagation();
-    openCopyDialogForVerse(bookId, chapter, verse, bookmarkListTranslationOrder, bookmarkListTranslationStyle.dimmedTranslations);
-  });
   actions.append(
-    copyButton,
+    buildCopyResultActionButton(bookId, chapter, verse, () => {
+      openCopyDialogForVerse(bookId, chapter, verse, bookmarkListTranslationOrder, bookmarkListTranslationStyle.dimmedTranslations);
+    }),
     buildTskLinkButton(bookId, chapter, verse),
     buildDeleteResultActionButton(`Remove bookmark for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
       delete state.bookmarks[bookmarkKey(bookId, chapter, verse)];
       saveState();
       for (const panel of state.panels) {
-        if (panel.book === bookId && panel.chapter === chapter) renderPanelBody(panel);
+        if (panelShowsChapter(panel, bookId, chapter)) renderPanelBody(panel);
       }
       renderBookmarkList();
     }),
@@ -14198,12 +14287,22 @@ function buildNoteResultRow({ book: bookId, chapter, verse, text }) {
   body.append(buildEditableNoteField(key, text, () => renderNoteList()));
 
   actions.append(
+    // A note belongs to no version (see noteKey), so the copy window takes the
+    // versions of the panel clicked last -- in its order, its hidden ones faded
+    // (and so left out) the same way the panel's own copy icon opens it (see
+    // openCopyDialog).
+    buildCopyResultActionButton(bookId, chapter, verse, () => {
+      const panelState = activeOrFirstPanel();
+      const enabled = enabledTranslationIds(panelState);
+      const offered = enabled.filter(isDialogTranslationId);
+      openCopyDialogForVerse(bookId, chapter, verse, offered.length ? offered : enabled, panelHiddenTranslations(panelState));
+    }),
     buildTskLinkButton(bookId, chapter, verse),
     buildDeleteResultActionButton(`Remove note for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
       delete state.notes[key];
       saveState();
       for (const panel of state.panels) {
-        if (panel.book === bookId && panel.chapter === chapter) renderPanelBody(panel);
+        if (panelShowsChapter(panel, bookId, chapter)) renderPanelBody(panel);
       }
       renderNoteList();
     }),
@@ -14957,7 +15056,19 @@ highlightManagePopup.addEventListener("mousedown", (event) => {
 highlightColorPopup.addEventListener("mousedown", (event) => {
   if (event.target === highlightColorPopup) event.preventDefault();
 });
-highlightManageRemoveButton.addEventListener("click", removeHighlight);
+// The trash asks first (see attachDeleteConfirm): its check/X widen the
+// popup to the right, so it is placed again -- held inside the panel the way
+// it was placed in the first place -- and the palette under it follows.
+const highlightDeleteConfirm = attachDeleteConfirm(highlightManageRemoveButton, {
+  buttonClass: "delete-confirm-popup-button",
+  confirmLabel: "Remove highlight",
+  cancelLabel: "Keep highlight",
+  onConfirm: removeHighlight,
+  onToggle: () => {
+    positionHighlightManagePopup();
+    positionHighlightColorPopup();
+  },
+});
 // The color icon opens/shuts the palette grid under the popup; a cell in
 // the grid is the actual pick.
 highlightManageSwatch.addEventListener("click", () => {
@@ -14993,7 +15104,14 @@ document.addEventListener("scroll", () => {
 bookmarkManagePopup.addEventListener("mousedown", (event) => {
   if (event.target === bookmarkManagePopup) event.preventDefault();
 });
-bookmarkManageRemoveButton.addEventListener("click", removeBookmark);
+// Asks first, the same way as the highlight popup's trash above.
+const bookmarkDeleteConfirm = attachDeleteConfirm(bookmarkManageRemoveButton, {
+  buttonClass: "delete-confirm-popup-button",
+  confirmLabel: "Remove bookmark",
+  cancelLabel: "Keep bookmark",
+  onConfirm: removeBookmark,
+  onToggle: () => positionBookmarkManagePopup(),
+});
 document.addEventListener("pointerdown", (event) => {
   if (bookmarkManagePopup.hidden) return;
   if (bookmarkManagePopup.contains(event.target)) return;
@@ -15046,7 +15164,25 @@ noteDialog.addEventListener("click", (event) => {
 noteViewPopup.addEventListener("mousedown", (event) => {
   if (event.target === noteViewPopup) event.preventDefault();
 });
-noteViewRemoveButton.addEventListener("click", removeNote);
+// Asks first, the same way as the highlight popup's trash above. The check/X
+// sit in the title row, right of the trash; the note below gets a right
+// margin as wide as they are, so the whole popup grows to the right by that
+// much (a note wide enough to fill the popup would otherwise just give up
+// room in the title row, sliding the trash left instead).
+const noteDeleteConfirm = attachDeleteConfirm(noteViewRemoveButton, {
+  buttonClass: "delete-confirm-popup-button",
+  confirmLabel: "Remove note",
+  cancelLabel: "Keep note",
+  onConfirm: removeNote,
+  onToggle: (open) => {
+    const { group } = noteDeleteConfirm;
+    const width = group.getBoundingClientRect().width + (Number.parseFloat(getComputedStyle(group).marginLeft) || 0);
+    noteViewBody.style.marginRight = open ? `${width}px` : "";
+    positionNoteViewPopup();
+  },
+});
+// Going to edit the note instead (a click on its text) drops the question.
+noteViewBody.addEventListener("click", () => noteDeleteConfirm.setOpen(false), true);
 document.addEventListener("pointerdown", (event) => {
   if (noteViewPopup.hidden) return;
   if (noteViewPopup.contains(event.target)) return;

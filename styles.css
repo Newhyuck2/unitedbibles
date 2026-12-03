@@ -40,6 +40,9 @@
   --bars-border: #817c73;
   --bars-fill: #837e75;
   --heading-warm: #5f4630;
+  /* Delete actions: a trash icon's hover, and the check that confirms it (see
+     .delete-confirm). */
+  --danger: #b23b3b;
   --verse-font-size: 14px;
   --toolbar-icon-gap: 4px;
   /* The gap between the controls of a Strong's nav row (the dialog's
@@ -88,6 +91,7 @@
   --bars-border: #9a9384;
   --bars-fill: #86806f;
   --heading-warm: #c9a36e;
+  --danger: #e06c6c;
 }
 
 /* The Info dialog is documentation with light-background screenshots
@@ -129,6 +133,7 @@
   --bars-border: #817c73;
   --bars-fill: #837e75;
   --heading-warm: #5f4630;
+  --danger: #b23b3b;
 }
 
 * {
@@ -5364,6 +5369,12 @@ body * {
     gap: 5px;
   }
 
+  /* The check/X after a list row's trash keep the row's own spacing. */
+  .search-result-actions .delete-confirm {
+    gap: 5px;
+    margin-left: 5px;
+  }
+
   .search-result-action {
     width: 22px;
     min-width: 22px;
@@ -8747,7 +8758,89 @@ body * {
 .bookmark-manage-remove:hover,
 .note-view-remove:hover {
   background: var(--hover-bg-strong);
-  color: #b23b3b;
+  color: var(--danger);
+}
+
+/* Two-step delete (see attachDeleteConfirm in app.js): the trash and, once it
+   is pressed, a check (delete) and an X (keep) right after it -- one flex item
+   to whatever row holds the trash, so that row's own gap only ever falls
+   before the trash, and the pair adds exactly its own width to the row: a
+   popup grows by that much to the right, a list row's icons (right-aligned)
+   move left by it. While the pair shows, the trash keeps its hover look, lit
+   as the thing being asked about. */
+.delete-control {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.delete-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+}
+
+/* The author display above would otherwise beat the browser's own [hidden]. */
+.delete-confirm[hidden] {
+  display: none;
+}
+
+.delete-confirming > .highlight-manage-remove,
+.delete-confirming > .bookmark-manage-remove,
+.delete-confirming > .note-view-remove {
+  background: var(--hover-bg-strong);
+  color: var(--danger);
+}
+
+/* The popups' pair: the same 26px box and 16px glyph as the trash. */
+.delete-confirm-popup-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+}
+
+.delete-confirm-popup-button svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.delete-confirm-popup-button:hover {
+  background: var(--hover-bg-strong);
+}
+
+/* The check deletes, so it is drawn in the trash's own red; the X is plain.
+   Doubled up with .delete-confirm so these beat .search-result-action's own
+   color and hover rules in the list rows, wherever those sit in this file. */
+.delete-confirm .delete-confirm-yes,
+.delete-confirm .delete-confirm-yes:hover {
+  color: var(--danger);
+}
+
+.delete-confirm .search-result-action.delete-confirm-no {
+  color: var(--muted-soft);
+}
+
+.delete-confirm .search-result-action.delete-confirm-no:hover {
+  color: var(--ink);
+}
+
+.delete-confirming > .search-result-action,
+.delete-confirming > .search-result-action:hover {
+  background: var(--panel-subtle-bg);
+  color: var(--danger);
 }
 
 /* .chip-mode-popup's own B/I/U toggles (see toggleTranslationTextStyle in
