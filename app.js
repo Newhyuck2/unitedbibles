@@ -7890,9 +7890,9 @@ function pageMetrics(content) {
   };
 }
 
-function placePendingNoteIcons(content, enabled) {
+function placePendingNoteIcons(content) {
   for (const icon of content.querySelectorAll(".verse-note-icon--pending")) {
-    finalizeVerseNoteIconPlacement(icon, enabled.length);
+    finalizeVerseNoteIconPlacement(icon);
   }
 }
 
@@ -7968,7 +7968,7 @@ function buildPageForward(panelState, content, enabled, metrics) {
         batch.push({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse });
       }
       content.append(...batch.map((piece) => piece.el));
-      placePendingNoteIcons(content, enabled);
+      placePendingNoteIcons(content);
       pieces.push(...batch);
       const trimmed = trimPage(pieces, metrics);
       overflowing ||= trimmed.overflowing;
@@ -8025,7 +8025,7 @@ function buildPageBackward(panelState, content, enabled, metrics) {
         if (verse === opens) batch.unshift({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
       }
       content.prepend(...batch.map((piece) => piece.el));
-      placePendingNoteIcons(content, enabled);
+      placePendingNoteIcons(content);
       pieces = [...batch, ...pieces];
       if (height() > metrics.limit + 0.5) {
         full = true;
@@ -8431,7 +8431,7 @@ function renderPanelBody(panelState) {
   const anchor = pendingScrollVerse == null ? captureVerseAnchor(elements.content, panelState) : null;
   elements.content.replaceChildren(fragment);
   for (const icon of elements.content.querySelectorAll(".verse-note-icon--pending")) {
-    finalizeVerseNoteIconPlacement(icon, enabled.length);
+    finalizeVerseNoteIconPlacement(icon);
   }
   // A study tool's pane fills .panel-content exactly, and that is CSS's job
   // (see .panel-content:has(> .study-tool-pane) in styles.css): the pane is the
@@ -9707,19 +9707,26 @@ function buildVerseNoteIcon(book, chapter, verse, text) {
 }
 
 // Below the verse number, or inline at the number's own text-start position
-// -- exactly one of the two. With 2+ translations shown (NOTE counts as one
-// of them, see enabledCount), always below: with that many rows, "beside the
-// number" has no consistent line to land on. Solo, it goes beside the
-// number instead, but only when this verse's own divider (the boundary
-// before the next verse) sits right at the number's own bottom already --
-// if there's a real gap there (the text wrapped to two-plus lines, or a
-// linked partner's own row-height equalization padded this row taller than
-// its own single line needs -- see equalizeGroupRowHeights), it goes below
-// instead, same as the 2+ translation case.
-function finalizeVerseNoteIconPlacement(icon, enabledCount) {
+// -- exactly one of the two. With 2+ translations shown, always below: with
+// that many rows, "beside the number" has no consistent line to land on.
+// Shown means the rows this verse really has (NOTE's counts as one): a
+// version whose chip is faded (hidden), HEB/GRK switched off, or a STR/TSK
+// chip adds no row, so several chips with only one version showing count as
+// one. Solo, it goes beside the number instead, but only when this verse's
+// own divider (the boundary before the next verse) sits right at the
+// number's own bottom already -- if there's a real gap there (the text
+// wrapped to two-plus lines, or a linked partner's own row-height
+// equalization padded this row taller than its own single line needs -- see
+// equalizeGroupRowHeights), it goes below instead, same as the 2+
+// translation case.
+function finalizeVerseNoteIconPlacement(icon) {
   // Re-run (see refinalizeGroupNoteIcons) on an icon already placed by an
   // earlier pass -- strip whatever that pass decided so only this pass's
   // own choice of class/inline-style survives.
+  // An icon an earlier pass put inline brought a space along after it (see
+  // the prepend below); it goes with the icon, so passes don't pile them up.
+  const spacer = icon.classList.contains("verse-note-icon--inline") ? icon.nextSibling : null;
+  if (spacer?.nodeType === Node.TEXT_NODE && spacer.textContent === " ") spacer.remove();
   icon.classList.remove("verse-note-icon--pending", "verse-note-icon--inline", "verse-note-icon--below");
   icon.style.left = "";
   icon.style.width = "";
@@ -9745,8 +9752,9 @@ function finalizeVerseNoteIconPlacement(icon, enabledCount) {
     : number.offsetTop + number.offsetHeight;
 
   const field = group.querySelector(".translation-text, .translation-note-field");
+  const shownCount = group.querySelectorAll(":scope > .translation-line").length;
   let placeInline = false;
-  if (enabledCount === 1 && field) {
+  if (shownCount === 1 && field) {
     const lineHeight = Number.parseFloat(getComputedStyle(field).lineHeight) || 20;
     const gapBelowNumber = group.clientHeight - numberBottom;
     placeInline = gapBelowNumber < lineHeight * 0.9;
@@ -11426,9 +11434,8 @@ function refinalizeGroupNoteIcons(groupId) {
     if (panel.linkGroupId !== groupId) continue;
     const elements = panelElements.get(panel.id);
     if (!elements) continue;
-    const enabledCount = enabledTranslationIds(panel).length;
     for (const icon of elements.content.querySelectorAll(".verse-note-icon")) {
-      finalizeVerseNoteIconPlacement(icon, enabledCount);
+      finalizeVerseNoteIconPlacement(icon);
     }
   }
 }

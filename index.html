@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-85" />
+    <meta name="asset-version" content="20261001-86" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-85" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-86" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1470,14 +1470,16 @@
                       </svg>
                     </button>
                   </div>
-                  <!-- Page mode (see togglePageMode in app.js): a book opened
-                       all the way flat -- two level pages whose top edge is the
-                       very shape of their bottom edge: flat, then dipping into
-                       the spine only at the middle. -->
+                  <!-- Page mode (see togglePageMode in app.js): an open book --
+                       two pages meeting at the spine, each page's top and
+                       bottom edge one arch (^), highest mid-page and dipping
+                       toward both its ends: a little at the outer edge, a bit
+                       more into the spine; the bottom edges the top ones'
+                       very shape. -->
                   <button class="panel-page-mode-toggle" type="button" role="menuitem" aria-label="Page mode" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M12 6.5C11 5.5 9.5 5 7.5 5H2v14h5.5c2 0 3.5.5 4.5 1.5 1-1 2.5-1.5 4.5-1.5H22V5h-5.5c-2 0-3.5.5-4.5 1.5Z" stroke-linejoin="round"></path>
-                      <path d="M12 6.5v14" stroke-linecap="round"></path>
+                      <path d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7C14 17.1 19.5 17.1 22 19.3V5.8C19.5 3.6 14 3.6 12 6.2Z" stroke-linejoin="round"></path>
+                      <path d="M12 6.2v13.5" stroke-linecap="round"></path>
                     </svg>
                   </button>
                   <button class="panel-reading-mode-toggle" type="button" role="menuitem" aria-label="Reading mode" aria-pressed="false">
@@ -1713,6 +1715,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-85"></script>
+    <script type="module" src="./app.js?v=20261001-86"></script>
   </body>
 </html>
