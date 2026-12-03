@@ -529,23 +529,10 @@ const copyNumberingOptions = copyNumberingGroupEl.querySelectorAll(".copy-order-
 let copyOrder = "verse";
 let copyReadingModeOn = false;
 let copyReadingNumbering = "off";
-let copyBook = 0;
-let copyChapter = 1;
-let copyStartVerse = 1;
-let copyEndVerse = 1;
-// The exact verse numbers selected when the dialog was opened (see
-// openCopyDialog/openCopyDialogForVerse) -- distinct from the
-// copyStartVerse..copyEndVerse span only when that selection was
-// individual-mode with gaps (see copyEffectiveVerseNumbers, which is what
-// actually decides what gets copied).
-let copySelectedVerseNumbers = null;
-let copySelectedVerseNumbersBook = null;
-let copySelectedVerseNumbersChapter = null;
-let copyChapterDataCache = null;
-let copyBookCombo = null;
-let copyChapterCombo = null;
-let copyStartVerseCombo = null;
-let copyEndVerseCombo = null;
+const copyEndChapterInput = document.querySelector("#copy-end-chapter-input");
+// The window's passage row -- book, then start chapter:verse - end
+// chapter:verse (see createPassageRange) -- made once the manifest is in.
+let copyRange = null;
 const highlightDialog = document.querySelector("#highlight-dialog");
 const closeHighlightButton = document.querySelector("#close-highlight");
 const confirmHighlightButton = document.querySelector("#confirm-highlight");
@@ -569,24 +556,9 @@ const highlightManageRemoveButton = document.querySelector("#highlight-manage-re
 // color circle -- the way .chip-mode-popup's text-color icon opens its own grid.
 const highlightColorPopup = document.querySelector("#highlight-color-popup");
 let highlightColor = DEFAULT_HIGHLIGHT_COLOR;
-let highlightBook = 0;
-let highlightChapter = 1;
-let highlightStartVerse = 1;
-let highlightEndVerse = 1;
-// The exact verse numbers selected when the dialog was opened (see
-// openHighlightDialog) -- distinct from the
-// highlightStartVerse..highlightEndVerse span only when that selection was
-// individual-mode with gaps (see highlightEffectiveVerseNumbers, which is
-// what applyHighlight actually marks). Mirrors copySelectedVerseNumbers
-// in the copy dialog above.
-let highlightSelectedVerseNumbers = null;
-let highlightSelectedVerseNumbersBook = null;
-let highlightSelectedVerseNumbersChapter = null;
-let highlightChapterDataCache = null;
-let highlightBookCombo = null;
-let highlightChapterCombo = null;
-let highlightStartVerseCombo = null;
-let highlightEndVerseCombo = null;
+const highlightEndChapterInput = document.querySelector("#highlight-end-chapter-input");
+// The window's passage row, like the copy window's (see createPassageRange).
+let highlightRange = null;
 let highlightPanelState = null;
 let highlightTranslationOrder = [];
 // Like copyTranslationStyle: the highlight dialog's chips can be dimmed, and a
@@ -666,20 +638,9 @@ const noteStartVerseInput = document.querySelector("#note-start-verse-input");
 const noteEndVerseInput = document.querySelector("#note-end-verse-input");
 const noteStatus = document.querySelector("#note-status");
 const noteTextarea = document.querySelector("#note-textarea");
-let noteBook = 0;
-let noteChapter = 1;
-let noteStartVerse = 1;
-let noteEndVerse = 1;
-// Mirrors copySelectedVerseNumbers/highlightSelectedVerseNumbers above --
-// see noteEffectiveVerseNumbers.
-let noteSelectedVerseNumbers = null;
-let noteSelectedVerseNumbersBook = null;
-let noteSelectedVerseNumbersChapter = null;
-let noteChapterDataCache = null;
-let noteBookCombo = null;
-let noteChapterCombo = null;
-let noteStartVerseCombo = null;
-let noteEndVerseCombo = null;
+const noteEndChapterInput = document.querySelector("#note-end-chapter-input");
+// The window's passage row, like the copy window's (see createPassageRange).
+let noteRange = null;
 let notePanelState = null;
 const noteViewPopup = document.querySelector("#note-view-popup");
 const noteViewTitle = document.querySelector("#note-view-title");
@@ -5708,36 +5669,15 @@ function buildInterlinearWordRow(tokens, lang, onWordClick, isSelected, translat
   return row;
 }
 
+// A selection is made of verses as { chapter, verse } (see verseRefKey): on a
+// page that runs on from one chapter into the next (see renderPage), it can
+// run on with it. selectionAnchor/selectionEnd are the range's two ends;
+// selectedVerses holds the picks of individual mode as "chapter:verse" keys
+// (kept in step with the range in range mode, so switching modes keeps it).
 function selectionBounds(panelState) {
-  if (panelState.selectionAnchor == null || panelState.selectionEnd == null) return null;
-  return [
-    Math.min(panelState.selectionAnchor, panelState.selectionEnd),
-    Math.max(panelState.selectionAnchor, panelState.selectionEnd),
-  ];
-}
-
-function selectedVerseNumbers(panelState) {
-  if (panelState.selectionMode === "individual") {
-    return [...(panelState.selectedVerses ?? new Set())].sort((a, b) => a - b);
-  }
-  const bounds = selectionBounds(panelState);
-  if (!bounds) return [];
-  const [start, end] = bounds;
-  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
-}
-
-function hasVerseSelection(panelState) {
-  return selectedVerseNumbers(panelState).length > 0;
-}
-
-// The chapter the selected verse numbers belong to. Always the panel's own
-// chapter, except on a page that runs on into the next one (see renderPage):
-// a verse clicked there is picked in its own chapter -- a selection never
-// spans two chapters, so clicking into the other one starts a new selection
-// there (see selectVerse). Everything that acts on the selection (copy,
-// highlight, note, bookmark, TSK) reads it from here.
-function selectionChapterOf(panelState) {
-  return panelState.selectionChapter ?? panelState.chapter;
+  const { selectionAnchor: anchor, selectionEnd: end } = panelState;
+  if (!anchor || !end) return null;
+  return compareVerseRefs(anchor, end) <= 0 ? [anchor, end] : [end, anchor];
 }
 
 // A chapter's verses as the panel has them: its own chapter's, or one more a
@@ -5748,8 +5688,46 @@ function panelChapterData(panelState, chapter) {
   return panelState.pageSources?.get(key)?.data ?? chapterCache.get(key) ?? null;
 }
 
+// Every verse from `from` to `to` (in order) of the panel's book, chapter by
+// chapter as the panel has them.
+function verseRefsBetween(panelState, from, to) {
+  const refs = [];
+  for (let chapter = from.chapter; chapter <= to.chapter; chapter += 1) {
+    const data = panelChapterData(panelState, chapter);
+    const verses = data
+      ? data.v.map(([verse]) => Number(verse))
+      : Array.from({ length: Math.max(0, to.verse - from.verse + 1) }, (_, index) => from.verse + index);
+    for (const verse of verses) {
+      if (chapter === from.chapter && verse < from.verse) continue;
+      if (chapter === to.chapter && verse > to.verse) continue;
+      refs.push({ chapter, verse });
+    }
+  }
+  return refs;
+}
+
+function rangeVerseRefs(panelState) {
+  const bounds = selectionBounds(panelState);
+  return bounds ? verseRefsBetween(panelState, bounds[0], bounds[1]) : [];
+}
+
+// The selected verses in order -- what copy, highlight, note, bookmark and the
+// selected rows' tint all take.
+function selectedVerseRefs(panelState) {
+  if (panelState.selectionMode === "individual") {
+    return [...(panelState.selectedVerses ?? new Set())].map(parseVerseRefKey).sort(compareVerseRefs);
+  }
+  return rangeVerseRefs(panelState);
+}
+
+function hasVerseSelection(panelState) {
+  return panelState.selectionMode === "individual"
+    ? (panelState.selectedVerses?.size ?? 0) > 0
+    : Boolean(selectionBounds(panelState));
+}
+
 function syncSelectedVersesFromRange(panelState) {
-  panelState.selectedVerses = new Set(selectedVerseNumbers(panelState));
+  panelState.selectedVerses = new Set(rangeVerseRefs(panelState).map(verseRefKey));
 }
 
 function selectionModeButtonState(elements, mode) {
@@ -5762,15 +5740,14 @@ function selectionModeButtonState(elements, mode) {
 function updatePanelSelection(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
-  const selected = new Set(selectedVerseNumbers(panelState));
+  const selected = new Set(selectedVerseRefs(panelState).map(verseRefKey));
   const hasSelection = selected.size > 0;
-  const selectionChapter = selectionChapterOf(panelState);
   elements.content.querySelectorAll(".verse-group").forEach((group) => {
     const verse = Number(group.dataset.verse);
     // A page's rows carry their chapter (see buildVerseGroup): verse 3 of the
     // next chapter is not verse 3 of this one.
     const chapter = group.dataset.chapter ? Number(group.dataset.chapter) : panelState.chapter;
-    group.classList.toggle("selected", chapter === selectionChapter && selected.has(verse));
+    group.classList.toggle("selected", selected.has(verseRefKey({ chapter, verse })));
   });
   elements.panel.classList.toggle("selection-active", hasSelection);
   elements.verseActions.hidden = !hasSelection;
@@ -5911,7 +5888,6 @@ function clearPanelSelection(panelState) {
   panelState.selectionAnchor = null;
   panelState.selectionEnd = null;
   panelState.selectedVerses = new Set();
-  panelState.selectionChapter = null;
   updatePanelSelection(panelState);
 }
 
@@ -5923,10 +5899,10 @@ function setPanelSelectionMode(panelState, mode) {
   if (mode === "individual" && previous !== "individual") {
     syncSelectedVersesFromRange(panelState);
   } else if (mode === "range" && previous !== "range") {
-    const verses = selectedVerseNumbers(panelState);
-    if (verses.length) {
-      panelState.selectionAnchor = verses[0];
-      panelState.selectionEnd = verses[verses.length - 1];
+    const refs = [...(panelState.selectedVerses ?? new Set())].map(parseVerseRefKey).sort(compareVerseRefs);
+    if (refs.length) {
+      panelState.selectionAnchor = refs[0];
+      panelState.selectionEnd = refs.at(-1);
     }
     syncSelectedVersesFromRange(panelState);
   }
@@ -5934,15 +5910,11 @@ function setPanelSelectionMode(panelState, mode) {
   updatePanelSelection(panelState);
 }
 
+// A click on a verse of `chapter` (the panel's own, unless a page shows it
+// along with the next one). The selection takes it wherever it is: a range
+// picked from one chapter's verse to the next chapter's runs over both.
 function selectVerse(panelState, verse, chapter = panelState.chapter) {
-  // A verse of the other chapter on a page (see selectionChapterOf) starts a
-  // selection of its own there instead of joining one in this chapter.
-  if (chapter !== selectionChapterOf(panelState)) {
-    panelState.selectionAnchor = null;
-    panelState.selectionEnd = null;
-    panelState.selectedVerses = new Set();
-  }
-  panelState.selectionChapter = chapter === panelState.chapter ? null : chapter;
+  const ref = { chapter, verse };
   panelState.lastClickedVerse = verse;
   panelState.lastClickedChapter = chapter;
   clearWordLookup(panelState);
@@ -5951,34 +5923,30 @@ function selectVerse(panelState, verse, chapter = panelState.chapter) {
   }
   if (panelState.selectionMode === "individual") {
     if (!panelState.selectedVerses) panelState.selectedVerses = new Set();
-    if (panelState.selectedVerses.has(verse)) panelState.selectedVerses.delete(verse);
-    else panelState.selectedVerses.add(verse);
-    if (panelState.selectedVerses.size) {
-      const verses = selectedVerseNumbers(panelState);
-      panelState.selectionAnchor = verses[0];
-      panelState.selectionEnd = verses[verses.length - 1];
-    } else {
-      panelState.selectionAnchor = null;
-      panelState.selectionEnd = null;
-    }
+    const key = verseRefKey(ref);
+    if (panelState.selectedVerses.has(key)) panelState.selectedVerses.delete(key);
+    else panelState.selectedVerses.add(key);
+    const refs = [...panelState.selectedVerses].map(parseVerseRefKey).sort(compareVerseRefs);
+    panelState.selectionAnchor = refs[0] ?? null;
+    panelState.selectionEnd = refs.at(-1) ?? null;
     updatePanelSelection(panelState);
     if (hasVerseSelection(panelState)) revealVerseAboveActions(panelState, verse);
     return;
   }
   const bounds = selectionBounds(panelState);
   if (!bounds) {
-    panelState.selectionAnchor = verse;
-    panelState.selectionEnd = verse;
-  } else if (panelState.selectionAnchor === panelState.selectionEnd) {
-    if (panelState.selectionAnchor === verse) {
+    panelState.selectionAnchor = ref;
+    panelState.selectionEnd = ref;
+  } else if (sameVerseRef(panelState.selectionAnchor, panelState.selectionEnd)) {
+    if (sameVerseRef(panelState.selectionAnchor, ref)) {
       panelState.selectionAnchor = null;
       panelState.selectionEnd = null;
     } else {
-      panelState.selectionEnd = verse;
+      panelState.selectionEnd = ref;
     }
   } else {
-    panelState.selectionAnchor = verse;
-    panelState.selectionEnd = verse;
+    panelState.selectionAnchor = ref;
+    panelState.selectionEnd = ref;
   }
   syncSelectedVersesFromRange(panelState);
   updatePanelSelection(panelState);
@@ -6159,7 +6127,10 @@ function navigatePanelHistory(panelState, direction) {
 function captureVerseAnchor(content, panelState) {
   const contentRect = content.getBoundingClientRect();
   if (!contentRect.height) return null;
-  const selected = new Set(selectedVerseNumbers(panelState));
+  // The scrolling chapter's rows are its own chapter's verses.
+  const selected = new Set(selectedVerseRefs(panelState)
+    .filter((ref) => ref.chapter === panelState.chapter)
+    .map((ref) => ref.verse));
   const middle = contentRect.top + contentRect.height / 2;
   let anchor = null;
   let bestDistance = Number.POSITIVE_INFINITY;
@@ -6347,20 +6318,17 @@ function bookmarkKey(book, chapter, verse) {
 // bookmark from all of them instead, so pressing it again on the same
 // selection undoes it.
 function toggleBookmarkForSelection(panelState) {
-  const verses = selectedVerseNumbers(panelState);
-  if (!verses.length) return;
+  const refs = selectedVerseRefs(panelState);
+  if (!refs.length) return;
   const { book } = panelState;
-  const chapter = selectionChapterOf(panelState);
-  const allBookmarked = verses.every((verse) => state.bookmarks[bookmarkKey(book, chapter, verse)]);
-  for (const verse of verses) {
+  const allBookmarked = refs.every(({ chapter, verse }) => state.bookmarks[bookmarkKey(book, chapter, verse)]);
+  for (const { chapter, verse } of refs) {
     const key = bookmarkKey(book, chapter, verse);
     if (allBookmarked) delete state.bookmarks[key];
     else state.bookmarks[key] = true;
   }
   saveState();
-  for (const panel of state.panels) {
-    if (panelShowsChapter(panel, book, chapter)) renderPanelBody(panel);
-  }
+  renderPanelsShowing(book, refs.map((ref) => ref.chapter));
   clearPanelSelection(panelState);
 }
 
@@ -7811,7 +7779,7 @@ async function setPageMode(panelState, mode) {
   panelState.pageMode = mode;
   resetPageRun(panelState);
   // A selection or a picked word belongs to rows about to be built afresh --
-  // on a page, maybe from another chapter (see selectionChapterOf).
+  // on a page, maybe from another chapter too (see selectedVerseRefs).
   if (turningOn || turningOff) {
     clearPanelSelection(panelState);
     clearWordLookup(panelState);
@@ -8756,118 +8724,194 @@ function changeFontSize(delta) {
   }
 }
 
-function formatVerseReference(chapter, verses) {
-  if (!verses.length) return `${chapter}:`;
-  const parts = [];
-  for (let index = 0; index < verses.length; index += 1) {
-    const start = verses[index];
-    let end = start;
-    while (index + 1 < verses.length && verses[index + 1] === end + 1) {
-      index += 1;
-      end = verses[index];
-    }
-    parts.push(start === end ? String(start) : `${start}-${end}`);
+// ---- Verses as chapter:verse, and the windows' passage row -----------------
+// A selection and the copy, highlight and note windows' passage rows can run
+// from one chapter into the next, so a verse is kept as { chapter, verse }.
+
+function verseRefKey(ref) {
+  return `${ref.chapter}:${ref.verse}`;
+}
+
+function parseVerseRefKey(key) {
+  const [chapter, verse] = key.split(":").map(Number);
+  return { chapter, verse };
+}
+
+function compareVerseRefs(a, b) {
+  return a.chapter - b.chapter || a.verse - b.verse;
+}
+
+function sameVerseRef(a, b) {
+  return Boolean(a && b) && a.chapter === b.chapter && a.verse === b.verse;
+}
+
+// Verses in order as a reference: a run of verses back to back is one span --
+// "1:3-5", or "1:28-2:3" running on into the next chapter -- and a further run
+// in the same chapter repeats only its verses ("1:3-5, 7"), one in another
+// chapter its chapter too ("1:3-5; 2:1"). `lastVerseOf(chapter)` tells when a
+// chapter's last verse runs straight on into the next chapter's first.
+function formatVerseRefs(refs, lastVerseOf = () => Number.NaN) {
+  const runs = [];
+  for (const ref of refs) {
+    const run = runs.at(-1);
+    const previous = run?.end;
+    const follows = Boolean(previous) && (
+      (ref.chapter === previous.chapter && ref.verse === previous.verse + 1)
+      || (ref.chapter === previous.chapter + 1 && ref.verse === 1 && previous.verse === lastVerseOf(previous.chapter))
+    );
+    if (follows) run.end = ref;
+    else runs.push({ start: ref, end: ref });
   }
-  return `${chapter}:${parts.join(", ")}`;
-}
-
-// Same range-collapse convention used by copyRangeVerseItems' callers
-// below: only ever a single contiguous start-verse..end-verse span now
-// (the dialog's own range row can't represent scattered individual picks),
-// so this always returns exactly one part.
-function copyRangeVerseItems() {
-  const verses = copyChapterDataCache?.v.map(([verse]) => Number(verse)) ?? [1];
-  return verses.map((verse) => ({ value: verse, label: String(verse) }));
-}
-
-// A single-verse copy (start === end) leaves the end box empty instead of
-// echoing the same number the start box already shows -- setValue(null)
-// matches no item, so the combo reads as nothing chosen; its own choose()
-// guard (no item -> no-op) never clears the displayed text on its own, so
-// that's done here too.
-function syncCopyEndVerseDisplay() {
-  if (copyStartVerse === copyEndVerse) {
-    copyEndVerseCombo.setValue(null);
-    copyEndVerseInput.value = "";
-  } else {
-    copyEndVerseCombo.setValue(copyEndVerse);
+  let text = "";
+  let chapter = null;
+  for (const { start, end } of runs) {
+    text += start.chapter === chapter ? `, ${start.verse}` : `${text ? "; " : ""}${start.chapter}:${start.verse}`;
+    if (!sameVerseRef(start, end)) text += end.chapter === start.chapter ? `-${end.verse}` : `-${end.chapter}:${end.verse}`;
+    chapter = end.chapter;
   }
+  return text;
 }
 
-function setupCopyRangeControls() {
-  const bookItems = manifest.books.map((book, index) => ({
-    value: index,
-    label: `${book.en} ${book.ko}`,
-    ko: book.ko,
-    en: book.en,
-    testament: index < 39 ? "old" : "new",
-  }));
-  copyBookCombo = setupCombobox({
-    input: copyBookInput,
-    menu: copyBookInput.closest(".book-combo").querySelector(".combo-menu"),
-    items: bookItems,
+// One window's passage row (the copy, highlight and note windows each have
+// one): its book, then where the passage starts and where it ends, each as
+// chapter : verse, so a passage can run on over several chapters. Picking a
+// book takes its first chapter whole; a start chapter starts the passage there
+// (taking that chapter whole if the end came before it), an end chapter ends it
+// with that chapter's last verse (starting it at that chapter's first if the
+// start came after it); a verse moves its own end, pulling the other one along
+// should it pass it. A single verse shows its end boxes empty rather than the
+// same chapter and verse again. The window opens on what was selected (see
+// open), including picks with gaps between them, which the row can't show:
+// they are what the window acts on (see refs) for as long as the row still
+// shows their span, and the row's whole span once it is changed.
+function createPassageRange({ bookInput, startChapterInput, startVerseInput, endChapterInput, endVerseInput }) {
+  let book = 0;
+  let start = { chapter: 1, verse: 1 };
+  let end = { chapter: 1, verse: 1 };
+  let picked = null;
+  const chapters = new Map();
+  const versesOf = (chapter) => chapters.get(chapter)?.v.map(([verse]) => Number(verse)) ?? [1];
+  const verseItems = (chapter) => versesOf(chapter).map((verse) => ({ value: verse, label: String(verse) }));
+  const firstVerse = (chapter) => versesOf(chapter)[0] ?? 1;
+  const lastVerse = (chapter) => versesOf(chapter).at(-1) ?? 1;
+  const load = async (chapter) => {
+    if (!chapters.has(chapter)) chapters.set(chapter, await getChapter(book, chapter));
+    return chapters.get(chapter);
+  };
+  const numberCombo = (input, onSelect) => setupCombobox({
+    input,
+    menu: input.closest(".combo").querySelector(".combo-menu"),
+    items: [{ value: 1, label: "1" }],
+    selectedValue: 1,
+    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
+    onSelect,
+  });
+  const bookCombo = setupCombobox({
+    input: bookInput,
+    menu: bookInput.closest(".book-combo").querySelector(".combo-menu"),
+    items: readingBookItems(),
     selectedValue: 0,
     matches: matchesBook,
-    onSelect: async (book) => {
-      copyBook = book;
-      copyChapter = 1;
-      copyChapterCombo.setItems(chapterItems(copyBook));
-      copyChapterCombo.setValue(1);
-      copyChapterDataCache = await getChapter(copyBook, 1);
-      const verses = copyRangeVerseItems();
-      copyStartVerse = 1;
-      copyEndVerse = verses.at(-1)?.value ?? 1;
-      copyStartVerseCombo.setItems(verses);
-      copyStartVerseCombo.setValue(1);
-      copyEndVerseCombo.setItems(verses);
-      syncCopyEndVerseDisplay();
+    onSelect: async (value) => {
+      book = value;
+      chapters.clear();
+      await load(1);
+      start = { chapter: 1, verse: firstVerse(1) };
+      end = { chapter: 1, verse: lastVerse(1) };
+      sync();
     },
   });
-  copyChapterCombo = setupCombobox({
-    input: copyChapterInput,
-    menu: copyChapterInput.closest(".chapter-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: async (chapter) => {
-      copyChapter = chapter;
-      copyChapterDataCache = await getChapter(copyBook, chapter);
-      const verses = copyRangeVerseItems();
-      copyStartVerse = 1;
-      copyEndVerse = verses.at(-1)?.value ?? 1;
-      copyStartVerseCombo.setItems(verses);
-      copyStartVerseCombo.setValue(1);
-      copyEndVerseCombo.setItems(verses);
-      syncCopyEndVerseDisplay();
-    },
+  const startChapterCombo = numberCombo(startChapterInput, async (chapter) => {
+    await load(chapter);
+    start = { chapter, verse: firstVerse(chapter) };
+    if (compareVerseRefs(end, start) < 0) end = { chapter, verse: lastVerse(chapter) };
+    sync();
   });
-  copyStartVerseCombo = setupCombobox({
-    input: copyStartVerseInput,
-    menu: copyStartVerseInput.closest(".verse-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: (verse) => {
-      copyStartVerse = verse;
-      if (copyEndVerse < copyStartVerse) copyEndVerse = copyStartVerse;
-      syncCopyEndVerseDisplay();
-    },
+  const startVerseCombo = numberCombo(startVerseInput, (verse) => {
+    start = { chapter: start.chapter, verse };
+    if (compareVerseRefs(end, start) < 0) end = { ...start };
+    sync();
   });
-  copyEndVerseCombo = setupCombobox({
-    input: copyEndVerseInput,
-    menu: copyEndVerseInput.closest(".verse-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: (verse) => {
-      copyEndVerse = verse;
-      if (copyStartVerse > copyEndVerse) {
-        copyStartVerse = copyEndVerse;
-        copyStartVerseCombo.setValue(copyStartVerse);
+  const endChapterCombo = numberCombo(endChapterInput, async (chapter) => {
+    await load(chapter);
+    end = { chapter, verse: lastVerse(chapter) };
+    if (compareVerseRefs(start, end) > 0) start = { chapter, verse: firstVerse(chapter) };
+    sync();
+  });
+  // With the end boxes empty (a single verse), a verse picked for the end is
+  // one of the start's chapter.
+  const endVerseCombo = numberCombo(endVerseInput, (verse) => {
+    end = { chapter: sameVerseRef(start, end) ? start.chapter : end.chapter, verse };
+    if (compareVerseRefs(start, end) > 0) start = { ...end };
+    sync();
+  });
+  // setValue(null) matches no item, so a combo reads as nothing chosen; its own
+  // choose() guard never clears the text shown, so that is done here too.
+  function sync() {
+    const chapterList = chapterItems(book);
+    bookCombo.setValue(book);
+    startChapterCombo.setItems(chapterList);
+    startChapterCombo.setValue(start.chapter);
+    startVerseCombo.setItems(verseItems(start.chapter));
+    startVerseCombo.setValue(start.verse);
+    endChapterCombo.setItems(chapterList);
+    if (sameVerseRef(start, end)) {
+      endChapterCombo.setValue(null);
+      endChapterInput.value = "";
+      endVerseCombo.setItems(verseItems(start.chapter));
+      endVerseCombo.setValue(null);
+      endVerseInput.value = "";
+    } else {
+      endChapterCombo.setValue(end.chapter);
+      endVerseCombo.setItems(verseItems(end.chapter));
+      endVerseCombo.setValue(end.verse);
+    }
+  }
+  return {
+    get book() {
+      return book;
+    },
+    // Opens the row on these verses (in any order) of a book.
+    async open(bookIndex, refs) {
+      book = bookIndex;
+      chapters.clear();
+      const sorted = [...refs].sort(compareVerseRefs);
+      start = { ...sorted[0] };
+      end = { ...sorted.at(-1) };
+      picked = { book, start: { ...start }, end: { ...end }, refs: sorted };
+      await Promise.all([...new Set([start.chapter, end.chapter])].map(load));
+      sync();
+    },
+    // The verses the window acts on, in order (their chapters fetched, for
+    // lastVerseOf): the ones it was opened on while the row still shows them,
+    // otherwise every verse of the row's span.
+    async refs() {
+      if (picked && picked.book === book && sameVerseRef(picked.start, start) && sameVerseRef(picked.end, end)) {
+        await Promise.all([...new Set(picked.refs.map((ref) => ref.chapter))].map(load));
+        return picked.refs;
       }
-      syncCopyEndVerseDisplay();
+      const refs = [];
+      for (let chapter = start.chapter; chapter <= end.chapter; chapter += 1) {
+        await load(chapter);
+        for (const verse of versesOf(chapter)) {
+          if (chapter === start.chapter && verse < start.verse) continue;
+          if (chapter === end.chapter && verse > end.verse) continue;
+          refs.push({ chapter, verse });
+        }
+      }
+      return refs;
     },
-  });
+    lastVerseOf: lastVerse,
+  };
+}
+
+// Re-renders every panel showing any of these chapters of a book -- after a
+// highlight, bookmark or note on their verses changes.
+function renderPanelsShowing(book, chapters) {
+  const list = [...new Set(chapters)];
+  for (const panel of state.panels) {
+    if (list.some((chapter) => panelShowsChapter(panel, book, chapter))) renderPanelBody(panel);
+  }
 }
 
 // Replaces the versions the copy dialog offers. `dimmed` is which of them
@@ -8878,19 +8922,9 @@ function setCopyTranslations(order, dimmed = []) {
   copyTranslationStyle.dimmedTranslations = dimmed.filter((id) => order.includes(id));
 }
 
-// Shared tail of openCopyDialog/openCopyDialogForVerse below -- both have
-// already set copyBook/copyChapter/copyChapterDataCache/copyStartVerse/
-// copyEndVerse/copyTranslationOrder by this point, just from different
-// sources.
-function populateCopyDialogAndShow() {
-  copyBookCombo.setValue(copyBook);
-  copyChapterCombo.setItems(chapterItems(copyBook));
-  copyChapterCombo.setValue(copyChapter);
-  const verses = copyRangeVerseItems();
-  copyStartVerseCombo.setItems(verses);
-  copyStartVerseCombo.setValue(copyStartVerse);
-  copyEndVerseCombo.setItems(verses);
-  syncCopyEndVerseDisplay();
+// Shows the copy window once its passage row and versions are set (see
+// openCopyDialog/openCopyDialogForVerse).
+function showCopyDialog() {
   copyTranslationControl?.render();
   copyDialog.showModal();
   // See the matching comment in openStrongsDialog -- same default-focus
@@ -8898,27 +8932,12 @@ function populateCopyDialogAndShow() {
   copyDialog.focus();
 }
 
-function openCopyDialog(panelState) {
-  const selectedVerses = selectedVerseNumbers(panelState);
-  const chapter = selectionChapterOf(panelState);
-  const chapterData = panelChapterData(panelState, chapter);
-  if (!selectedVerses.length || !chapterData) return;
+async function openCopyDialog(panelState) {
+  const refs = selectedVerseRefs(panelState);
+  if (!refs.length) return;
   copyPanelState = panelState;
   copyStatus.textContent = "";
   setCopyReadingModeOn(false);
-
-  // Defaults to whatever verse range was selected in the panel, collapsed
-  // to its own min..max span (the range row can't represent a scattered
-  // individual-mode pick, only a single contiguous range).
-  copyBook = panelState.book;
-  copyChapter = chapter;
-  copyChapterDataCache = chapterData;
-  copyStartVerse = Math.min(...selectedVerses);
-  copyEndVerse = Math.max(...selectedVerses);
-  copySelectedVerseNumbers = [...selectedVerses];
-  copySelectedVerseNumbersBook = copyBook;
-  copySelectedVerseNumbersChapter = copyChapter;
-
   // Offer the translations currently shown in this panel, in their reading
   // order -- HEB, GRK and LXX among them, copied as just the verse's original
   // words (see buildCopyText). Whatever the panel has hidden (chip faded)
@@ -8927,37 +8946,32 @@ function openCopyDialog(panelState) {
   const enabled = enabledTranslationIds(panelState);
   const offered = enabled.filter(isDialogTranslationId);
   setCopyTranslations(offered.length ? offered : enabled, panelHiddenTranslations(panelState));
-  populateCopyDialogAndShow();
+  // The passage row opens on the verses selected in the panel -- across
+  // chapters too, and with any gaps between them kept (see createPassageRange).
+  await copyRange.open(panelState.book, refs);
+  showCopyDialog();
 }
 
 // Used by copyTskResult/copySearchResult: copying a cross-reference or
 // search-result verse must not disturb any panel's own displayed passage
-// or selection, so unlike openCopyDialog above this fetches the
-// reference's own chapter independently instead of reading panelState.book/
-// chapter/data, and never touches any panel's selectedVerses. copyPanelState
-// still points at the active panel (copySelectedVerses' own guard requires
-// a truthy value, and clearing a panel with nothing selected is a no-op)
-// but that panel's book/chapter/selection are left exactly as they were.
-// `dimmed` is whichever of `translations` the window it was opened from has
-// hidden (the TSK, search and bookmark dialogs' dimmed chips, a panel's
-// hidden picks for its embedded TSK pane) -- they open faded here too and
-// aren't copied unless clicked back on. Callers whose window has no chip row
-// to hide from (the highlight list) leave it off.
+// or selection, so unlike openCopyDialog above this opens on the reference
+// itself instead of a panel's selection, and never touches any panel's
+// selectedVerses. copyPanelState still points at the active panel
+// (copySelectedVerses' own guard requires a truthy value, and clearing a
+// panel with nothing selected is a no-op) but that panel's book/chapter/
+// selection are left exactly as they were. `dimmed` is whichever of
+// `translations` the window it was opened from has hidden (the TSK, search
+// and bookmark dialogs' dimmed chips, a panel's hidden picks for its embedded
+// TSK pane) -- they open faded here too and aren't copied unless clicked back
+// on. Callers whose window has no chip row to hide from (the highlight list)
+// leave it off.
 async function openCopyDialogForVerse(bookId, chapter, verse, translations, dimmed = []) {
-  const data = await getChapter(bookId, chapter);
   copyPanelState = activeOrFirstPanel();
   copyStatus.textContent = "";
   setCopyReadingModeOn(false);
-  copyBook = bookId;
-  copyChapter = chapter;
-  copyChapterDataCache = data;
-  copyStartVerse = verse;
-  copyEndVerse = verse;
-  copySelectedVerseNumbers = [verse];
-  copySelectedVerseNumbersBook = copyBook;
-  copySelectedVerseNumbersChapter = copyChapter;
   setCopyTranslations([...translations], dimmed);
-  populateCopyDialogAndShow();
+  await copyRange.open(bookId, [{ chapter, verse }]);
+  showCopyDialog();
 }
 
 function closeCopyDialog() {
@@ -8973,96 +8987,6 @@ function closeCopyDialog() {
 // setHighlightColor and #highlight-color-grid in index.html: the text-color
 // palette's 8 rows x 10 columns of circular cells) instead of verse/version
 // ordering, which has nothing to mean for a highlight. ----
-function highlightRangeVerseItems() {
-  const verses = highlightChapterDataCache?.v.map(([verse]) => Number(verse)) ?? [1];
-  return verses.map((verse) => ({ value: verse, label: String(verse) }));
-}
-
-function syncHighlightEndVerseDisplay() {
-  if (highlightStartVerse === highlightEndVerse) {
-    highlightEndVerseCombo.setValue(null);
-    highlightEndVerseInput.value = "";
-  } else {
-    highlightEndVerseCombo.setValue(highlightEndVerse);
-  }
-}
-
-function setupHighlightRangeControls() {
-  const bookItems = manifest.books.map((book, index) => ({
-    value: index,
-    label: `${book.en} ${book.ko}`,
-    ko: book.ko,
-    en: book.en,
-    testament: index < 39 ? "old" : "new",
-  }));
-  highlightBookCombo = setupCombobox({
-    input: highlightBookInput,
-    menu: highlightBookInput.closest(".book-combo").querySelector(".combo-menu"),
-    items: bookItems,
-    selectedValue: 0,
-    matches: matchesBook,
-    onSelect: async (book) => {
-      highlightBook = book;
-      highlightChapter = 1;
-      highlightChapterCombo.setItems(chapterItems(highlightBook));
-      highlightChapterCombo.setValue(1);
-      highlightChapterDataCache = await getChapter(highlightBook, 1);
-      const verses = highlightRangeVerseItems();
-      highlightStartVerse = 1;
-      highlightEndVerse = verses.at(-1)?.value ?? 1;
-      highlightStartVerseCombo.setItems(verses);
-      highlightStartVerseCombo.setValue(1);
-      highlightEndVerseCombo.setItems(verses);
-      syncHighlightEndVerseDisplay();
-    },
-  });
-  highlightChapterCombo = setupCombobox({
-    input: highlightChapterInput,
-    menu: highlightChapterInput.closest(".chapter-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: async (chapter) => {
-      highlightChapter = chapter;
-      highlightChapterDataCache = await getChapter(highlightBook, chapter);
-      const verses = highlightRangeVerseItems();
-      highlightStartVerse = 1;
-      highlightEndVerse = verses.at(-1)?.value ?? 1;
-      highlightStartVerseCombo.setItems(verses);
-      highlightStartVerseCombo.setValue(1);
-      highlightEndVerseCombo.setItems(verses);
-      syncHighlightEndVerseDisplay();
-    },
-  });
-  highlightStartVerseCombo = setupCombobox({
-    input: highlightStartVerseInput,
-    menu: highlightStartVerseInput.closest(".verse-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: (verse) => {
-      highlightStartVerse = verse;
-      if (highlightEndVerse < highlightStartVerse) highlightEndVerse = highlightStartVerse;
-      syncHighlightEndVerseDisplay();
-    },
-  });
-  highlightEndVerseCombo = setupCombobox({
-    input: highlightEndVerseInput,
-    menu: highlightEndVerseInput.closest(".verse-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: (verse) => {
-      highlightEndVerse = verse;
-      if (highlightStartVerse > highlightEndVerse) {
-        highlightStartVerse = highlightEndVerse;
-        highlightStartVerseCombo.setValue(highlightStartVerse);
-      }
-      syncHighlightEndVerseDisplay();
-    },
-  });
-}
-
 // Replaces the versions the highlight dialog offers, like setCopyTranslations:
 // `dimmed` is which of them start out faded (and so unhighlighted), and every
 // opening has to say, or the last opening's dimming would carry into the next.
@@ -9071,42 +8995,21 @@ function setHighlightTranslations(order, dimmed = []) {
   highlightTranslationStyle.dimmedTranslations = dimmed.filter((id) => order.includes(id));
 }
 
-function populateHighlightDialogAndShow() {
-  highlightBookCombo.setValue(highlightBook);
-  highlightChapterCombo.setItems(chapterItems(highlightBook));
-  highlightChapterCombo.setValue(highlightChapter);
-  const verses = highlightRangeVerseItems();
-  highlightStartVerseCombo.setItems(verses);
-  highlightStartVerseCombo.setValue(highlightStartVerse);
-  highlightEndVerseCombo.setItems(verses);
-  syncHighlightEndVerseDisplay();
-  highlightTranslationControl?.render();
-  highlightDialog.showModal();
-  highlightDialog.focus();
-}
-
-function openHighlightDialog(panelState) {
-  const selectedVerses = selectedVerseNumbers(panelState);
-  const chapter = selectionChapterOf(panelState);
-  const chapterData = panelChapterData(panelState, chapter);
-  if (!selectedVerses.length || !chapterData) return;
+async function openHighlightDialog(panelState) {
+  const refs = selectedVerseRefs(panelState);
+  if (!refs.length) return;
   highlightPanelState = panelState;
   highlightStatus.textContent = "";
-  highlightBook = panelState.book;
-  highlightChapter = chapter;
-  highlightChapterDataCache = chapterData;
-  highlightStartVerse = Math.min(...selectedVerses);
-  highlightEndVerse = Math.max(...selectedVerses);
-  highlightSelectedVerseNumbers = [...selectedVerses];
-  highlightSelectedVerseNumbersBook = highlightBook;
-  highlightSelectedVerseNumbersChapter = highlightChapter;
   // The panel's versions in its reading order, as the copy dialog takes them
   // (see openCopyDialog): whatever the panel has hidden (chip faded) starts out
   // faded here too, and so isn't highlighted unless its chip is clicked back on.
   const enabled = enabledTranslationIds(panelState);
   const offered = enabled.filter(isDialogTranslationId);
   setHighlightTranslations(offered.length ? offered : enabled, panelHiddenTranslations(panelState));
-  populateHighlightDialogAndShow();
+  await highlightRange.open(panelState.book, refs);
+  highlightTranslationControl?.render();
+  highlightDialog.showModal();
+  highlightDialog.focus();
 }
 
 function closeHighlightDialog() {
@@ -9131,63 +9034,36 @@ function setHighlightColor(color) {
 
 setHighlightColor(DEFAULT_HIGHLIGHT_COLOR);
 
-// What actually gets highlighted -- mirrors copyEffectiveVerseNumbers in
-// the copy dialog above. An individual-mode selection with gaps (e.g.
-// verses 1, 3, 5) can only ever show as 1-5 in the range row (no field
-// for "these specific verses, skipping some"), but should still only
-// highlight the verses actually picked. highlightSelectedVerseNumbers
-// (set alongside highlightStartVerse/highlightEndVerse in
-// openHighlightDialog) is exactly that original pick; it's only used
-// here while it still matches the *current* book/chapter/start/end --
-// editing any of those combos means the reader now wants that literal
-// range instead, and there's no way to express the old gaps through them
-// once touched, so this quietly falls back to the plain start-end span.
-function highlightEffectiveVerseNumbers() {
-  if (
-    highlightSelectedVerseNumbers
-    && highlightSelectedVerseNumbersBook === highlightBook
-    && highlightSelectedVerseNumbersChapter === highlightChapter
-    && highlightSelectedVerseNumbers[0] === highlightStartVerse
-    && highlightSelectedVerseNumbers.at(-1) === highlightEndVerse
-  ) {
-    return highlightSelectedVerseNumbers;
-  }
-  return Array.from(
-    { length: highlightEndVerse - highlightStartVerse + 1 },
-    (_, index) => highlightStartVerse + index,
-  );
-}
-
-// The confirm button's own action: marks every selected verse, for every
-// selected version, with the current color (a palette cell's hex) and
-// re-renders any panel currently showing this book/chapter so the result
-// is visible immediately -- not just highlightPanelState's own panel,
-// since a linked partner (or any other panel a reader has open on the
-// same passage) should show the same highlight too.
-function applyHighlight() {
+// The confirm button's own action: marks every verse of the passage (see
+// createPassageRange's refs), for every selected version, with the current
+// color (a palette cell's hex) and re-renders any panel currently showing one
+// of its chapters so the result is visible immediately -- not just
+// highlightPanelState's own panel, since a linked partner (or any other panel
+// a reader has open on the same passage) should show the same highlight too.
+async function applyHighlight() {
   if (!highlightPanelState) return;
+  const book = highlightRange.book;
   // A faded chip stays in the row but is left out, as in the copy dialog (see
   // copySelectedVerses). An original language only has text, and so only
   // something to paint, in its own testament (HEB and LXX the Old, GRK the
   // New): for a passage of the other one it is left out, rather than saving
   // highlights nothing can show.
   const chosen = highlightTranslationOrder.filter((id) => !highlightTranslationStyle.dimmedTranslations.includes(id));
-  const translations = chosen.filter((id) => !ORIGINAL_LANGUAGE_IDS.includes(id) || originalLanguageCovers(id, highlightBook));
+  const translations = chosen.filter((id) => !ORIGINAL_LANGUAGE_IDS.includes(id) || originalLanguageCovers(id, book));
   if (!translations.length) {
     highlightStatus.textContent = chosen.length
       ? `Nothing to highlight here: ${ORIGINAL_LANGUAGE_TESTAMENT_NOTE}`
       : "Select a version.";
     return;
   }
+  const refs = await highlightRange.refs();
   for (const translation of translations) {
-    for (const verse of highlightEffectiveVerseNumbers()) {
-      state.highlights[highlightKey(translation, highlightBook, highlightChapter, verse)] = highlightColor;
+    for (const { chapter, verse } of refs) {
+      state.highlights[highlightKey(translation, book, chapter, verse)] = highlightColor;
     }
   }
   saveState();
-  for (const panel of state.panels) {
-    if (panelShowsChapter(panel, highlightBook, highlightChapter)) renderPanelBody(panel);
-  }
+  renderPanelsShowing(book, refs.map((ref) => ref.chapter));
   const highlightedPanelState = highlightPanelState;
   if (highlightedPanelState) clearPanelSelection(highlightedPanelState);
   closeHighlightDialog();
@@ -9196,126 +9072,15 @@ function applyHighlight() {
 // ---- Note dialog -- same shape as the highlight dialog above, minus the
 // color picker (see #note-dialog in index.html: a free-text textarea
 // sits in that fieldset's spot instead). ----
-function noteRangeVerseItems() {
-  const verses = noteChapterDataCache?.v.map(([verse]) => Number(verse)) ?? [1];
-  return verses.map((verse) => ({ value: verse, label: String(verse) }));
-}
-
-function syncNoteEndVerseDisplay() {
-  if (noteStartVerse === noteEndVerse) {
-    noteEndVerseCombo.setValue(null);
-    noteEndVerseInput.value = "";
-  } else {
-    noteEndVerseCombo.setValue(noteEndVerse);
-  }
-}
-
-function setupNoteRangeControls() {
-  const bookItems = manifest.books.map((book, index) => ({
-    value: index,
-    label: `${book.en} ${book.ko}`,
-    ko: book.ko,
-    en: book.en,
-    testament: index < 39 ? "old" : "new",
-  }));
-  noteBookCombo = setupCombobox({
-    input: noteBookInput,
-    menu: noteBookInput.closest(".book-combo").querySelector(".combo-menu"),
-    items: bookItems,
-    selectedValue: 0,
-    matches: matchesBook,
-    onSelect: async (book) => {
-      noteBook = book;
-      noteChapter = 1;
-      noteChapterCombo.setItems(chapterItems(noteBook));
-      noteChapterCombo.setValue(1);
-      noteChapterDataCache = await getChapter(noteBook, 1);
-      const verses = noteRangeVerseItems();
-      noteStartVerse = 1;
-      noteEndVerse = verses.at(-1)?.value ?? 1;
-      noteStartVerseCombo.setItems(verses);
-      noteStartVerseCombo.setValue(1);
-      noteEndVerseCombo.setItems(verses);
-      syncNoteEndVerseDisplay();
-    },
-  });
-  noteChapterCombo = setupCombobox({
-    input: noteChapterInput,
-    menu: noteChapterInput.closest(".chapter-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: async (chapter) => {
-      noteChapter = chapter;
-      noteChapterDataCache = await getChapter(noteBook, chapter);
-      const verses = noteRangeVerseItems();
-      noteStartVerse = 1;
-      noteEndVerse = verses.at(-1)?.value ?? 1;
-      noteStartVerseCombo.setItems(verses);
-      noteStartVerseCombo.setValue(1);
-      noteEndVerseCombo.setItems(verses);
-      syncNoteEndVerseDisplay();
-    },
-  });
-  noteStartVerseCombo = setupCombobox({
-    input: noteStartVerseInput,
-    menu: noteStartVerseInput.closest(".verse-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: (verse) => {
-      noteStartVerse = verse;
-      if (noteEndVerse < noteStartVerse) noteEndVerse = noteStartVerse;
-      syncNoteEndVerseDisplay();
-    },
-  });
-  noteEndVerseCombo = setupCombobox({
-    input: noteEndVerseInput,
-    menu: noteEndVerseInput.closest(".verse-combo").querySelector(".combo-menu"),
-    items: [{ value: 1, label: "1" }],
-    selectedValue: 1,
-    matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
-    onSelect: (verse) => {
-      noteEndVerse = verse;
-      if (noteStartVerse > noteEndVerse) {
-        noteStartVerse = noteEndVerse;
-        noteStartVerseCombo.setValue(noteStartVerse);
-      }
-      syncNoteEndVerseDisplay();
-    },
-  });
-}
-
-function populateNoteDialogAndShow() {
-  noteBookCombo.setValue(noteBook);
-  noteChapterCombo.setItems(chapterItems(noteBook));
-  noteChapterCombo.setValue(noteChapter);
-  const verses = noteRangeVerseItems();
-  noteStartVerseCombo.setItems(verses);
-  noteStartVerseCombo.setValue(noteStartVerse);
-  noteEndVerseCombo.setItems(verses);
-  syncNoteEndVerseDisplay();
-  noteTextarea.value = "";
-  noteDialog.showModal();
-  noteDialog.focus();
-}
-
-function openNoteDialog(panelState) {
-  const selectedVerses = selectedVerseNumbers(panelState);
-  const chapter = selectionChapterOf(panelState);
-  const chapterData = panelChapterData(panelState, chapter);
-  if (!selectedVerses.length || !chapterData) return;
+async function openNoteDialog(panelState) {
+  const refs = selectedVerseRefs(panelState);
+  if (!refs.length) return;
   notePanelState = panelState;
   noteStatus.textContent = "";
-  noteBook = panelState.book;
-  noteChapter = chapter;
-  noteChapterDataCache = chapterData;
-  noteStartVerse = Math.min(...selectedVerses);
-  noteEndVerse = Math.max(...selectedVerses);
-  noteSelectedVerseNumbers = [...selectedVerses];
-  noteSelectedVerseNumbersBook = noteBook;
-  noteSelectedVerseNumbersChapter = noteChapter;
-  populateNoteDialogAndShow();
+  noteTextarea.value = "";
+  await noteRange.open(panelState.book, refs);
+  noteDialog.showModal();
+  noteDialog.focus();
 }
 
 function closeNoteDialog() {
@@ -9323,40 +9088,26 @@ function closeNoteDialog() {
   notePanelState = null;
 }
 
-// Mirrors copyEffectiveVerseNumbers/highlightEffectiveVerseNumbers above.
-function noteEffectiveVerseNumbers() {
-  if (
-    noteSelectedVerseNumbers
-    && noteSelectedVerseNumbersBook === noteBook
-    && noteSelectedVerseNumbersChapter === noteChapter
-    && noteSelectedVerseNumbers[0] === noteStartVerse
-    && noteSelectedVerseNumbers.at(-1) === noteEndVerse
-  ) {
-    return noteSelectedVerseNumbers;
-  }
-  return Array.from({ length: noteEndVerse - noteStartVerse + 1 }, (_, index) => noteStartVerse + index);
-}
-
 // The confirm button's own action: attaches the typed note text to every
-// selected verse as a whole (overwriting whatever note was already there --
-// there's no separate "edit" flow here, just re-open and retype; the panel's
-// own inline note field is the quick way to edit one verse's note in place),
-// and re-renders any panel currently showing this book/chapter so the note
-// icon appears immediately, same as applyHighlight/applyBookmark.
-function applyNote() {
+// verse of the passage as a whole (overwriting whatever note was already
+// there -- there's no separate "edit" flow here, just re-open and retype; the
+// panel's own inline note field is the quick way to edit one verse's note in
+// place), and re-renders any panel currently showing one of its chapters so
+// the note icon appears immediately, same as applyHighlight.
+async function applyNote() {
   if (!notePanelState) return;
   const text = noteTextarea.value.trim();
   if (!text) {
     noteStatus.textContent = "Type a note.";
     return;
   }
-  for (const verse of noteEffectiveVerseNumbers()) {
-    state.notes[noteKey(noteBook, noteChapter, verse)] = text;
+  const book = noteRange.book;
+  const refs = await noteRange.refs();
+  for (const { chapter, verse } of refs) {
+    state.notes[noteKey(book, chapter, verse)] = text;
   }
   saveState();
-  for (const panel of state.panels) {
-    if (panelShowsChapter(panel, noteBook, noteChapter)) renderPanelBody(panel);
-  }
+  renderPanelsShowing(book, refs.map((ref) => ref.chapter));
   const notedPanelState = notePanelState;
   if (notedPanelState) clearPanelSelection(notedPanelState);
   closeNoteDialog();
@@ -12078,63 +11829,39 @@ function fillOriginalLanguageText(container, id, text, target = container) {
   fillInterlinearOriginal(target, text);
 }
 
-// What actually gets copied: the dialog's own range row can only ever
-// display copyStartVerse..copyEndVerse (its own comment on
-// openCopyDialog explains why -- no field for "these specific verses,
-// skipping some"), but a selection made in individual mode with gaps
-// should still copy just the verses that were actually picked, not
-// everything between the first and last of them. copySelectedVerseNumbers
-// (set alongside copyStartVerse/copyEndVerse in openCopyDialog/
-// openCopyDialogForVerse) is exactly that original pick; it's only used
-// here while it still matches the *current* book/chapter/start/end --
-// editing any of those combos means the reader now wants that literal
-// range instead, and there's no way to express the old gaps through them
-// once touched, so this quietly falls back to the plain start-end span.
-function copyEffectiveVerseNumbers() {
-  if (
-    copySelectedVerseNumbers
-    && copySelectedVerseNumbersBook === copyBook
-    && copySelectedVerseNumbersChapter === copyChapter
-    && copySelectedVerseNumbers[0] === copyStartVerse
-    && copySelectedVerseNumbers.at(-1) === copyEndVerse
-  ) {
-    return copySelectedVerseNumbers;
-  }
-  return Array.from({ length: copyEndVerse - copyStartVerse + 1 }, (_, index) => copyStartVerse + index);
-}
-
-function buildCopyText(translations, order, originalTextById) {
-  const selectedVerses = copyEffectiveVerseNumbers();
-  const selected = new Set(selectedVerses);
-  const book = manifest.books[copyBook];
-  const verses = copyChapterDataCache.v.filter(([verse]) => selected.has(verse));
+// The copy as verse lines: `entries` are the passage's verses in order, each
+// { chapter, verse, texts } (texts as verseTextsOf gives them, the original
+// languages' words included), `reference` the passage as formatVerseRefs
+// writes it. A verse is numbered by its verse number -- or chapter:verse when
+// the passage runs over several chapters.
+function buildCopyText(translations, order, bookIndex, entries, reference) {
+  const book = manifest.books[bookIndex];
   const lines = [];
   const bookNameFor = (translation) =>
     translationLanguage(translation) === "en" ? book.en : book.ko;
-  const range = formatVerseReference(copyChapter, selectedVerses);
-  const textFor = (texts, verse, translation) =>
-    ORIGINAL_LANGUAGE_IDS.includes(translation) ? originalTextById?.get(translation)?.get(verse) : texts[translation];
+  const severalChapters = new Set(entries.map((entry) => entry.chapter)).size > 1;
+  const numberOf = (entry) => (severalChapters ? `${entry.chapter}:${entry.verse}` : String(entry.verse));
 
   if (order === "translation") {
     for (const translation of translations) {
       const block = [];
-      for (const [verse, texts] of verses) {
-        const text = textFor(texts, verse, translation);
-        if (text) block.push(`${verse} ${text}`);
+      for (const entry of entries) {
+        const text = entry.texts[translation];
+        if (text) block.push(`${numberOf(entry)} ${text}`);
       }
       // An original language with no text for the passage (the Septuagint
       // lacks some chapters outright) leaves no heading with nothing under it.
       if (!block.length && ORIGINAL_LANGUAGE_IDS.includes(translation)) continue;
-      lines.push(`${bookNameFor(translation)} ${range}, ${translationMeta(translation).label}`, ...block, "");
+      lines.push(`${bookNameFor(translation)} ${reference}, ${translationMeta(translation).label}`, ...block, "");
     }
   } else {
     const bookName = bookNameFor(translations[0]);
     const translationNames = translations.map((translation) => translationMeta(translation).label).join("-");
-    lines.push(`${bookName} ${range}, ${translationNames}`);
-    for (const [verse, texts] of verses) {
+    lines.push(`${bookName} ${reference}, ${translationNames}`);
+    for (const entry of entries) {
       for (const translation of translations) {
-        const text = textFor(texts, verse, translation);
-        if (text) lines.push(`${verse} ${text}`);
+        const text = entry.texts[translation];
+        if (text) lines.push(`${numberOf(entry)} ${text}`);
       }
       // With only one version there's nothing to visually separate within
       // a verse's own block, so skip the blank line and keep verses back
@@ -12145,37 +11872,28 @@ function buildCopyText(translations, order, originalTextById) {
   return lines.join("\n").trim();
 }
 
-// Mirrors buildReadingCopyBody's own {verse, text} shape for a single
-// chapter, so the reading-mode-on branch of copySelectedVerses can reuse
-// that exact same prose-building function instead of a parallel one.
-function buildReadingStyleVersesForTranslation(translation, originalTextById) {
-  const selectedVerses = copyEffectiveVerseNumbers();
-  const selected = new Set(selectedVerses);
-  const textFor = (texts, verse) =>
-    ORIGINAL_LANGUAGE_IDS.includes(translation) ? originalTextById?.get(translation)?.get(verse) : texts[translation];
-  return copyChapterDataCache.v
-    .filter(([verse]) => selected.has(verse))
-    .map(([verse, texts]) => ({ verse, text: textFor(texts, verse) || "" }));
-}
-
 // The reading-mode-on counterpart to buildCopyText: always one flowing-
 // prose block per version (there's no verse-by-verse interleaving of
 // continuous prose), reusing buildReadingCopyBody for the body itself --
 // per explicit request, copying this way with two-plus versions selected
 // always reads as "version by version", never interleaved.
-function buildReadingStyleCopyText(translations, numbering, originalTextById) {
-  const selectedVerses = copyEffectiveVerseNumbers();
-  const book = manifest.books[copyBook];
+function buildReadingStyleCopyText(translations, numbering, bookIndex, entries, reference) {
+  const book = manifest.books[bookIndex];
   const bookNameFor = (translation) =>
     translationLanguage(translation) === "en" ? book.en : book.ko;
-  const range = formatVerseReference(copyChapter, selectedVerses);
-  const start = { chapter: copyChapter, verse: copyStartVerse };
-  const end = { chapter: copyChapter, verse: copyEndVerse };
   const lines = [];
   for (const translation of translations) {
-    lines.push(`${bookNameFor(translation)} ${range}, ${translationMeta(translation).label}`);
-    const chapters = [{ chapter: copyChapter, verses: buildReadingStyleVersesForTranslation(translation, originalTextById) }];
-    const body = buildReadingCopyBody(chapters, start, end, numbering);
+    lines.push(`${bookNameFor(translation)} ${reference}, ${translationMeta(translation).label}`);
+    const chapters = [];
+    for (const entry of entries) {
+      let chapter = chapters.at(-1);
+      if (chapter?.chapter !== entry.chapter) {
+        chapter = { chapter: entry.chapter, verses: [] };
+        chapters.push(chapter);
+      }
+      chapter.verses.push({ verse: entry.verse, text: entry.texts[translation] || "" });
+    }
+    const body = buildReadingCopyBody(chapters, entries[0], entries.at(-1), numbering);
     if (body) lines.push(body);
     lines.push("");
   }
@@ -12201,30 +11919,30 @@ async function writeClipboard(text) {
 
 async function copySelectedVerses() {
   if (!copyPanelState) return;
+  const book = copyRange.book;
   // A dimmed chip stays in the row but isn't copied. Neither is an original
   // language that has no text in this book's testament (HEB and LXX are the
   // Old Testament's, GRK the New's): the row keeps its chip, the copy leaves
   // out the heading it would have had.
   const chosen = copyTranslationOrder.filter((id) => !copyTranslationStyle.dimmedTranslations.includes(id));
-  const translations = chosen.filter((id) => !ORIGINAL_LANGUAGE_IDS.includes(id) || originalLanguageCovers(id, copyBook));
+  const translations = chosen.filter((id) => !ORIGINAL_LANGUAGE_IDS.includes(id) || originalLanguageCovers(id, book));
   if (!translations.length) {
     copyStatus.textContent = chosen.length
       ? `Nothing to copy here: ${ORIGINAL_LANGUAGE_TESTAMENT_NOTE}`
       : "Select a version.";
     return;
   }
-  // One map per original-language id actually selected, not just the
-  // first -- HEB and LXX (unlike the old HEB/GRK pair) can both be in
-  // `translations` at once now, each needing its own reconstructed text.
-  const originalIds = translations.filter((id) => ORIGINAL_LANGUAGE_IDS.includes(id));
-  const originalTextById = originalIds.length
-    ? new Map(await Promise.all(
-        originalIds.map(async (id) => [id, await getInterlinearVerseTextMap(copyBook, copyChapter, id)]),
-      ))
-    : null;
+  // Each chapter of the passage once, with the original languages' words of
+  // every one selected (see getChapterWithOriginals).
+  const refs = await copyRange.refs();
+  const chapterData = new Map(await Promise.all(
+    [...new Set(refs.map((ref) => ref.chapter))].map(async (chapter) => [chapter, await getChapterWithOriginals(book, chapter, translations)]),
+  ));
+  const entries = refs.map((ref) => ({ ...ref, texts: verseTextsOf(chapterData.get(ref.chapter), ref.verse) }));
+  const reference = formatVerseRefs(refs, copyRange.lastVerseOf);
   const text = copyReadingModeOn
-    ? buildReadingStyleCopyText(translations, copyReadingNumbering === "on", originalTextById)
-    : buildCopyText(translations, copyOrder, originalTextById);
+    ? buildReadingStyleCopyText(translations, copyReadingNumbering === "on", book, entries, reference)
+    : buildCopyText(translations, copyOrder, book, entries, reference);
   try {
     await writeClipboard(text);
     copyStatus.textContent = "Copied";
@@ -14157,11 +13875,12 @@ async function copyConcordanceResult(bookId, chapter, verse) {
   const loaded = await goToPassage(panelState, { book: bookId, chapter, verse }, { record: true });
   if (!loaded) return;
   panelState.selectionMode = state.copySelectionMode;
-  panelState.selectionAnchor = verse;
-  panelState.selectionEnd = verse;
-  panelState.selectedVerses = new Set([verse]);
+  const ref = { chapter, verse };
+  panelState.selectionAnchor = ref;
+  panelState.selectionEnd = ref;
+  panelState.selectedVerses = new Set([verseRefKey(ref)]);
   updatePanelSelection(panelState);
-  openCopyDialog(panelState);
+  await openCopyDialog(panelState);
   // The concordance is tagged against KJV (its English phrases) and GAE (its
   // Korean ones) only -- the two lines its result rows show, see
   // buildConcordanceResultRow -- so default the copy dialog to just those
@@ -15830,9 +15549,27 @@ async function init() {
     });
     setupTskControls();
     setupBookmarkListControls();
-    setupCopyRangeControls();
-    setupHighlightRangeControls();
-    setupNoteRangeControls();
+    copyRange = createPassageRange({
+      bookInput: copyBookInput,
+      startChapterInput: copyChapterInput,
+      startVerseInput: copyStartVerseInput,
+      endChapterInput: copyEndChapterInput,
+      endVerseInput: copyEndVerseInput,
+    });
+    highlightRange = createPassageRange({
+      bookInput: highlightBookInput,
+      startChapterInput: highlightChapterInput,
+      startVerseInput: highlightStartVerseInput,
+      endChapterInput: highlightEndChapterInput,
+      endVerseInput: highlightEndVerseInput,
+    });
+    noteRange = createPassageRange({
+      bookInput: noteBookInput,
+      startChapterInput: noteChapterInput,
+      startVerseInput: noteStartVerseInput,
+      endChapterInput: noteEndChapterInput,
+      endVerseInput: noteEndVerseInput,
+    });
     // Same combobox as every book/chapter/verse selector (see
     // setupCombobox) -- picking a number here is immediate, exactly like
     // picking a verse navigates immediately: it lists 2 up to

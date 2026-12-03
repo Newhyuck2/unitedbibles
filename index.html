@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-89" />
+    <meta name="asset-version" content="20261001-90" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-89" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-90" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -278,54 +278,74 @@
               <div class="combo-menu" role="listbox"></div>
             </div>
           </div>
-          <div class="selector-control chapter-selector copy-range-chapter-selector">
-            <div class="combo chapter-combo">
-              <input
-                class="combo-input chapter-input"
-                id="copy-chapter-input"
-                type="text"
-                role="combobox"
-                aria-label="Chapter"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+          <!-- start chapter:verse - end chapter:verse (see createPassageRange in app.js) -->
+          <div class="copy-range-span">
+            <div class="selector-control chapter-selector copy-range-chapter-selector">
+              <div class="combo chapter-combo">
+                <input
+                  class="combo-input chapter-input"
+                  id="copy-chapter-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="Start chapter"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
-          </div>
-          <span class="selector-separator" aria-hidden="true">:</span>
-          <div class="selector-control verse-selector copy-range-verse-selector">
-            <div class="combo verse-combo">
-              <input
-                class="combo-input verse-input"
-                id="copy-start-verse-input"
-                type="text"
-                role="combobox"
-                aria-label="Start verse"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+            <span class="selector-separator" aria-hidden="true">:</span>
+            <div class="selector-control verse-selector copy-range-verse-selector">
+              <div class="combo verse-combo">
+                <input
+                  class="combo-input verse-input"
+                  id="copy-start-verse-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="Start verse"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
-          </div>
-          <span class="copy-range-hyphen" aria-hidden="true">-</span>
-          <div class="selector-control verse-selector copy-range-verse-selector">
-            <div class="combo verse-combo">
-              <input
-                class="combo-input verse-input"
-                id="copy-end-verse-input"
-                type="text"
-                role="combobox"
-                aria-label="End verse"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+            <span class="copy-range-hyphen" aria-hidden="true">-</span>
+            <div class="selector-control chapter-selector copy-range-chapter-selector">
+              <div class="combo chapter-combo">
+                <input
+                  class="combo-input chapter-input"
+                  id="copy-end-chapter-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="End chapter"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
+            </div>
+            <span class="selector-separator" aria-hidden="true">:</span>
+            <div class="selector-control verse-selector copy-range-verse-selector">
+              <div class="combo verse-combo">
+                <input
+                  class="combo-input verse-input"
+                  id="copy-end-verse-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="End verse"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -434,54 +454,74 @@
               <div class="combo-menu" role="listbox"></div>
             </div>
           </div>
-          <div class="selector-control chapter-selector copy-range-chapter-selector">
-            <div class="combo chapter-combo">
-              <input
-                class="combo-input chapter-input"
-                id="highlight-chapter-input"
-                type="text"
-                role="combobox"
-                aria-label="Chapter"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+          <!-- start chapter:verse - end chapter:verse (see createPassageRange in app.js) -->
+          <div class="copy-range-span">
+            <div class="selector-control chapter-selector copy-range-chapter-selector">
+              <div class="combo chapter-combo">
+                <input
+                  class="combo-input chapter-input"
+                  id="highlight-chapter-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="Start chapter"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
-          </div>
-          <span class="selector-separator" aria-hidden="true">:</span>
-          <div class="selector-control verse-selector copy-range-verse-selector">
-            <div class="combo verse-combo">
-              <input
-                class="combo-input verse-input"
-                id="highlight-start-verse-input"
-                type="text"
-                role="combobox"
-                aria-label="Start verse"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+            <span class="selector-separator" aria-hidden="true">:</span>
+            <div class="selector-control verse-selector copy-range-verse-selector">
+              <div class="combo verse-combo">
+                <input
+                  class="combo-input verse-input"
+                  id="highlight-start-verse-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="Start verse"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
-          </div>
-          <span class="copy-range-hyphen" aria-hidden="true">-</span>
-          <div class="selector-control verse-selector copy-range-verse-selector">
-            <div class="combo verse-combo">
-              <input
-                class="combo-input verse-input"
-                id="highlight-end-verse-input"
-                type="text"
-                role="combobox"
-                aria-label="End verse"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+            <span class="copy-range-hyphen" aria-hidden="true">-</span>
+            <div class="selector-control chapter-selector copy-range-chapter-selector">
+              <div class="combo chapter-combo">
+                <input
+                  class="combo-input chapter-input"
+                  id="highlight-end-chapter-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="End chapter"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
+            </div>
+            <span class="selector-separator" aria-hidden="true">:</span>
+            <div class="selector-control verse-selector copy-range-verse-selector">
+              <div class="combo verse-combo">
+                <input
+                  class="combo-input verse-input"
+                  id="highlight-end-verse-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="End verse"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -573,54 +613,74 @@
               <div class="combo-menu" role="listbox"></div>
             </div>
           </div>
-          <div class="selector-control chapter-selector copy-range-chapter-selector">
-            <div class="combo chapter-combo">
-              <input
-                class="combo-input chapter-input"
-                id="note-chapter-input"
-                type="text"
-                role="combobox"
-                aria-label="Chapter"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+          <!-- start chapter:verse - end chapter:verse (see createPassageRange in app.js) -->
+          <div class="copy-range-span">
+            <div class="selector-control chapter-selector copy-range-chapter-selector">
+              <div class="combo chapter-combo">
+                <input
+                  class="combo-input chapter-input"
+                  id="note-chapter-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="Start chapter"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
-          </div>
-          <span class="selector-separator" aria-hidden="true">:</span>
-          <div class="selector-control verse-selector copy-range-verse-selector">
-            <div class="combo verse-combo">
-              <input
-                class="combo-input verse-input"
-                id="note-start-verse-input"
-                type="text"
-                role="combobox"
-                aria-label="Start verse"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+            <span class="selector-separator" aria-hidden="true">:</span>
+            <div class="selector-control verse-selector copy-range-verse-selector">
+              <div class="combo verse-combo">
+                <input
+                  class="combo-input verse-input"
+                  id="note-start-verse-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="Start verse"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
-          </div>
-          <span class="copy-range-hyphen" aria-hidden="true">-</span>
-          <div class="selector-control verse-selector copy-range-verse-selector">
-            <div class="combo verse-combo">
-              <input
-                class="combo-input verse-input"
-                id="note-end-verse-input"
-                type="text"
-                role="combobox"
-                aria-label="End verse"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                autocomplete="off"
-                inputmode="numeric"
-              />
-              <div class="combo-menu" role="listbox"></div>
+            <span class="copy-range-hyphen" aria-hidden="true">-</span>
+            <div class="selector-control chapter-selector copy-range-chapter-selector">
+              <div class="combo chapter-combo">
+                <input
+                  class="combo-input chapter-input"
+                  id="note-end-chapter-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="End chapter"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
+            </div>
+            <span class="selector-separator" aria-hidden="true">:</span>
+            <div class="selector-control verse-selector copy-range-verse-selector">
+              <div class="combo verse-combo">
+                <input
+                  class="combo-input verse-input"
+                  id="note-end-verse-input"
+                  type="text"
+                  role="combobox"
+                  aria-label="End verse"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  autocomplete="off"
+                  inputmode="numeric"
+                />
+                <div class="combo-menu" role="listbox"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1724,6 +1784,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-89"></script>
+    <script type="module" src="./app.js?v=20261001-90"></script>
   </body>
 </html>
