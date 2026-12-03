@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-90" />
+    <meta name="asset-version" content="20261001-91" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-90" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-91" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1419,23 +1419,6 @@
           </div>
           <div class="translation-controls dialog-translation-controls panel-translation-controls">
             <div class="panel-translation-controls-left">
-              <div class="panel-reading-translation-picker">
-                <button
-                  class="panel-reading-translation-toggle"
-                  type="button"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-label="Change version"
-                >
-                  <span class="translation-name"></span>
-                </button>
-                <div
-                  class="panel-reading-translation-menu translation-picker-menu"
-                  role="listbox"
-                  aria-label="Available versions"
-                  hidden
-                ></div>
-              </div>
               <div class="translation-picker panel-translation-picker">
                 <button
                   class="translation-picker-toggle panel-translation-picker-toggle"
@@ -1461,42 +1444,6 @@
                 <div class="translation-list-scrollbar" aria-hidden="true">
                   <div class="translation-list-scrollbar-thumb"></div>
                 </div>
-              </div>
-              <div class="panel-reading-nav">
-                <button class="panel-reading-book-prev" type="button" aria-label="Previous book">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M15 5 8 12l7 7"></path>
-                  </svg>
-                </button>
-                <div class="selector-control book-selector panel-reading-book-selector">
-                  <div class="combo book-combo">
-                    <input
-                      class="combo-input book-input panel-reading-book-input"
-                      type="text"
-                      role="combobox"
-                      aria-label="Book"
-                      aria-autocomplete="list"
-                      aria-expanded="false"
-                      autocomplete="off"
-                      spellcheck="false"
-                    />
-                    <div class="combo-input book-input-display" aria-hidden="true">
-                      <span class="book-display-en"></span>
-                      <span class="book-display-ko"></span>
-                    </div>
-                    <div class="combo-menu" role="listbox"></div>
-                  </div>
-                </div>
-                <button class="panel-reading-book-next" type="button" aria-label="Next book">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m9 5 7 7-7 7"></path>
-                  </svg>
-                </button>
-              </div>
-              <div class="panel-numbering-control" role="group" aria-label="Chapter and verse numbering">
-                <button class="panel-numbering-toggle" type="button" aria-label="Show chapter and verse numbers" aria-pressed="false">
-                  <span aria-hidden="true">#</span>
-                </button>
               </div>
             </div>
             <div class="panel-translation-controls-right">
@@ -1551,10 +1498,18 @@
                       </svg>
                     </button>
                   </div>
-                  <button class="panel-reading-mode-toggle" type="button" role="menuitem" aria-label="Reading mode" aria-pressed="false">
+                  <!-- Chapter and verse numbers shown or hidden (see
+                       toggleVerseNumbers in app.js), on by default. -->
+                  <button class="panel-numbering-toggle" type="button" role="menuitem" aria-label="Show chapter and verse numbers" aria-pressed="true">
+                    <span aria-hidden="true">#</span>
+                  </button>
+                  <!-- Verse division (see setVerseDivision in app.js), on by
+                       default; off, the text runs on as prose. A page cut into
+                       three equal parts by two lines running wall to wall. -->
+                  <button class="panel-verse-division-toggle" type="button" role="menuitem" aria-label="Verse division" aria-pressed="true">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <rect x="4" y="3" width="16" height="18" rx="2"></rect>
-                      <path d="M8 9h8M8 12h8M8 15h8" stroke-linecap="round"></path>
+                      <path d="M4 9h16M4 15h16"></path>
                     </svg>
                   </button>
                   <button class="panel-link-mode-toggle" type="button" role="menuitem" aria-label="Link panel" aria-pressed="false">
@@ -1784,6 +1739,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-90"></script>
+    <script type="module" src="./app.js?v=20261001-91"></script>
   </body>
 </html>

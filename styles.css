@@ -527,9 +527,8 @@ p {
      static position, right under the chip row, wherever the row is. Its left
      edge and width are the bar's, measured by setupHorizontalDragScrollbar,
      which also adds --visible while the row overflows -- so the strip is gone
-     whenever the bar is -- and reading mode (which hides the row) hides it
-     below. touch-action: none keeps the verse text from scrolling under a
-     finger that starts here. */
+     whenever the bar is. touch-action: none keeps the verse text from
+     scrolling under a finger that starts here. */
   .translation-list-scrollbar-reach--visible {
     position: absolute;
     left: var(--reach-left, 0);
@@ -537,10 +536,6 @@ p {
     width: var(--reach-width, 0);
     height: 20px;
     touch-action: none;
-  }
-
-  .bible-panel.reading-mode-active .translation-list-scrollbar-reach {
-    display: none;
   }
 
   /* Every chip row in a wrapper (the panel's and the dialogs') now has its
@@ -1190,7 +1185,9 @@ input:focus {
    padding and .interlinear-word-row's own gap -- the spacing *between*
    blocks -- stay exactly as they were. */
 .translation-line--translit-hidden .interlinear-translit,
-.translation-line--gloss-hidden .interlinear-gloss {
+.translation-line--gloss-hidden .interlinear-gloss,
+.flow--translit-hidden .interlinear-translit,
+.flow--gloss-hidden .interlinear-gloss {
   display: none;
 }
 
@@ -1202,7 +1199,9 @@ input:focus {
    "right" for Hebrew blocks, see .interlinear-word[lang="he"]) is
    unaffected. */
 .interlinear-word-row[dir="rtl"] .interlinear-translit,
-.interlinear-word-row[dir="rtl"] .interlinear-gloss {
+.interlinear-word-row[dir="rtl"] .interlinear-gloss,
+.flow[dir="rtl"] .interlinear-translit,
+.flow[dir="rtl"] .interlinear-gloss {
   direction: ltr;
   unicode-bidi: isolate;
 }
@@ -6630,11 +6629,14 @@ body * {
 
 /* Sized and bordered to match .translation-picker-toggle (the add-version
    "+" button) exactly -- same 32x32 box, border, radius and white/hover/
-   disabled treatment; only the .selected (reading-mode-on/link-mode-on/
+   disabled treatment; only the .selected (verse-division-on/link-mode-on/
    translation-names-shown) state departs from it, borrowing the picker-
-   toggle's own open-state border/fill. Shared by all three of this popup's
-   own buttons -- per explicit request, each must be exactly this size. */
+   toggle's own open-state border/fill. Shared by this popup's own buttons
+   (the "#" icon has the same box, see .panel-numbering-toggle) and the copy
+   dialog's reading-mode toggle -- per explicit request, each must be exactly
+   this size. */
 .panel-reading-mode-toggle,
+.panel-verse-division-toggle,
 .panel-link-mode-toggle,
 .panel-translation-name-toggle {
   display: grid;
@@ -6649,6 +6651,7 @@ body * {
 }
 
 .panel-reading-mode-toggle:hover,
+.panel-verse-division-toggle:hover,
 .panel-link-mode-toggle:hover,
 .panel-translation-name-toggle:hover {
   border-color: var(--line-strong);
@@ -6656,6 +6659,7 @@ body * {
 }
 
 .panel-reading-mode-toggle svg,
+.panel-verse-division-toggle svg,
 .panel-link-mode-toggle svg,
 .panel-translation-name-toggle svg {
   width: 20px;
@@ -6668,6 +6672,8 @@ body * {
 
 .panel-reading-mode-toggle.selected,
 .panel-reading-mode-toggle.selected:hover,
+.panel-verse-division-toggle.selected,
+.panel-verse-division-toggle.selected:hover,
 .panel-link-mode-toggle.selected,
 .panel-link-mode-toggle.selected:hover,
 .panel-translation-name-toggle.selected,
@@ -6687,226 +6693,15 @@ body * {
 }
 
 .panel-reading-mode-toggle:disabled,
+.panel-verse-division-toggle:disabled,
 .panel-link-mode-toggle:disabled,
 .panel-translation-name-toggle:disabled {
   cursor: default;
   opacity: 0.28;
 }
 
-/* Reading mode drops the book/chapter/verse selector row and the floating
-   prev/next-chapter buttons (there's no chapter to jump to -- the whole
-   book flows as one text) and repurposes the version row as a single-row
-   bar: a version-swap icon at the left (see .panel-reading-translation-
-   toggle), a book selector in place of the version picker/chip list, and
-   the numbering + reading-mode toggles pushed to the row's right end. The
-   header's own padding is trimmed to just what the row needs, since
-   there's nothing else left in the bar to size around. */
-.bible-panel.reading-mode-active .panel-selectors,
-.bible-panel.reading-mode-active .panel-translation-picker,
-.bible-panel.reading-mode-active .panel-translation-list-wrap {
-  display: none;
-}
-
-.panel-reading-nav,
-.bible-panel .panel-translation-controls .panel-reading-translation-picker {
-  display: none;
-}
-
-.bible-panel.reading-mode-active .panel-header {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-
-/* .panel-translation-controls' overflow: hidden (see its base rule) exists
-   to clip the row during its add/remove-translation collapse animation --
-   reading mode never runs that animation, and clipping here was also
-   silently cutting off the book selector's own dropdown (a descendant of
-   .panel-reading-nav) partway down. */
-.bible-panel.reading-mode-active .panel-translation-controls {
-  position: relative;
-  overflow: visible;
-  margin-top: 0;
-}
-
-/* Only the reading-mode toggle itself is worth reaching while reading --
-   link mode is disabled the whole time this panel is (see
-   updateLinkModeControls), and the translation-name toggle has nothing to
-   affect (the reading flow has no per-verse labeled lines at all -- see
-   renderReadingFlow) -- so the "..." button/popup mechanism is dropped
-   entirely here in favor of showing that one toggle directly in its own
-   slot, already active, rather than making the reader open a popup just to
-   find the one thing in it they can actually use: exiting reading mode.
-   .panel-more-menu itself is repurposed from a floating dropdown into a
-   plain inline wrapper for it -- position: static (not absolute) and its
-   own dropdown chrome stripped, same box/border/hover/selected look as
-   .panel-reading-mode-toggle already has on its own. */
-.bible-panel.reading-mode-active .panel-more-toggle {
-  display: none;
-}
-
-.bible-panel.reading-mode-active .panel-more-menu {
-  position: static;
-  /* !important: the browser's own [hidden] UA rule (display: none) is
-     itself !important, so a plain override here would still lose to it
-     whenever the popup happens to be closed (the common case, since
-     entering reading mode -- see toggleReadingMode's own click handler --
-     always closes it first). */
-  display: flex !important;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  background: transparent;
-}
-
-.bible-panel.reading-mode-active .panel-more-menu .panel-link-mode-toggle,
-.bible-panel.reading-mode-active .panel-more-menu .panel-page-mode-control,
-.bible-panel.reading-mode-active .panel-more-menu .panel-translation-name-toggle,
-.bible-panel.reading-mode-active .panel-more-menu .panel-verse-layout-control {
-  display: none;
-}
-
-/* Centered on the panel's own full width (not just the space left over
-   between its neighbors) -- both the version toggle at the left and the
-   numbering/reading-mode group at the right are now fixed widths
-   (see .panel-reading-translation-toggle's width above and the icon
-   group's own fixed 32px boxes), so this no longer risks landing on top
-   of either of them the way a variable-width neighbor once could. */
-.bible-panel.reading-mode-active .panel-reading-nav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-}
-
-/* Reuses .book-combo/.combo-input/.book-input as-is for the box chrome
-   (border, radius, font, dropdown-arrow decoration) -- only this wrapper's
-   width is new, sized (empirically, against real rendering -- canvas text
-   measurement alone undershot this by a font-stack mismatch) to fit
-   "1/2 Thessalonians 데살로니가전/후서" (the longest bilingual book name
-   pair) without either language ellipsizing, so the gap between the
-   chevrons never has to grow for any book. min-width: 0 lets it shrink
-   below that preferred width -- gracefully ellipsizing this one longest
-   pair -- as a last resort on a panel too narrow to ever fit it (e.g. a
-   phone in portrait), rather than forcing an overlap elsewhere. */
-.panel-reading-book-selector {
-  flex: 0 1 220px;
-  min-width: 0;
-}
-
-.panel-reading-book-selector .combo {
-  width: 100%;
-}
-
-.panel-reading-book-input {
-  text-align: center;
-}
-
-.panel-reading-book-selector .book-input-display {
-  justify-content: center;
-}
-
-/* Same box as .panel-reading-mode-toggle (32x32, radius/hover) minus its
-   border; the chevron's own color matches .chapter-jump's (the normal
-   panel view's own prev/next-chapter arrows) instead. */
-.panel-reading-book-prev,
-.panel-reading-book-next {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: var(--surface-strong);
-  color: var(--accent);
-}
-
-.panel-reading-book-prev:hover,
-.panel-reading-book-next:hover {
-  background: var(--hover-bg);
-}
-
-.panel-reading-book-prev svg,
-.panel-reading-book-next svg {
-  display: block;
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
-.panel-reading-book-prev:disabled,
-.panel-reading-book-next:disabled {
-  cursor: default;
-  opacity: 0.28;
-}
-
-/* Same colored-label look as the normal translation-list chips
-   (.translation-name handles that part already), now a real button --
-   pressing it opens the single-select version-swap menu below, the same
-   way pressing .translation-picker-toggle opens the add-version menu. */
-.bible-panel.reading-mode-active .panel-reading-translation-picker {
-  display: flex;
-  position: relative;
-  order: -1;
-  flex: 0 0 auto;
-  /* The row's own align-items is flex-start (so the picker/chip-list keep
-     their top alignment when wrapping in normal mode) -- this row's only
-     other content while reading, so it needs its own center alignment. */
-  align-self: center;
-}
-
-.panel-reading-translation-toggle {
-  display: inline-flex;
-  height: 32px;
-  align-items: center;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-strong);
-}
-
-.panel-reading-translation-toggle:hover {
-  border-color: var(--line-strong);
-  background: var(--hover-bg);
-}
-
-/* Fixed width (not just intrinsic content width) so switching translations
-   never shifts the centered book-selector nav beside it -- 65px comfortably
-   fits the longest label ("개역개정"/"쉬운성경" etc. at ~40px plus this
-   button's own 20px of horizontal padding). Scoped to the panel header's
-   own toggle only; the copy dialog's matching button keeps its natural
-   width since nothing there depends on it staying put. */
-.bible-panel.reading-mode-active .panel-reading-translation-toggle {
-  width: 65px;
-  justify-content: center;
-}
-
-.panel-numbering-control {
-  display: none;
-}
-
-/* The auto margin lives here (the first of the two right-aligned controls
-   in source order -- numbering, reading-mode) so it alone absorbs the
-   row's free space and pushes both together as one group; putting it on
-   both would space them apart instead. */
-.bible-panel.reading-mode-active .panel-numbering-control {
-  display: flex;
-  order: 2;
-  flex: 0 0 auto;
-  align-items: center;
-  margin-left: auto;
-}
-
-/* Identical box to .panel-reading-mode-toggle (see below); only the glyph
-   differs (a plain "#" instead of an svg). */
+/* The "..." popup's "#" icon (see toggleVerseNumbers in app.js): the same box
+   as the popup's other icons, with a plain "#" for its glyph. */
 .panel-numbering-toggle {
   display: grid;
   width: 32px;
@@ -6934,28 +6729,18 @@ body * {
   color: var(--accent);
 }
 
-/* The centered book-nav (fixed-width selector slot) and the right-aligned
-   numbering/reading-mode icon group both need real estate from the
-   same narrow row -- on a phone-width panel there isn't enough of it for
-   both at their desktop sizing, and the two groups visually collide.
-   Trimming the nav's own gaps and the version toggle's padding here buys
-   back just enough width to keep the full book name clear of both the
-   chevrons and the copy icon. */
-@media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
-  .bible-panel.reading-mode-active .panel-reading-nav {
-    gap: 2px;
-  }
-
-  .bible-panel.reading-mode-active .panel-translation-controls {
-    gap: 2px;
-  }
-
-  .panel-reading-translation-toggle {
-    padding: 0 6px;
-  }
+/* With verse division off (see setVerseDivision in app.js) the popup's layout
+   pair has nothing to change -- the prose has no verse rows to lay side by
+   side -- so it fades like the popup's other disabled icons. */
+.panel-verse-layout-control button:disabled,
+.panel-verse-layout-control button:disabled:hover {
+  background: transparent;
+  cursor: default;
+  opacity: 0.28;
 }
 
-.bible-panel.reading-mode-active .chapter-jump {
+/* Nor is there a names row over columns of verses. */
+.bible-panel.flow-mode-active[data-verse-layout] .panel-column-header {
   display: none;
 }
 
@@ -6985,40 +6770,6 @@ body * {
    it to reach the panel's true bottom edge instead. */
 .bible-panel.study-tool-active .panel-content {
   padding-bottom: 0;
-}
-
-/* ---- Reading mode numbering: off by default (see toggleReadingNumbering
-   in app.js) -- both markers stay in the DOM either way so turning
-   numbering on/off is a pure CSS flip, no re-render. Both sit inline right
-   where that chapter/verse actually starts in the flow -- the chapter
-   number is bold, one line, matching the body's own size; the verse
-   number is a smaller superscript immediately before that verse's own
-   text (see buildReadingChapter's own space between them in app.js). Both
-   use the same color as a verse-number badge in the normal panel view. ---- */
-.reading-chapter-number {
-  display: none;
-  font-weight: 700;
-  font-size: calc(var(--verse-font-size) + 4px);
-  /* Constrains this run's own contribution to the surrounding line box to
-     exactly the same height every other (smaller) line already uses, so
-     the bigger glyph doesn't push its own line further apart from the
-     ones above/below it -- inline-block is what makes line-height set the
-     box's actual height here, instead of just adding leading around it. */
-  line-height: calc(var(--verse-font-size) * 1.9);
-  color: var(--ink);
-}
-
-.reading-verse-number {
-  display: none;
-  font-size: calc(var(--verse-font-size) - 4px);
-}
-
-.bible-panel.reading-numbering-active .reading-chapter-number {
-  display: inline-block;
-}
-
-.bible-panel.reading-numbering-active .reading-verse-number {
-  display: inline;
 }
 
 /* Set by updateActionBarScoping/renderPanelBody (app.js, see
@@ -7101,8 +6852,8 @@ body * {
    and bottom padding, same hairline above), empty but for the chapter's
    number standing where the verse numbers do -- the 20px column 3px in from
    the panel's edge, centered in it like they are, a longer number growing to
-   the right. The number has reading mode's chapter-number type (see
-   .reading-chapter-number): bold, 4px over the text size, in the text's ink. */
+   the right. The number has the prose's chapter-number type (see
+   .flow-chapter-number): bold, 4px over the text size, in the text's ink. */
 .page-chapter-heading {
   padding: 3px 6px 4px 3px;
   border-top: 1px solid var(--hairline);
@@ -7529,14 +7280,6 @@ body * {
 .translation-picker-column {
   flex: 1 1 300px;
   min-width: 300px;
-}
-
-/* Reading mode's own version picker (the panel header's version icon)
-   never has a second, original-language column -- Hebrew/Greek aren't
-   valid reading-mode translations -- so it only ever needs room for the
-   one modern-language column, not the two-column 640px default. */
-.panel-reading-translation-menu {
-  width: min(320px, calc(100vw - 16px));
 }
 
 .translation-picker-column-languages {
@@ -8260,6 +8003,8 @@ body * {
    vertical strokes, leaving horizontals untouched.) */
 .translation-line--bold .translation-text,
 .translation-line--bold .interlinear-original,
+.flow--bold .flow-text,
+.flow--bold .interlinear-original,
 .search-match-line--bold .search-match-text {
   text-shadow: 0.25px 0 currentColor, -0.25px 0 currentColor;
 }
@@ -8272,12 +8017,16 @@ body * {
    no italic of their own; the browser slants those synthetically. */
 .translation-line--italic .translation-text,
 .translation-line--italic .interlinear-original,
+.flow--italic .flow-text,
+.flow--italic .interlinear-original,
 .search-match-line--italic .search-match-text {
   font-style: italic;
 }
 
 .translation-line--underline .translation-text,
 .translation-line--underline .interlinear-original,
+.flow--underline .flow-text,
+.flow--underline .interlinear-original,
 .search-match-line--underline .search-match-text {
   text-decoration: underline;
 }
@@ -8296,12 +8045,16 @@ body * {
    see appendTranslationMatchLines. */
 .translation-line--color-pick .translation-text,
 .translation-line--color-pick .interlinear-original,
+.flow--color-pick .flow-text,
+.flow--color-pick .interlinear-original,
 .search-match-line--color-pick .search-match-text {
   color: var(--pick-color);
 }
 
 [data-theme="dark"] .translation-line--color-pick .translation-text,
 [data-theme="dark"] .translation-line--color-pick .interlinear-original,
+[data-theme="dark"] .flow--color-pick .flow-text,
+[data-theme="dark"] .flow--color-pick .interlinear-original,
 [data-theme="dark"] .search-match-line--color-pick .search-match-text {
   color: var(--pick-color-dark);
 }
@@ -8598,10 +8351,12 @@ body * {
   }
 }
 
-/* ---- Reading mode: one continuous, unbroken block of prose for the
-   chapter, no verse numbers -- see renderReadingFlow in app.js. ---- */
-.reading-flow {
-  padding: 14px 20px 0 20px;
+/* ---- Prose: verse division off (see renderFlow in app.js) -- the one
+   version as running text, each chapter a paragraph: serif at the text size,
+   justified, with room between the lines, as reading mode had it. Korean
+   breaks mid-syllable when a word alone overflows the line, as everywhere
+   else. ---- */
+.flow {
   color: var(--ink);
   font-family: Georgia, "Noto Serif KR", "Batang", serif;
   font-size: var(--verse-font-size);
@@ -8611,12 +8366,141 @@ body * {
   overflow-wrap: anywhere;
 }
 
-/* Korean breaks mid-syllable when a word alone overflows the line, same as
-   the normal panel view's own Korean text. */
-.reading-flow[lang="ko"] {
+.flow[lang="ko"] {
   word-break: break-all;
 }
 
+/* The scrolling prose's margins (a page's are its wrapper's, see
+   .flow-page-wrap). */
+.panel-content > .flow {
+  padding: 12px 20px 0;
+}
+
+/* Every chapter starts a line of its own. */
+.flow-chapter + .flow-chapter {
+  margin-top: 0.5em;
+}
+
+/* A paragraph a page cuts short (see buildFlowChapter in app.js): its last line
+   on the page is one the paragraph runs on from, justified like the lines
+   before it -- HEB/GRK's word blocks aside, which never are. */
+.flow:not(.flow--interlinear) .flow-chapter--cut {
+  text-align-last: justify;
+}
+
+/* A page ending inside a word the browser hyphenated there: the hyphen it was
+   drawn with, right after the part kept, taking no room of its own (taken out
+   of the line), so the line breaks exactly as it did. */
+.flow-text--hyphen::after {
+  position: absolute;
+  content: "-";
+}
+
+/* A chapter's number, opening its first verse: bold, 4px over the text size,
+   in the text's ink. No line height of its own, so the bigger digits never
+   push its line apart from the others. Neither number is ever broken across
+   a line (Korean text may otherwise break between any two characters). */
+.flow-chapter-number {
+  color: var(--ink);
+  font-size: calc(var(--verse-font-size) + 4px);
+  font-weight: 700;
+  line-height: 0;
+  white-space: nowrap;
+}
+
+/* A verse's number: small and raised, in the verse numbers' gray -- raised by
+   moving it rather than by vertical-align, which would make its line taller. */
+.flow-verse-number {
+  position: relative;
+  top: -0.45em;
+  color: var(--muted);
+  font-size: calc(var(--verse-font-size) - 4px);
+  font-weight: 700;
+  line-height: 0;
+  white-space: nowrap;
+}
+
+/* A bookmarked verse's number, in the bookmark's green: a button that opens
+   the bookmark's popup, like a row's ribbon. */
+.flow-verse-number--bookmarked {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+/* The "#" icon off: no chapter or verse numbers (see toggleVerseNumbers). */
+.verse-numbers-hidden .flow-chapter-number,
+.verse-numbers-hidden .flow-verse-number {
+  display: none;
+}
+
+/* HEB/GRK as prose: its word blocks run on as inline blocks, line after line
+   (right to left for Hebrew), each still a column of transliteration, word
+   and meaning (see .interlinear-word). A line is as tall as its blocks, with
+   the 4px a row of them keeps between its lines; the numbers sit at the top
+   of their line. */
+.flow--interlinear {
+  line-height: 1.2;
+  text-align: start;
+}
+
+.flow--interlinear .interlinear-word {
+  display: inline-flex;
+  margin-bottom: 4px;
+  line-height: normal;
+  vertical-align: top;
+}
+
+.flow--interlinear .flow-chapter-number,
+.flow--interlinear .flow-verse-number {
+  top: 2px;
+  line-height: 1.6;
+  vertical-align: top;
+}
+
+/* A page of prose (see buildFlowPageFrame in app.js): margins like the
+   scrolling prose's, then a box as tall as the page's room, cut into CSS
+   columns -- one, or two with a 25px gutter (PAGE_COLUMN_GAP) and a hairline
+   down it -- which the browser fills line by line, a paragraph running on
+   from one column into the next. What runs on past them goes into further
+   columns to the right, clipped out of sight. Every line of a column is
+   filled: none is held back to keep a paragraph's first or last lines
+   together. */
+.flow-page-wrap {
+  padding: 10px 20px 0;
+}
+
+.flow-page {
+  overflow: hidden;
+  overflow: clip;
+  column-count: 1;
+  column-gap: 25px;
+  column-fill: auto;
+  orphans: 1;
+  widows: 1;
+}
+
+.flow-page--two {
+  column-count: 2;
+  column-rule: 1px solid var(--hairline);
+}
+
+/* The "#" icon off in the divided view: no verse numbers (nor a bookmark's
+   ribbon on them), and the text starting further left, where they stood --
+   as far in as it stays from the right edge. The names row over side-by-side
+   versions follows. */
+.bible-panel.verse-numbers-hidden .verse-number {
+  display: none;
+}
+
+.bible-panel.verse-numbers-hidden .panel-content > .verse-group,
+.bible-panel.verse-numbers-hidden .page-column > .verse-group {
+  padding-left: 6px;
+}
+
+.bible-panel.verse-numbers-hidden[data-verse-layout="columns"] .panel-column-header,
+.bible-panel.verse-numbers-hidden .panel-column-header-page {
+  padding-left: 6px;
+}
 
 /* ---- Copy dialog: verse-by-verse / version-by-version, as one bordered
    segmented control (like .panel-count-control / .selection-mode-control)

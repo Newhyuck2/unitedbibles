@@ -840,7 +840,9 @@ function freshState() {
       originalLanguageHidden: false,
       originalLanguageHiddenParts: [],
       activeStudyTool: null,
-      readingMode: false,
+      verseDivision: true,
+      verseNumbers: true,
+      dividedChips: null,
       pageMode: 0,
       translationNamesShown: true,
       verseLayout: "stacked",
@@ -972,10 +974,64 @@ function sanitizeState() {
         : [];
       if (!history.length) history.push({ book, chapter, verse });
       const historyIndex = Math.max(0, Math.min(Number(panel.historyIndex) || 0, history.length - 1));
-      const enabledTranslations = [...new Set(
+      let enabledTranslations = [...new Set(
         (Array.isArray(panel.enabledTranslations) ? panel.enabledTranslations : legacyEnabled ?? DEFAULT_ENABLED_TRANSLATIONS)
           .filter((id) => validTranslations.has(id)),
       )];
+      let dimmedTranslations = [...new Set(
+        (Array.isArray(panel.dimmedTranslations) ? panel.dimmedTranslations : DEFAULT_DIMMED_TRANSLATIONS)
+          .filter((id) => enabledTranslations.includes(id)),
+      )];
+      let activeStudyTool = STUDY_TOOL_IDS.includes(panel.activeStudyTool) && enabledTranslations.includes(panel.activeStudyTool)
+        ? panel.activeStudyTool
+        : null;
+      let originalLanguageHidden = Boolean(panel.originalLanguageHidden);
+      const linkGroupId = Number.isInteger(panel.linkGroupId) && panel.linkGroupId >= 0 ? panel.linkGroupId : null;
+      // Verse division is on unless turned off -- or saved from reading mode,
+      // what verse division off took the place of -- and always on while
+      // linked (see flowModeEligible).
+      const verseDivision = linkGroupId != null || (panel.verseDivision !== false && panel.readingMode !== true);
+      // Off, the chip row holds the one version the prose shows, and the
+      // divided view's own chips wait in dividedChips (see enterFlowChips). A
+      // save from reading mode has the divided view's chips in the row itself.
+      let dividedChips = null;
+      if (!verseDivision) {
+        const saved = panel.dividedChips && typeof panel.dividedChips === "object" && Array.isArray(panel.dividedChips.enabledTranslations)
+          ? panel.dividedChips
+          : null;
+        if (saved) {
+          const savedEnabled = [...new Set(saved.enabledTranslations.filter((id) => validTranslations.has(id)))];
+          dividedChips = {
+            enabledTranslations: savedEnabled,
+            dimmedTranslations: [...new Set((Array.isArray(saved.dimmedTranslations) ? saved.dimmedTranslations : [])
+              .filter((id) => savedEnabled.includes(id)))],
+            preStudyToolDimmed: null,
+            activeStudyTool: STUDY_TOOL_IDS.includes(saved.activeStudyTool) && savedEnabled.includes(saved.activeStudyTool)
+              ? saved.activeStudyTool
+              : null,
+            originalLanguageHidden: Boolean(saved.originalLanguageHidden),
+          };
+        } else {
+          dividedChips = {
+            enabledTranslations: [...enabledTranslations],
+            dimmedTranslations: [...dimmedTranslations],
+            preStudyToolDimmed: null,
+            activeStudyTool,
+            originalLanguageHidden,
+          };
+        }
+        const flowIds = enabledTranslations.filter(isFlowTranslationId);
+        const flowId = saved
+          ? flowIds[0]
+          : flowIds.find((id) => !dimmedTranslations.includes(id)
+            && !(originalLanguageHidden && EXCLUSIVE_ORIGINAL_LANGUAGE_IDS.includes(id))) ?? flowIds[0];
+        enabledTranslations = flowId ? [flowId] : [];
+        dimmedTranslations = [];
+        activeStudyTool = null;
+        originalLanguageHidden = false;
+      }
+      // Style picks are kept for the divided view's chips too, while they wait.
+      const styledIds = new Set([...enabledTranslations, ...(dividedChips?.enabledTranslations ?? [])]);
       // Bold, italic, underline and text color are independent per-translation
       // style picks (see toggleTranslationTextStyle/setTranslationTextColor) --
       // unlike the old highlight/dim cycle they replaced, a translation can
@@ -983,7 +1039,7 @@ function sanitizeState() {
       // another here. A save from before italic/underline existed simply has
       // neither field, which reads as "none picked".
       const enabledStyleList = (saved, fallback = []) => [...new Set(
-        (Array.isArray(saved) ? saved : fallback).filter((id) => enabledTranslations.includes(id)),
+        (Array.isArray(saved) ? saved : fallback).filter((id) => styledIds.has(id)),
       )];
       const boldTranslations = enabledStyleList(panel.boldTranslations, DEFAULT_BOLD_TRANSLATIONS);
       const italicTranslations = enabledStyleList(panel.italicTranslations);
@@ -994,31 +1050,23 @@ function sanitizeState() {
         : {};
       const translationTextColors = Object.fromEntries(
         Object.entries(rawTextColors).flatMap(([id, color]) => {
-          if (!enabledTranslations.includes(id)) return [];
+          if (!styledIds.has(id)) return [];
           const hex = normalizedTextColor(id, color);
           return hex ? [[id, hex]] : [];
         }),
       );
-      const dimmedTranslations = [...new Set(
-        (Array.isArray(panel.dimmedTranslations) ? panel.dimmedTranslations : DEFAULT_DIMMED_TRANSLATIONS)
-          .filter((id) => enabledTranslations.includes(id)),
-      )];
-      const activeStudyTool = STUDY_TOOL_IDS.includes(panel.activeStudyTool) && enabledTranslations.includes(panel.activeStudyTool)
-        ? panel.activeStudyTool
-        : null;
-      const originalLanguageHidden = Boolean(panel.originalLanguageHidden);
       // Dropped along with the HEB/GRK chip itself, same as the style picks
       // above are for whatever's no longer enabled (see applyTranslationOrder).
-      const originalLanguageHiddenParts = activeOriginalLanguageId(enabledTranslations)
+      const originalLanguageHiddenParts = activeOriginalLanguageId([...styledIds])
           && Array.isArray(panel.originalLanguageHiddenParts)
         ? ORIGINAL_LANGUAGE_PARTS.filter((part) => panel.originalLanguageHiddenParts.includes(part))
         : [];
-      const readingMode = Boolean(panel.readingMode);
-      const linkGroupId = Number.isInteger(panel.linkGroupId) && panel.linkGroupId >= 0 ? panel.linkGroupId : null;
+      // Chapter and verse numbers are shown unless turned off (the "#" toggle).
+      const verseNumbers = panel.verseNumbers !== false;
       // Page mode: 0 off, 1 or 2 columns (a save from before two columns
       // existed holds true for one). It and linking exclude each other the way
-      // reading mode and linking do (see pageModeEligible): a linked save keeps
-      // its link.
+      // verse division off and linking do (see pageModeEligible): a linked save
+      // keeps its link.
       const pageMode = linkGroupId != null || !panel.pageMode ? 0 : panel.pageMode === 2 ? 2 : 1;
       // Defaults true (shown) for both a fresh panel and an older save from
       // before this toggle existed -- explicit false is the only way to
@@ -1042,7 +1090,9 @@ function sanitizeState() {
         originalLanguageHidden,
         originalLanguageHiddenParts,
         activeStudyTool,
-        readingMode,
+        verseDivision,
+        verseNumbers,
+        dividedChips,
         pageMode,
         translationNamesShown,
         verseLayout,
@@ -1094,7 +1144,9 @@ function saveState() {
         originalLanguageHidden,
         originalLanguageHiddenParts,
         activeStudyTool,
-        readingMode,
+        verseDivision,
+        verseNumbers,
+        dividedChips,
         pageMode,
         translationNamesShown,
         verseLayout,
@@ -1115,7 +1167,11 @@ function saveState() {
         originalLanguageHidden,
         originalLanguageHiddenParts,
         activeStudyTool,
-        readingMode,
+        verseDivision,
+        verseNumbers,
+        // The divided view's chips waiting while verse division is off (see
+        // enterFlowChips), less the runtime-only snapshot a study tool keeps.
+        dividedChips: dividedChips ? { ...dividedChips, preStudyToolDimmed: null } : null,
         pageMode,
         translationNamesShown,
         verseLayout,
@@ -1153,9 +1209,9 @@ function enabledTranslationIds(panelState) {
 // A translation with sentence text of its own: neither an original language
 // (Hebrew/Greek are interlinear tokens in a panel, word blocks rather than a
 // sentence) nor a study tool (STR/TSK are panes, not translations at all) nor
-// NOTE. Reading mode flows exactly one of these as prose, and the "..." style
-// popup of a panel's chip row is open to them -- which is all this still
-// decides. The windows with a chip row of their own (copy, highlight, TSK,
+// NOTE. The "..." style popup of a panel's chip row is open to them -- which
+// is all this still decides (the prose of verse division off takes the
+// original languages too, see isFlowTranslationId). The windows with a chip row of their own (copy, highlight, TSK,
 // search, bookmarks) take the original languages too: see isDialogTranslationId.
 function isIndexableTranslationId(id) {
   return !ORIGINAL_LANGUAGE_IDS.includes(id) && !STUDY_TOOL_IDS.includes(id) && id !== "NOTE";
@@ -1174,272 +1230,820 @@ function isDialogTranslationId(id) {
   return !STUDY_TOOL_IDS.includes(id) && id !== "NOTE";
 }
 
-// Only excluded while linked: a linked group always shows the same passage
-// across every member (see goToPassage's own fan-out), which reading
-// mode's own per-panel book/chapter flow has no way to follow, and a
-// linked panel is already excluded as a link-picking target the moment it
-// enters reading mode anyway (see enterLinkPicking) -- so the reverse
-// (linking, then trying to read) is blocked here for the same reason.
-// The reading-mode icon itself (see the "..." popup menu) always shows
-// regardless of translation count now; only whether it's *enabled* depends
-// on this function's result (see updateReadingModeControls/toggleReadingMode
-// below). Translation count is singleReadableTranslation's concern instead
-// (below) -- reading mode can be turned on with zero or several versions
-// selected, it just has nothing to actually render until exactly one is.
-function readingModeEligible(panelState) {
+// ---- Verse division (the "..." popup's divided-page icon) -------------------
+// On by default: every verse is a row of its own. Turned off, the panel shows
+// one version as running prose instead -- the text reading mode used to show,
+// with the panel's book/chapter/verse selectors, chip row and "..." button
+// left as they are. A chapter opens with its number in bold and each verse
+// with a small raised number (both hidden with the "#" toggle off), and
+// HEB/GRK runs on the same way as its word blocks -- the transliteration, the
+// word and its meaning over one another -- each still a block to click for the
+// dictionary. Nothing is selected in the prose: it has no verse rows. While
+// scrolling, the panel shows its chapter and the chevrons step chapters; in
+// page mode a page is filled down to its last line, the prose running on from
+// one page to the next even in the middle of a verse (see renderFlowPage).
+
+// Only excluded while linked: a linked group lines its panels' verse rows up
+// (see equalizeGroupRowHeights), and prose has none -- so a panel with verse
+// division off can't start linking or be picked to link with (see
+// updateLinkModeControls and enterLinkPicking).
+function flowModeEligible(panelState) {
   return panelState.linkGroupId == null;
 }
 
-// Whichever single version reading mode actually has something to render
-// for right now -- null covers both "nothing selected yet" and "more than
-// one selected, ambiguous which to read" alike, both handled the same way
-// by renderPanelBody (empty flow, translation picker open) and by
-// updateReadingModeControls (toggle shown enabled/active regardless, per
-// readingModeEligible above, just with no version name to display yet).
-// Also null for Hebrew/Greek -- no plain sentence text to flow, just
-// per-word interlinear tokens (see renderPanelBody).
-function singleReadableTranslation(panelState) {
-  if (!readingModeEligible(panelState)) return null;
-  const enabled = enabledTranslationIds(panelState);
-  if (enabled.length !== 1) return null;
-  const [only] = enabled;
-  return isIndexableTranslationId(only) ? only : null;
+function isFlowing(panelState) {
+  return !panelState.verseDivision && flowModeEligible(panelState);
 }
 
-function updateReadingModeControls(panelState) {
+// What the prose can show: a version or an original language -- never STR, TSK
+// or NOTE, which have no text of their own to run on.
+function isFlowTranslationId(id) {
+  return !STUDY_TOOL_IDS.includes(id) && id !== "NOTE";
+}
+
+// The one version the prose shows: while verse division is off the chip row
+// holds just it (see enterFlowChips) -- or nothing, once its chip is removed.
+function flowTranslationOf(panelState) {
+  return panelState.enabledTranslations.find(isFlowTranslationId) ?? null;
+}
+
+// The version the prose starts out with as verse division goes off: the first
+// one the panel was showing (a hidden chip's doesn't count), or else its first.
+function defaultFlowTranslation(panelState) {
+  const ids = panelState.enabledTranslations.filter(isFlowTranslationId);
+  const hidden = panelHiddenTranslations(panelState);
+  return ids.find((id) => !hidden.includes(id)) ?? ids[0] ?? null;
+}
+
+// Verse division going off sets the panel's chips aside (dividedChips) and
+// leaves the row one chip, the version the prose shows -- the picker opens to
+// choose it (see setVerseDivision) and takes one version at a time while the
+// prose shows (see the singleSelect of setupDialogTranslationControl). The
+// style picks of every chip set aside are kept meanwhile (see
+// applyTranslationOrder), and going back on, the chips come back as they were.
+function enterFlowChips(panelState) {
+  panelState.dividedChips = {
+    enabledTranslations: [...panelState.enabledTranslations],
+    dimmedTranslations: [...panelState.dimmedTranslations],
+    preStudyToolDimmed: panelState.preStudyToolDimmed ? [...panelState.preStudyToolDimmed] : null,
+    activeStudyTool: panelState.activeStudyTool ?? null,
+    originalLanguageHidden: Boolean(panelState.originalLanguageHidden),
+  };
+  const id = defaultFlowTranslation(panelState);
+  panelState.enabledTranslations = id ? [id] : [];
+  panelState.dimmedTranslations = [];
+  panelState.preStudyToolDimmed = null;
+  panelState.activeStudyTool = null;
+  panelState.originalLanguageHidden = false;
+}
+
+function leaveFlowChips(panelState) {
+  const saved = panelState.dividedChips;
+  panelState.dividedChips = null;
+  // A save from reading mode set nothing aside: the prose's chip stays.
+  if (!saved) return;
+  panelState.enabledTranslations = [...saved.enabledTranslations];
+  panelState.dimmedTranslations = [...saved.dimmedTranslations];
+  panelState.preStudyToolDimmed = saved.preStudyToolDimmed ? [...saved.preStudyToolDimmed] : null;
+  panelState.activeStudyTool = saved.activeStudyTool;
+  panelState.originalLanguageHidden = saved.originalLanguageHidden;
+  // The style picks of a version only the prose had go with it.
+  applyTranslationOrder(panelState, panelState.enabledTranslations);
+}
+
+// The verse-division and "#" icons, and the "..." popup's icons the prose has
+// nothing for: no rows to lay side by side, no names over them.
+function updateVerseDivisionControls(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
-  const translation = singleReadableTranslation(panelState);
-  const eligible = readingModeEligible(panelState);
-  elements.readingModeToggle.disabled = !eligible;
-  const active = eligible && Boolean(panelState.readingMode);
-  elements.readingModeToggle.classList.toggle("selected", active);
-  elements.readingModeToggle.setAttribute("aria-pressed", String(active));
-  elements.panel.classList.toggle("reading-mode-active", active);
-  if (active) {
-    // No single readable version yet (none selected, or more than one) --
-    // renderPanelBody leaves the flow empty and opens the translation
-    // picker instead; the nav row still shows, just with a blank version
-    // label (no placeholder text) until one is actually picked.
-    const lang = translation ? translationLanguage(translation) : "en";
-    elements.readingBookCombo.setItems(readingBookItems());
-    elements.readingBookCombo.setValue(panelState.book);
-    elements.readingTranslationName.textContent = translation ? translationMeta(translation).label : "";
-    elements.readingTranslationName.lang = lang;
-    if (translation) {
-      setTranslationColor(elements.readingTranslationName, translation);
-    } else {
-      elements.readingTranslationName.style.removeProperty("--translation-color");
-      elements.readingTranslationName.style.removeProperty("--translation-color-dark");
-    }
-    elements.readingBookPrev.disabled = panelState.book <= 0;
-    elements.readingBookNext.disabled = panelState.book >= manifest.books.length - 1;
+  const flowing = isFlowing(panelState);
+  elements.verseDivisionToggle.disabled = !flowModeEligible(panelState);
+  elements.verseDivisionToggle.classList.toggle("selected", !flowing);
+  elements.verseDivisionToggle.setAttribute("aria-pressed", String(!flowing));
+  const numbers = Boolean(panelState.verseNumbers);
+  elements.numberingToggle.classList.toggle("selected", numbers);
+  elements.numberingToggle.setAttribute("aria-pressed", String(numbers));
+  elements.panel.classList.toggle("flow-mode-active", flowing);
+  elements.panel.classList.toggle("verse-numbers-hidden", !numbers);
+  elements.verseLayoutStacked.disabled = flowing;
+  elements.verseLayoutColumns.disabled = flowing;
+  elements.translationNameToggle.disabled = flowing;
+}
+
+// Verse division on or off. The verse the reader is at -- the one at the top of
+// the scrolling text, or a page's first -- is at the top again after, the way
+// reading mode's turning on and off kept the passage being read. Going off, the
+// version picker opens on the chip row, to choose the one version the prose
+// shows.
+async function setVerseDivision(panelState, on) {
+  if (!flowModeEligible(panelState) || Boolean(panelState.verseDivision) === on) return;
+  const elements = panelElements.get(panelState.id);
+  if (!isPaging(panelState)) {
+    const top = topVisibleVerse(panelState);
+    if (top != null) panelState.verse = top;
   }
-}
-
-// Moves the whole reading flow to the previous/next book, staying in
-// reading mode throughout (goToPassage doesn't touch panelState.readingMode
-// itself, and renderPanelBody's reading branch re-fetches for whatever book
-// it lands on).
-function navigateReadingBook(panelState, direction) {
-  const book = panelState.book + direction;
-  if (book < 0 || book >= manifest.books.length) return;
-  goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
-}
-
-function toggleReadingNumbering(panelState) {
-  panelState.readingNumbering = !panelState.readingNumbering;
-  const elements = panelElements.get(panelState.id);
-  if (!elements) return;
-  elements.numberingToggle.classList.toggle("selected", panelState.readingNumbering);
-  elements.numberingToggle.setAttribute("aria-pressed", String(panelState.readingNumbering));
-  elements.panel.classList.toggle("reading-numbering-active", panelState.readingNumbering);
-}
-
-// Finds whichever chapter's span sits at (or just above) the top of the
-// scrolled flow -- the chapter the reader is currently on -- mirroring
-// captureVerseAnchor's own "nearest the top" heuristic for the normal verse
-// view.
-function currentReadingChapter(panelState) {
-  const elements = panelElements.get(panelState.id);
-  if (!elements) return null;
-  const contentRect = elements.content.getBoundingClientRect();
-  let best = null;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (const span of elements.content.querySelectorAll(".reading-chapter")) {
-    const rect = span.getBoundingClientRect();
-    if (rect.bottom <= contentRect.top || rect.top >= contentRect.bottom) continue;
-    const distance = Math.abs(rect.top - contentRect.top);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = Number(span.dataset.chapter);
-    }
-  }
-  return best;
-}
-
-// Lands the chapter's own first line exactly one line-height below the
-// panel's header -- not flush against it -- while the previous chapter's
-// last line (immediately above, since chapters are back-to-back blocks)
-// stays fully scrolled out of view. Each .reading-chapter after the first
-// carries margin-top: one line-height (see styles.css) specifically so
-// that gap is real blank space in the layout rather than something this
-// scroll math has to fake: scrolling the chapter's own border-box top to
-// content-top + lineHeight puts the visible viewport's first lineHeight
-// worth of space exactly over that margin, with the previous chapter's
-// text ending right where the margin (and the scrolled-past region) began.
-function scrollReadingFlowToChapter(elements, chapter) {
-  const span = elements.content.querySelector(`.reading-chapter[data-chapter="${chapter}"]`);
-  if (!span) return;
-  const contentRect = elements.content.getBoundingClientRect();
-  const spanRect = span.getBoundingClientRect();
-  elements.content.scrollTop += spanRect.top - contentRect.top;
-}
-
-function applyReadingMode(panelState) {
-  if (panelState.readingMode) panelState.scrollTargetChapter = panelState.chapter;
-  renderPanelBody(panelState);
-  const elements = panelElements.get(panelState.id);
-  if (elements && !panelState.readingMode) elements.content.scrollTop = 0;
-}
-
-// Turning reading mode off resumes the normal verse view at whichever
-// chapter the flow was scrolled to (not whatever chapter was loaded before
-// reading mode started) -- turning it on does the reverse, opening the flow
-// scrolled to the chapter that was on screen (see scrollTargetChapter above).
-async function toggleReadingMode(panelState) {
-  if (!readingModeEligible(panelState)) return;
-  const turningOn = !panelState.readingMode;
-  const resumeChapter = turningOn ? null : currentReadingChapter(panelState);
-  panelState.readingMode = turningOn;
-  // Reading mode's flow has no verses or words to select -- drop any
-  // leftover selection/lookup from before switching, so its floating
-  // toolbar doesn't linger orphaned over the flow (or over the restored
-  // verse view, if a selection carries back the other way).
   clearPanelSelection(panelState);
   clearWordLookup(panelState);
+  if (chipModeTarget?.panelState === panelState) hideChipModePopup();
+  if (on) leaveFlowChips(panelState);
+  else enterFlowChips(panelState);
+  panelState.verseDivision = on;
+  panelState.pageOffset = 0;
+  resetPageRun(panelState);
+  panelState.scrollTargetVerse = panelState.verse;
   saveState();
-  if (resumeChapter != null && resumeChapter !== panelState.chapter) {
-    await goToPassage(panelState, { book: panelState.book, chapter: resumeChapter, verse: 1 }, { record: true });
-    return;
-  }
-  applyReadingMode(panelState);
-  // Turned on with no single version to actually read (none selected, or
-  // more than one) -- renderPanelBody (via applyReadingMode above) already
-  // left the flow empty; open the picker right away instead of making the
-  // reader hunt for it themselves.
-  if (turningOn && singleReadableTranslation(panelState) == null) {
-    panelElements.get(panelState.id)?.readingTranslationPicker.open();
-  }
+  elements?.translationControl.render();
+  if (isPaging(panelState)) await preparePageData(panelState, panelState.book, panelState.chapter, 1);
+  renderPanelBody(panelState);
+  refreshTskCrossColumnTranslations(panelState);
+  if (!on) elements?.translationControl.open();
 }
 
-// Both number markers stay in the DOM unconditionally -- see
-// .reading-chapter-number/.reading-verse-number in styles.css -- so turning
-// numbering on/off (toggleReadingNumbering) is a pure CSS class flip on the
-// panel, never a re-render.
-function buildReadingChapter(chapter, verses) {
-  const wrapper = document.createElement("span");
-  wrapper.className = "reading-chapter";
-  wrapper.dataset.chapter = String(chapter);
-
-  const chapterNumber = document.createElement("span");
-  chapterNumber.className = "reading-chapter-number";
-  chapterNumber.textContent = String(chapter);
-  wrapper.append(chapterNumber, " ");
-
-  verses.forEach(({ verse, text }, index) => {
-    if (index > 0) wrapper.append(" ");
-    const verseNumber = document.createElement("sup");
-    verseNumber.className = "reading-verse-number";
-    verseNumber.textContent = String(verse);
-    wrapper.append(verseNumber, " ", text);
-  });
-  return wrapper;
+// The "#" icon: chapter and verse numbers shown or hidden -- in the prose, and
+// in the divided view, whose text then starts further left, where the numbers
+// stood, and whose pages leave out their chapter rows. A display preference
+// applied on the spot, so the "..." popup stays open.
+function toggleVerseNumbers(panelState) {
+  panelState.verseNumbers = !panelState.verseNumbers;
+  saveState();
+  updateVerseDivisionControls(panelState);
+  // A page holds what fits, and the numbers took room.
+  if (isPaging(panelState)) resetPageRun(panelState);
+  renderPanelBody(panelState);
 }
 
-function renderReadingFlowText(elements, translationId, chapters) {
-  const flow = document.createElement("p");
-  flow.className = "reading-flow";
+const NBSP = "\u00A0";
+
+// The prose's wrapper, carrying its version's picks -- bold, italic,
+// underline, text color, and for HEB/GRK its transliteration or meaning lines
+// switched off -- the way buildTranslationLinesInto puts them on a verse's line.
+function buildFlowContainer(panelState, translationId) {
+  const flow = document.createElement("div");
+  flow.className = "flow";
+  if (!translationId) return flow;
   flow.lang = translationLanguage(translationId);
-  chapters.forEach(({ chapter, verses }, index) => {
-    if (index > 0) flow.append(" ");
-    flow.append(buildReadingChapter(chapter, verses));
-  });
-  elements.content.replaceChildren(flow);
+  const original = ORIGINAL_LANGUAGE_IDS.includes(translationId);
+  flow.classList.toggle("flow--interlinear", original);
+  if (original) flow.dir = flow.lang === "he" ? "rtl" : "ltr";
+  flow.classList.toggle("flow--bold", panelState.boldTranslations.includes(translationId));
+  flow.classList.toggle("flow--italic", panelState.italicTranslations.includes(translationId));
+  flow.classList.toggle("flow--underline", panelState.underlineTranslations.includes(translationId));
+  applyTextColorPick(flow, "flow--color-pick", panelState.translationTextColors[translationId]);
+  if (original) {
+    const hiddenParts = panelState.originalLanguageHiddenParts ?? [];
+    flow.classList.toggle("flow--translit-hidden", hiddenParts.includes("translit"));
+    flow.classList.toggle("flow--gloss-hidden", hiddenParts.includes("gloss"));
+  }
+  return flow;
 }
 
-// Fetches every chapter of a book for one translation, shaped for the
-// reading flow -- shared by renderReadingFlow below (the panel's own
-// whole-book view) and the reading-copy dialog's book selector (which can
-// point at a different book than whatever the panel itself is showing).
-async function fetchReadingChapters(bookIndex, translationId) {
-  const chapterCount = manifest.books[bookIndex].chapters;
-  // allSettled rather than all: a book like Psalms fires 150 chapter
-  // fetches at once, and any single one of them hitting a transient
-  // network blip used to sink the whole batch, leaving the reading flow
-  // stuck on "Loading…" forever (nothing else would ever retry it) --
-  // see renderReadingFlow's own "complete" check below for how a failed
-  // chapter is kept from being cached that way permanently.
-  const chapterResults = await Promise.allSettled(
-    Array.from({ length: chapterCount }, (_, index) => getChapter(bookIndex, index + 1)),
-  );
-  // A verse with no real text still keeps its own entry (and so its own
-  // number, with numbering on) rather than vanishing from the flow -- just
-  // with nothing but the verse-number/text separator space as its "body".
-  // Real omission notes like "(24절 없음)" already read as ordinary text
-  // to hasVerseText and are left untouched either way. A chapter whose own
-  // fetch failed reads the same as one with no verses at all.
-  const chapters = chapterResults.map((result, index) => {
-    const verses = result.status === "fulfilled"
-      ? result.value.v.map(([verse, texts]) => {
-        const text = texts[translationId];
-        return { verse, text: hasVerseText(text) ? text : "" };
-      })
-      : [];
-    return { chapter: index + 1, verses };
-  });
-  return { chapters, complete: chapterResults.every((result) => result.status === "fulfilled") };
+// One verse of the prose, from `start` -- a character of a version's text, or
+// a word of HEB/GRK's -- up to `end` (null: its end). Opening the verse, its
+// number (the chapter's before it, for the chapter's first verse) glued to the
+// start of its text by a no-break space, so no line or page ever ends between
+// them, and its note's icon; a bookmarked verse's number is set off the way
+// its row's is, and opens the same popup. Its text carries its highlight, which
+// opens its popup as on a verse's line.
+function buildFlowVerse(panelState, source, translationId, verse, texts, start, end, opensChapter) {
+  const { book } = panelState;
+  const { chapter } = source;
+  const element = document.createElement("span");
+  element.className = "flow-verse";
+  element.dataset.chapter = String(chapter);
+  element.dataset.verse = String(verse);
+  element.dataset.offset = String(start);
+  if (start === 0) {
+    if (opensChapter) {
+      const chapterNumber = document.createElement("span");
+      chapterNumber.className = "flow-chapter-number";
+      chapterNumber.textContent = `${chapter}${NBSP}`;
+      element.append(chapterNumber);
+    }
+    const number = document.createElement("span");
+    number.className = "flow-verse-number";
+    const bookmarked = Boolean(state.bookmarks[bookmarkKey(book, chapter, verse)]);
+    number.classList.toggle("flow-verse-number--bookmarked", bookmarked);
+    number.textContent = `${verse}${NBSP}`;
+    if (bookmarked) {
+      number.addEventListener("click", (event) => {
+        event.stopPropagation();
+        showBookmarkManagePopup(number, book, chapter, verse);
+      });
+    }
+    element.append(number);
+    const note = state.notes[noteKey(book, chapter, verse)];
+    if (note) {
+      const icon = buildVerseNoteIcon(book, chapter, verse, note);
+      icon.classList.add("flow-note-icon");
+      element.append(icon, NBSP);
+    }
+  }
+  const pick = panelState.translationTextColors[translationId];
+  const fill = state.highlights[highlightKey(translationId, book, chapter, verse)];
+  if (ORIGINAL_LANGUAGE_IDS.includes(translationId)) {
+    const tokens = (source.tokensFor(translationId, verse) ?? []).slice(start, end ?? undefined);
+    if (tokens.length) {
+      const row = buildInterlinearWordRow(
+        tokens,
+        translationLanguage(translationId),
+        interlinearWordClickHandler(panelState, verse, chapter),
+        interlinearWordSelectedTest(panelState, verse, chapter),
+        translationId,
+        fill ? { fill, pick } : null,
+      );
+      const words = document.createElement("span");
+      words.className = "flow-words";
+      words.append(...row.childNodes);
+      element.append(words);
+    }
+  } else {
+    const full = texts[translationId];
+    const text = hasVerseText(full) ? full.slice(start, end ?? undefined) : "";
+    if (text) {
+      const span = document.createElement("span");
+      span.className = "flow-text";
+      if (fill) {
+        const mark = document.createElement("span");
+        mark.className = "translation-text-highlight";
+        styleHighlightMark(mark, fill, pick);
+        mark.textContent = text;
+        mark.addEventListener("click", (event) => {
+          event.stopPropagation();
+          showHighlightManagePopup(mark, translationId, book, chapter, verse, fill);
+        });
+        span.append(mark);
+      } else {
+        span.textContent = text;
+      }
+      // Cut inside a word -- a page ending where the browser hyphenated a word
+      // across a line break -- the part kept ends with the hyphen it was drawn
+      // with there: drawn past the text's end without taking any room (see
+      // .flow-text--hyphen), so the line breaks just where it did, hyphen and
+      // all -- a hyphen of its own would make it the hair wider that can push
+      // the word onto a line of its own.
+      span.classList.toggle("flow-text--hyphen", end != null
+        && FLOW_LATIN_LETTER.test(full[end - 1] ?? "") && FLOW_LATIN_LETTER.test(full[end] ?? ""));
+      element.append(span);
+    }
+  }
+  return element;
 }
 
-// Flattens the whole book into one unbroken run of prose -- no selection/
-// copy affordance, just reading -- fetching every chapter (past whatever
-// single chapter the panel itself has loaded) the first time this book/
-// translation combination is read, then reusing that flattened text on
-// subsequent renders (font-size changes, etc). Each chapter and verse
-// keeps its own number, hidden by default (see buildReadingChapter above),
-// both for the optional numbering display and so scrolling can be tied
-// back to a chapter -- see currentReadingChapter and scrollTargetChapter
-// above.
-async function renderReadingFlow(panelState, translationId) {
+const FLOW_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
+
+// The verses of one chapter from `from` up to `to` ({ verse, offset } each, `to`
+// not included; null: the chapter's start, its end) as one paragraph -- or null
+// when that leaves nothing. `source` is the chapter with its HEB/GRK words (see
+// pageChapterSource).
+function buildFlowChapter(panelState, source, translationId, from = null, to = null) {
+  const verses = source.data.v;
+  const opens = Number(verses[0]?.[0]);
+  const block = document.createElement("div");
+  block.className = "flow-chapter";
+  block.dataset.chapter = String(source.chapter);
+  // Cut short (a page ending in it), its last line is a line of the paragraph
+  // as it runs on, set full width like the others (see .flow-chapter--cut).
+  block.classList.toggle("flow-chapter--cut", Boolean(to));
+  for (const [verseNumber, texts] of verses) {
+    const verse = Number(verseNumber);
+    if (from && verse < from.verse) continue;
+    if (to && (verse > to.verse || (verse === to.verse && to.offset <= 0))) break;
+    const start = from && verse === from.verse ? from.offset : 0;
+    const end = to && verse === to.verse ? to.offset : null;
+    if (block.childNodes.length) block.append(" ");
+    block.append(buildFlowVerse(panelState, source, translationId, verse, texts, start, end, verse === opens));
+  }
+  return block.childNodes.length ? block : null;
+}
+
+// Puts the prose in the panel's text box -- its chapter while scrolling, a page
+// in page mode.
+function renderFlow(panelState, elements) {
+  const translationId = flowTranslationOf(panelState);
+  if (isPaging(panelState)) renderFlowPage(panelState, elements, translationId);
+  else renderFlowScroll(panelState, elements, translationId);
+}
+
+// The panel's chapter as prose in the scrolling text box: kept where the reader
+// was across a re-render (a style pick, the "#" toggle), or with the verse it
+// was just sent to at the top.
+function renderFlowScroll(panelState, elements, translationId) {
+  const { content } = elements;
+  const target = panelState.scrollTargetVerse ?? null;
+  const anchor = target == null ? captureFlowAnchor(content) : null;
+  const flow = buildFlowContainer(panelState, translationId);
+  // HEB/GRK's words of the chapter still on their way (ensureInterlinearData
+  // renders the panel again once they're in).
+  const loading = Boolean(translationId && ORIGINAL_LANGUAGE_IDS.includes(translationId)
+    && panelState.interlinearVerses?.[translationId]?.loading);
+  if (translationId && !loading) {
+    const source = {
+      chapter: panelState.chapter,
+      data: panelState.data,
+      tokensFor: (id, verse) => interlinearTokensForVerse(panelState, verse, id),
+    };
+    const block = buildFlowChapter(panelState, source, translationId);
+    if (block) flow.append(block);
+  }
+  content.replaceChildren(flow);
+  if (target != null) {
+    scrollFlowVerseToTop(panelState, target);
+    if (!loading) panelState.scrollTargetVerse = null;
+  } else {
+    restoreFlowAnchor(content, anchor);
+  }
+}
+
+// The first verse of the scrolling prose with a line below the top of the text
+// box, and its line fragments.
+function flowVerseAtTop(content) {
+  const top = content.getBoundingClientRect().top;
+  for (const element of content.querySelectorAll(".flow-verse")) {
+    const rects = element.getClientRects();
+    if (rects.length && rects[rects.length - 1].bottom > top + 2) return { element, rects };
+  }
+  return null;
+}
+
+// The verse the reader is at in the scrolling prose: the first one with a line
+// at the top of the text box -- or, when only its last line is still there, the
+// next one, which starts on that line (or right below it).
+function flowTopVerse(content) {
+  const top = content.getBoundingClientRect().top;
+  const verses = content.querySelectorAll(".flow-verse");
+  for (let index = 0; index < verses.length; index += 1) {
+    const rects = [...verses[index].getClientRects()];
+    const shown = rects.filter((rect) => rect.bottom > top + 2);
+    if (!shown.length) continue;
+    if (rects[0].top < top - 2 && shown.length === 1 && verses[index + 1]) return Number(verses[index + 1].dataset.verse);
+    return Number(verses[index].dataset.verse);
+  }
+  return null;
+}
+
+function captureFlowAnchor(content) {
+  const found = flowVerseAtTop(content);
+  if (!found) return null;
+  return {
+    verse: Number(found.element.dataset.verse),
+    offset: found.rects[0].top - content.getBoundingClientRect().top,
+  };
+}
+
+function restoreFlowAnchor(content, anchor) {
+  if (!anchor || content.offsetParent === null) return;
+  const rect = content.querySelector(`.flow-verse[data-verse="${anchor.verse}"]`)?.getClientRects()[0];
+  if (!rect) return;
+  const drift = rect.top - content.getBoundingClientRect().top - anchor.offset;
+  if (Math.abs(drift) > 1) content.scrollTop += drift;
+}
+
+// Brings the line a verse starts on to the top of the scrolling prose -- all
+// the way up for the chapter's first verse, which its number heads.
+function scrollFlowVerseToTop(panelState, verse) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
-  const bookIndex = panelState.book;
-  const cache = panelState.readingFlowCache;
-  const scrollTarget = panelState.scrollTargetChapter;
-  panelState.scrollTargetChapter = null;
-  if (cache && cache.book === bookIndex && cache.translation === translationId) {
-    renderReadingFlowText(elements, translationId, cache.chapters);
-    if (scrollTarget != null) scrollReadingFlowToChapter(elements, scrollTarget);
+  const { content } = elements;
+  const element = content.querySelector(`.flow-verse[data-verse="${verse}"]`);
+  if (!element) return;
+  if (element.querySelector(".flow-chapter-number") || !element.previousElementSibling) {
+    content.scrollTop = 0;
     return;
   }
-  elements.content.innerHTML = '<div class="panel-message">Loading…</div>';
-  const { chapters, complete } = await fetchReadingChapters(bookIndex, translationId);
-  // The panel may have moved on (a different book, or reading mode turned
-  // back off) while all those chapters were loading.
-  if (panelState.book !== bookIndex || !panelState.readingMode) return;
-  // Only cached when every chapter came back -- a partial result (one
-  // chapter's fetch failed) stays uncached so turning reading mode on for
-  // this book again retries the whole thing instead of permanently
-  // showing that one chapter's gap.
-  if (complete) panelState.readingFlowCache = { book: bookIndex, translation: translationId, chapters };
-  renderReadingFlowText(elements, translationId, chapters);
-  if (scrollTarget != null) scrollReadingFlowToChapter(elements, scrollTarget);
+  const rect = element.getClientRects()[0];
+  if (!rect) return;
+  const word = element.querySelector(".interlinear-word")?.getBoundingClientRect();
+  const top = Math.min(rect.top, word?.top ?? rect.top);
+  content.scrollTop += top - content.getBoundingClientRect().top - 6;
 }
 
-// Shared by renderReadingFlow above (the panel's own whole-book view) and
-// buildReadingStyleCopyText below (the normal copy dialog's reading-mode-on
-// branch) -- both flatten a range of {verse, text} entries into flowing
-// prose, with or without inline verse numbers.
+// ---- Pages of prose ---------------------------------------------------------
+// In page mode the prose fills a page to its last line. The page's columns are
+// CSS columns of a box as tall as the page's room, which the browser fills line
+// by line -- a paragraph running on from one column into the next mid-verse --
+// with whatever doesn't fit going on into further columns to the right, hidden:
+// where the first of those starts is where the next page does. A page is held by
+// where it starts -- the panel's verse, and how far into it (pageOffset) -- and,
+// once it was turned to backwards, by where it ends too (pageEnd: the position
+// right after it), so turning back and then forward shows the very same pages.
+// The previous page is found by trying how far back it can start and still end
+// right where this one starts (see findFlowPageTop). It runs on from chapter to
+// chapter like a page of verse rows, never past the end of a book, so every
+// book starts a page of its own.
+
+// A position in the prose: a verse of a book, and how far into it -- a
+// character of a version's text, or a word of HEB/GRK's. A book's end stands
+// after all of its chapters.
+function flowPosition(book, chapter, verse, offset = 0) {
+  return { book, chapter, verse, offset };
+}
+
+function flowBookEnd(book) {
+  return flowPosition(book, Number.POSITIVE_INFINITY, 0, 0);
+}
+
+function compareFlowPositions(a, b) {
+  if (a.chapter !== b.chapter) return a.chapter < b.chapter ? -1 : 1;
+  return a.verse - b.verse || a.offset - b.offset;
+}
+
+function sameFlowPosition(a, b) {
+  return Boolean(a && b) && a.book === b.book && compareFlowPositions(a, b) === 0;
+}
+
+function flowPageTop(panelState) {
+  return flowPosition(panelState.book, panelState.chapter, panelState.verse, panelState.pageOffset || 0);
+}
+
+// A page's box, put into the text box in place of whatever was there: as tall
+// as the page's room, cut into one or two columns with a gutter (and a hairline
+// down it) between them, the prose's wrapper inside.
+function buildFlowPageFrame(panelState, content, metrics, columnCount, translationId) {
+  const wrap = document.createElement("div");
+  wrap.className = "flow-page-wrap";
+  const page = document.createElement("div");
+  page.className = "flow-page";
+  page.classList.toggle("flow-page--two", columnCount === 2);
+  const flow = buildFlowContainer(panelState, translationId);
+  page.append(flow);
+  wrap.append(page);
+  content.replaceChildren(wrap);
+  const padding = Number.parseFloat(getComputedStyle(wrap).paddingTop) || 0;
+  page.style.height = `${Math.max(0, metrics.limit - padding)}px`;
+  return { page, flow, columnCount, pitch: (page.clientWidth + PAGE_COLUMN_GAP) / columnCount };
+}
+
+// The left edge of a page's column `column` (0 the first), less a pixel's slack.
+function flowColumnLeft(frame, column) {
+  return frame.page.getBoundingClientRect().left + column * frame.pitch - 1;
+}
+
+// Whether the text built into a page's box runs on past its columns.
+function flowRunsPast(frame) {
+  const verses = frame.page.querySelectorAll(".flow-verse");
+  const last = verses[verses.length - 1];
+  if (!last) return false;
+  const rects = last.getClientRects();
+  const rect = rects[rects.length - 1];
+  return Boolean(rect) && rect.left >= flowColumnLeft(frame, frame.columnCount);
+}
+
+// Where the text in a page's column `column` starts: the first verse reaching
+// into it -- at its start, or, running on from the column before, at its first
+// character (or HEB/GRK word) drawn in it. Null when nothing reaches it.
+function flowPositionAtColumn(panelState, frame, column) {
+  const left = flowColumnLeft(frame, column);
+  for (const element of frame.page.querySelectorAll(".flow-verse")) {
+    const rects = [...element.getClientRects()].filter((rect) => rect.width > 0 || rect.height > 0);
+    if (!rects.some((rect) => rect.left >= left)) continue;
+    const position = flowPosition(
+      panelState.book,
+      Number(element.dataset.chapter),
+      Number(element.dataset.verse),
+      Number(element.dataset.offset) || 0,
+    );
+    if (rects[0].left < left) position.offset += flowSplitIndex(element, left);
+    return position;
+  }
+  return null;
+}
+
+// How far into a verse running on from one column into the next the next one
+// starts: at its first HEB/GRK word there, or at the first character of its text
+// drawn there (spaces skipped, so a page starts at a word).
+function flowSplitIndex(element, left) {
+  const words = element.querySelectorAll(".interlinear-word");
+  if (words.length) {
+    const index = [...words].findIndex((word) => word.getBoundingClientRect().left >= left);
+    return index < 0 ? words.length : index;
+  }
+  const text = element.querySelector(".flow-text");
+  if (!text) return 0;
+  const nodes = [];
+  let total = 0;
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    nodes.push({ node, start: total });
+    total += node.length;
+  }
+  const range = document.createRange();
+  // The first character drawn at or after `index`, and its left edge.
+  const drawnFrom = (index) => {
+    for (let at = index; at < total; at += 1) {
+      let entry = nodes[0];
+      for (const item of nodes) {
+        if (item.start > at) break;
+        entry = item;
+      }
+      const local = at - entry.start;
+      if (/\s/.test(entry.node.data[local])) continue;
+      range.setStart(entry.node, local);
+      range.setEnd(entry.node, local + 1);
+      const rect = range.getBoundingClientRect();
+      if (rect.width || rect.height) return { index: at, left: rect.left };
+    }
+    return { index: total, left: Number.POSITIVE_INFINITY };
+  };
+  let low = 0;
+  let high = total;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (drawnFrom(middle).left >= left) high = middle;
+    else low = middle + 1;
+  }
+  return drawnFrom(low).index;
+}
+
+// The chapters a page shows some of (see panelShowsChapter).
+function flowPageChapters(frame) {
+  const left = flowColumnLeft(frame, frame.columnCount);
+  const chapters = new Set();
+  for (const element of frame.page.querySelectorAll(".flow-verse")) {
+    const rect = element.getClientRects()[0];
+    if (rect && rect.left < left) chapters.add(Number(element.dataset.chapter));
+  }
+  return [...chapters];
+}
+
+// Builds the prose from `from` up to `to` (a position not included; null: as
+// far as it takes) into a page's box, chapter after chapter of the book: it
+// stops once the text runs on past the page's columns, at `to`, at a chapter
+// that couldn't be fetched, or at the book's end. Returns where the text built
+// stops when it stops short of running past -- `to`, that chapter, the next
+// book's start (null after Revelation) -- or { pending } while a chapter (or
+// its HEB/GRK words) is still on its way.
+function layoutFlowRun(panelState, frame, translationId, from, to) {
+  const { book } = panelState;
+  const lastChapter = manifest.books[book].chapters;
+  frame.flow.replaceChildren();
+  let chapter = from.chapter;
+  let start = { verse: from.verse, offset: from.offset };
+  for (;;) {
+    const source = pageChapterSource(panelState, chapter);
+    if (!source) return { pending: true };
+    if (source.unavailable) return { stop: flowPosition(book, chapter, 1, 0) };
+    keepPageSource(panelState, source);
+    const end = to && to.chapter === chapter ? { verse: to.verse, offset: to.offset } : null;
+    const block = translationId ? buildFlowChapter(panelState, source, translationId, start, end) : null;
+    if (block) frame.flow.append(block);
+    if (end) return { stop: to };
+    if (flowRunsPast(frame)) return {};
+    if (chapter >= lastChapter) {
+      const after = passageAfterChapter(book, chapter);
+      return { stop: after ? flowPosition(after.book, after.chapter, after.verse, 0) : null };
+    }
+    chapter += 1;
+    start = null;
+  }
+}
+
+// A page of prose from its first position, up to `cap` (where it is to end,
+// when that is set): the text built into its box, and where the next page
+// starts -- at the first column past the page's, or where the text stopped.
+function buildFlowPage(panelState, content, metrics, columnCount, translationId, cap) {
+  const frame = buildFlowPageFrame(panelState, content, metrics, columnCount, translationId);
+  const run = layoutFlowRun(panelState, frame, translationId, flowPageTop(panelState), cap);
+  if (run.pending) return { pending: true };
+  const runsPast = flowRunsPast(frame);
+  const next = runsPast ? flowPositionAtColumn(panelState, frame, columnCount) ?? run.stop ?? null : run.stop ?? null;
+  return { next, runsPast, chapters: flowPageChapters(frame) };
+}
+
+// The offsets inside a verse a page may start at past the verse's own start,
+// before `limit`: every HEB/GRK word, or each word of a version's text -- every
+// character of one written without spaces.
+function flowWordStarts(source, translationId, verse, texts, limit) {
+  if (ORIGINAL_LANGUAGE_IDS.includes(translationId)) {
+    const count = Math.min(source.tokensFor(translationId, verse)?.length ?? 0, limit);
+    return Array.from({ length: Math.max(0, count - 1) }, (_, index) => index + 1);
+  }
+  const text = hasVerseText(texts[translationId]) ? texts[translationId] : "";
+  const spaced = /\s/.test(text.trim());
+  const offsets = [];
+  for (let index = 1; index < Math.min(text.length, limit); index += 1) {
+    if (/\s/.test(text[index])) continue;
+    if (!spaced || /\s/.test(text[index - 1])) offsets.push(index);
+  }
+  return offsets;
+}
+
+// Where the page that ends right before `end` starts: as far back as it can and
+// still hold everything up to `end` -- tried a verse at a time back from there
+// (one, two, four... verses, then halving the gap), then a word at a time into
+// the verse it can take only part of. Null while a chapter it needs is still on
+// its way.
+function findFlowPageTop(panelState, content, metrics, columnCount, translationId, end) {
+  const { book } = panelState;
+  const frame = buildFlowPageFrame(panelState, content, metrics, columnCount, translationId);
+  // The verses before `end`, nearest first -- the one `end` is inside of, if it
+  // is, then each one before -- chapter by chapter back to the book's start.
+  const starts = [];
+  let chapter = Number.isFinite(end.chapter) ? end.chapter : manifest.books[book].chapters;
+  let source = null;
+  let index = -1;
+  let exhausted = false;
+  const extend = (count) => {
+    while (starts.length < count && !exhausted) {
+      if (!source) {
+        source = pageChapterSource(panelState, chapter);
+        if (!source) return false;
+        if (source.unavailable) {
+          exhausted = true;
+          break;
+        }
+        keepPageSource(panelState, source);
+        const verses = source.data.v;
+        index = verses.length - 1;
+        if (chapter === end.chapter) {
+          while (index >= 0) {
+            const verse = Number(verses[index][0]);
+            if (verse < end.verse || (verse === end.verse && end.offset > 0)) break;
+            index -= 1;
+          }
+        }
+      }
+      if (index < 0) {
+        if (chapter <= 1) {
+          exhausted = true;
+          break;
+        }
+        chapter -= 1;
+        source = null;
+        continue;
+      }
+      const [verseNumber, texts] = source.data.v[index];
+      starts.push({ chapter, verse: Number(verseNumber), texts, source });
+      index -= 1;
+    }
+    return true;
+  };
+  const startAt = (at) => flowPosition(book, starts[at].chapter, starts[at].verse, 0);
+  // Whether a page starting at `position` holds everything up to `end` (null
+  // while a chapter is on its way).
+  const fits = (position) => {
+    const run = layoutFlowRun(panelState, frame, translationId, position, end);
+    if (run.pending) return null;
+    return !flowRunsPast(frame);
+  };
+  let fit = -1;
+  let miss = -1;
+  for (let step = 1; ; step *= 2) {
+    const target = fit + step;
+    if (!extend(target + 1)) return null;
+    const candidate = Math.min(target, starts.length - 1);
+    if (candidate <= fit) break;
+    const result = fits(startAt(candidate));
+    if (result == null) return null;
+    if (!result) {
+      miss = candidate;
+      break;
+    }
+    fit = candidate;
+    if (candidate < target) break;
+  }
+  if (!starts.length) return flowPosition(book, Number.isFinite(end.chapter) ? end.chapter : 1, Math.max(1, end.verse), 0);
+  // Everything back to the book's start fits.
+  if (miss < 0) return startAt(fit);
+  while (miss - fit > 1) {
+    const middle = Math.floor((fit + miss) / 2);
+    const result = fits(startAt(middle));
+    if (result == null) return null;
+    if (result) fit = middle;
+    else miss = middle;
+  }
+  // The verse that doesn't fit whole: how far into it the page can start.
+  const partial = starts[miss];
+  const limit = partial.chapter === end.chapter && partial.verse === end.verse ? end.offset : Number.POSITIVE_INFINITY;
+  const offsets = flowWordStarts(partial.source, translationId, partial.verse, partial.texts, limit);
+  let low = 0;
+  let high = offsets.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const result = fits(flowPosition(book, partial.chapter, partial.verse, offsets[middle]));
+    if (result == null) return null;
+    if (result) high = middle;
+    else low = middle + 1;
+  }
+  if (low < offsets.length) return flowPosition(book, partial.chapter, partial.verse, offsets[low]);
+  if (fit >= 0) return startAt(fit);
+  // Not even the last word before `end` fits a page by itself: it takes one.
+  return flowPosition(book, partial.chapter, partial.verse, offsets.at(-1) ?? 0);
+}
+
+// Makes `top` the page's first position once a page found backwards has
+// settled where it starts (as settlePageTop does for a page of verse rows).
+function settleFlowPageTop(panelState, top) {
+  panelState.chapter = top.chapter;
+  panelState.verse = top.verse;
+  panelState.pageOffset = top.offset;
+  panelState.data = panelState.pageSources.get(`${panelState.book}:${top.chapter}`)?.data ?? panelState.data;
+  panelState.pageBackward = false;
+  saveState();
+  syncPageHistory(panelState);
+}
+
+// Builds a page of prose into the text box: from its first position -- or,
+// right after turning back, from where the page ending at pageEnd starts. All
+// of it is built and measured within the one task, and shown only whole, as
+// renderPage does for verse rows: a page still missing a chapter puts back what
+// was on screen.
+function renderFlowPage(panelState, elements, translationId) {
+  const { content } = elements;
+  const shown = [...content.childNodes];
+  const shownSources = panelState.pageSources;
+  panelState.pageSourcesBefore = panelState.pageSources;
+  panelState.pageSources = new Map();
+  const metrics = pageMetrics(content);
+  const columnCount = pageColumnsOf(panelState);
+  const end = panelState.pageEnd;
+  const backFrom = (target) => {
+    const top = findFlowPageTop(panelState, content, metrics, columnCount, translationId, target);
+    if (!top) return { pending: true };
+    settleFlowPageTop(panelState, top);
+    return buildFlowPage(panelState, content, metrics, columnCount, translationId, target);
+  };
+  let result;
+  if (panelState.pageBackward && end) {
+    result = backFrom(end);
+  } else {
+    const cap = end && compareFlowPositions(end, flowPageTop(panelState)) > 0 ? end : null;
+    result = buildFlowPage(panelState, content, metrics, columnCount, translationId, cap);
+    // A page turned back to from memory (see turnFlowPage) has to hold all of
+    // the text up to the page it was left for; if it no longer does (its
+    // words' lines switched back on since, say), the page is found back from
+    // there instead.
+    if (panelState.pageMustReach && !result.pending) {
+      panelState.pageMustReach = false;
+      if (cap && result.runsPast) {
+        panelState.pageBackward = true;
+        result = backFrom(cap);
+      }
+    }
+  }
+  panelState.pagePending = Boolean(result.pending);
+  if (result.pending) {
+    content.replaceChildren(...shown);
+    panelState.pageSources = shownSources;
+    panelState.pageSourcesBefore = null;
+    if (!content.firstChild) content.innerHTML = '<div class="panel-message">Loading…</div>';
+    return;
+  }
+  elements.panel.classList.remove("page-overflowing");
+  panelState.pageInfo = {
+    chapters: result.chapters,
+    last: null,
+    next: result.next,
+    // Where the page ends, as the trail of pages turned keeps it.
+    end: result.next && result.next.book === panelState.book ? result.next : flowBookEnd(panelState.book),
+  };
+  panelState.pageRenderedSize = pageBoxSize(content);
+  panelState.pageSourcesBefore = null;
+  prefetchAroundPage(panelState);
+}
+
+// The chevrons on a page of prose (turnPage hands them here). Forward, the next
+// page starts where this one's text stopped; back, the previous page ends right
+// where this one starts -- the very page shown there before, if this run of
+// pages came through it, and otherwise as much as fits back from there (see
+// findFlowPageTop). The trail is turnPage's, its pages kept as where each one
+// starts and ends.
+async function turnFlowPage(panelState, direction) {
+  const trail = pageTrailOf(panelState);
+  const top = flowPageTop(panelState);
+  const leaving = panelState.pageInfo?.end ? { top, end: panelState.pageInfo.end } : null;
+  if (direction > 0) {
+    const next = panelState.pageInfo?.next;
+    if (!next) return;
+    const remembered = trail.forward.at(-1);
+    const known = Boolean(remembered && sameFlowPosition(remembered.top, next));
+    if (known) trail.forward.pop();
+    else trail.forward = [];
+    if (leaving) trail.back.push(leaving);
+    await goToPassage(panelState, next, { record: false, page: { offset: next.offset, end: known ? remembered.end : null } });
+    return;
+  }
+  const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
+  const bookStart = top.chapter === 1 && top.offset === 0 && top.verse <= opens;
+  if (bookStart && top.book === 0) return;
+  const end = bookStart ? flowBookEnd(top.book - 1) : top;
+  const remembered = trail.back.at(-1);
+  const known = Boolean(remembered && sameFlowPosition(remembered.end, end));
+  if (known) trail.back.pop();
+  else trail.back = [];
+  if (leaving) trail.forward.push(leaving);
+  if (known) {
+    await goToPassage(panelState, remembered.top, { record: false, page: { offset: remembered.top.offset, end, mustReach: true } });
+    return;
+  }
+  // Found back from `end` once the chapter it ends in is in (see renderFlowPage).
+  const chapter = Number.isFinite(end.chapter) ? end.chapter : manifest.books[end.book].chapters;
+  const verse = Number.isFinite(end.chapter) ? end.verse : 1;
+  await goToPassage(panelState, { book: end.book, chapter, verse }, { record: false, page: { end, backward: true } });
+}
+
+// Shared by buildReadingStyleCopyText below (the copy dialog's reading-mode
+// branch) -- flattens a range of {verse, text} entries into flowing prose, with
+// or without inline verse numbers.
 function buildReadingCopyBody(chapters, start, end, numbering) {
   const parts = [];
   for (const { chapter, verses } of chapters) {
@@ -1484,7 +2088,7 @@ function updatePanelCountControls() {
   panelCountTwoButton.classList.toggle("selected", twoSelected);
   panelCountOneButton.setAttribute("aria-pressed", String(oneSelected));
   panelCountTwoButton.setAttribute("aria-pressed", String(twoSelected));
-  // Both the reading-mode and link-mode icons (see the "..." popup menu)
+  // Both the verse-division and link-mode icons (see the "..." popup menu)
   // always show now, but link mode still only ever makes sense once a
   // second panel exists to link with (see updateLinkModeControls) --
   // disabled otherwise. This is the one place every panel-count change
@@ -1492,7 +2096,7 @@ function updatePanelCountControls() {
   // *existing* panel's own toggle in sync too, not just a freshly created
   // one.
   for (const panelState of state.panels) {
-    updateReadingModeControls(panelState);
+    updateVerseDivisionControls(panelState);
     updatePageModeControls(panelState);
     updateLinkModeControls(panelState);
   }
@@ -1749,9 +2353,8 @@ function resetSite() {
   // over untouched into the rebuilt state.panels array further down.
   const leftmost = state.panels[0];
 
-  for (const { panel, translationControl, readingTranslationPicker } of panelElements.values()) {
+  for (const { panel, translationControl } of panelElements.values()) {
     translationControl.destroy();
-    readingTranslationPicker.destroy();
     panel.remove();
   }
   for (const panelState of state.panels) {
@@ -2268,16 +2871,18 @@ function applyTranslationOrder(panelState, order) {
   // Bold/italic/underline/text-color are independent style picks a study
   // tool never touches (see toggleTranslationTextStyle/
   // setTranslationTextColor above) -- only dropped here for whatever's no
-  // longer enabled at all.
+  // longer enabled at all, the chips set aside while verse division is off
+  // (see enterFlowChips) counting as enabled.
+  const kept = new Set([...order, ...(panelState.dividedChips?.enabledTranslations ?? [])]);
   for (const field of Object.values(TEXT_STYLE_FIELDS)) {
-    panelState[field] = panelState[field].filter((id) => order.includes(id));
+    panelState[field] = panelState[field].filter((id) => kept.has(id));
   }
   panelState.translationTextColors = Object.fromEntries(
-    Object.entries(panelState.translationTextColors).filter(([id]) => order.includes(id)),
+    Object.entries(panelState.translationTextColors).filter(([id]) => kept.has(id)),
   );
   // Same for HEB/GRK's own pronunciation/gloss picks (see
   // toggleOriginalLanguagePart) once neither is enabled anymore.
-  if (!activeOriginalLanguageId(order)) panelState.originalLanguageHiddenParts = [];
+  if (!activeOriginalLanguageId([...kept])) panelState.originalLanguageHiddenParts = [];
 }
 
 // Whether a press that a chip's dots or x button reports as its target really
@@ -3098,6 +3703,10 @@ function setupDialogTranslationControl({
   // rules about them: see renderDialogTranslationPickerMenu and onToggle.
   offerOriginalLanguages,
   showStudyTools,
+  // When it says so (a panel showing prose -- see isFlowing), a pick takes the
+  // place of the one version in the row, closes the menu, and STR/TSK aren't
+  // offered: the prose shows one version, and has no pane for a study tool.
+  singleSelect,
 }) {
   let suppressClickUntil = 0;
   let openedByTouchPress = false;
@@ -3125,7 +3734,7 @@ function setupDialogTranslationControl({
       onToggle,
       originalLanguageTestament: getOriginalLanguageTestament?.(),
       offerOriginalLanguages,
-      showStudyTools,
+      showStudyTools: showStudyTools && !singleSelect?.(),
     });
   };
 
@@ -3197,6 +3806,19 @@ function setupDialogTranslationControl({
   // it's a full peer of any other translation -- reorderable, participates
   // in stacked/columns layout the same way.
   const onToggle = (id) => {
+    if (singleSelect?.()) {
+      const current = getOrder();
+      if (current.length !== 1 || current[0] !== id) {
+        for (const other of current) closeChipModePopupFor(other);
+        setOrder([id]);
+        // HEB/GRK picked shows at once, as when it's added (see below).
+        if (exclusiveOriginals && EXCLUSIVE_ORIGINAL_LANGUAGE_IDS.includes(id)) onToggleActive?.(id, { isNewlyAdded: true });
+      }
+      close();
+      render();
+      onChange?.();
+      return;
+    }
     const order = [...getOrder()];
     let added = false;
     if (order.includes(id)) {
@@ -3336,111 +3958,6 @@ function setupDialogTranslationControl({
   };
 
   return { render, open, close, destroy, revealChip };
-}
-
-// Reading mode's translation button is a lighter, single-select cousin of
-// setupDialogTranslationControl above: there's no chip list to manage and
-// no add/remove, just "pick a different translation to read in" -- picking
-// one replaces the panel's sole enabled translation outright. Reuses the
-// same option markup (buildTranslationPickerOption) and the same
-// clipping-safe positioning (positionTranslationPickerMenuFor) as every
-// other translation picker in the app.
-// getPanelState is a getter rather than a fixed value because the reading-
-// copy dialog's own version icon (unlike each panel's own, which is
-// permanently bound to that one panel) is a singleton shared across
-// whichever panel's copy dialog happens to be open at the time.
-function setupReadingTranslationPicker(toggle, menu, getPanelState, { afterPick } = {}) {
-  const picker = toggle.closest(".panel-reading-translation-picker");
-
-  const render = () => {
-    menu.replaceChildren();
-    if (!manifest) return;
-    const panelState = getPanelState();
-    const current = panelState && singleReadableTranslation(panelState);
-    const columns = document.createElement("div");
-    columns.className = "translation-picker-columns";
-    const mainColumn = document.createElement("div");
-    mainColumn.className = "translation-picker-column";
-    for (const group of TRANSLATION_GROUPS) {
-      const ids = group.ids.filter((id) => translationMeta(id));
-      if (!ids.length) continue;
-      const section = document.createElement("div");
-      section.className = "translation-picker-group";
-      const heading = document.createElement("div");
-      heading.className = "translation-picker-group-label";
-      heading.textContent = group.label;
-      section.append(heading);
-      for (const id of ids) {
-        section.append(
-          buildTranslationPickerOption({
-            id,
-            meta: translationMeta(id),
-            isEnabled: id === current,
-            disabled: false,
-            onPick: () => pick(id),
-          }),
-        );
-      }
-      mainColumn.append(section);
-    }
-    columns.append(mainColumn);
-    menu.append(columns);
-  };
-
-  const close = () => {
-    if (menu.hidden) return;
-    menu.hidden = true;
-    toggle.setAttribute("aria-expanded", "false");
-  };
-
-  const open = () => {
-    if (!menu.hidden) return;
-    render();
-    menu.hidden = false;
-    toggle.setAttribute("aria-expanded", "true");
-    positionTranslationPickerMenuFor(picker, menu);
-  };
-
-  function pick(id) {
-    close();
-    const panelState = getPanelState();
-    if (!panelState) return;
-    if (id !== singleReadableTranslation(panelState)) {
-      panelState.enabledTranslations = [id];
-      for (const field of Object.values(TEXT_STYLE_FIELDS)) panelState[field] = [];
-      panelState.translationTextColors = {};
-      panelState.originalLanguageHiddenParts = [];
-      panelState.dimmedTranslations = [];
-      saveState();
-      renderPanelBody(panelState);
-    }
-    afterPick?.(id);
-  }
-
-  toggle.addEventListener("click", () => {
-    if (menu.hidden) open();
-    else close();
-  });
-
-  const onOutsidePointerDown = (event) => {
-    if (menu.hidden) return;
-    if (picker.contains(event.target)) return;
-    close();
-    shieldOutsidePress(event);
-  };
-  document.addEventListener("pointerdown", onOutsidePointerDown, true);
-
-  const onKeydown = (event) => {
-    if (event.key === "Escape" && !menu.hidden) close();
-  };
-  document.addEventListener("keydown", onKeydown);
-
-  const destroy = () => {
-    document.removeEventListener("pointerdown", onOutsidePointerDown, true);
-    document.removeEventListener("keydown", onKeydown);
-  };
-
-  return { open, close, destroy };
 }
 
 const HANGUL_INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
@@ -3884,25 +4401,6 @@ function setupCombobox({ input, menu, items, selectedValue, matches, onSelect, s
 
   function positionMenu() {
     resetMenuPosition();
-
-    // The reading-mode book selector sits centered mid-header rather than
-    // at the row's own left edge like every other book combo, so the
-    // default "520px rightward from the input's left edge" anchor can run
-    // straight off the panel (or the viewport, in single-panel layouts).
-    // Keep the same option-list width/look, just clamp its left edge to
-    // stay fully on screen.
-    const readingNav = input.closest(".panel-reading-nav");
-    if (comboKind === "book" && readingNav) {
-      const combo = input.closest(".combo");
-      if (!combo) return;
-      const menuWidth = Math.min(520, window.innerWidth - 24);
-      const comboRect = combo.getBoundingClientRect();
-      const left = Math.max(8, Math.min(comboRect.left, window.innerWidth - menuWidth - 8));
-      menu.style.left = `${left - comboRect.left}px`;
-      menu.style.right = "auto";
-      menu.style.width = `${menuWidth}px`;
-      return;
-    }
 
     // On mobile the book combo itself is much narrower than the full
     // selector row (book/chapter/verse share that row with the history
@@ -4563,7 +5061,8 @@ function createPanelElement(panelState) {
   const verseLayoutStackedEl = fragment.querySelector(".panel-verse-layout-stacked");
   const verseLayoutColumnsEl = fragment.querySelector(".panel-verse-layout-columns");
   const columnHeaderEl = fragment.querySelector(".panel-column-header");
-  const readingModeToggleEl = fragment.querySelector(".panel-reading-mode-toggle");
+  const verseDivisionToggleEl = fragment.querySelector(".panel-verse-division-toggle");
+  const numberingToggle = fragment.querySelector(".panel-numbering-toggle");
   const pageModeOneEl = fragment.querySelector(".panel-page-mode-one");
   const pageModeTwoEl = fragment.querySelector(".panel-page-mode-two");
   const linkModeToggleEl = fragment.querySelector(".panel-link-mode-toggle");
@@ -4574,13 +5073,6 @@ function createPanelElement(panelState) {
   const linkVisibilityControlEl = fragment.querySelector(".panel-link-visibility-control");
   const linkVisibilityToggleEl = fragment.querySelector(".panel-link-visibility-toggle");
   const linkOverlay = fragment.querySelector(".panel-link-overlay");
-  const readingBookInput = fragment.querySelector(".panel-reading-book-input");
-  const readingBookPrev = fragment.querySelector(".panel-reading-book-prev");
-  const readingBookNext = fragment.querySelector(".panel-reading-book-next");
-  const readingTranslationToggleEl = fragment.querySelector(".panel-reading-translation-toggle");
-  const readingTranslationMenuEl = fragment.querySelector(".panel-reading-translation-menu");
-  const readingTranslationName = fragment.querySelector(".panel-reading-translation-toggle .translation-name");
-  const numberingToggle = fragment.querySelector(".panel-numbering-toggle");
   const verseActions = fragment.querySelector(".verse-actions");
   const verseActionsPopup = fragment.querySelector(".verse-actions-popup");
   const verseActionsOptions = fragment.querySelector(".verse-actions-options");
@@ -4626,7 +5118,6 @@ function createPanelElement(panelState) {
   panelState.selectedVerses = new Set();
   panelState.selectionMode = state.copySelectionMode;
   panelState.selectedWord = null;
-  panelState.readingNumbering = false;
   panelState.verse = Number(panelState.verse) || 1;
   ensurePanelHistory(panelState);
   if (panelState.width) {
@@ -4679,27 +5170,6 @@ function createPanelElement(panelState) {
       );
     },
   });
-  const readingBookCombo = setupCombobox({
-    input: readingBookInput,
-    menu: fragment.querySelector(".panel-reading-nav .combo-menu"),
-    items: readingBookItems(),
-    selectedValue: panelState.book,
-    matches: matchesBook,
-    onSelect: (book) => {
-      goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
-    },
-  });
-  // Picking a version here updates panelState.enabledTranslations directly
-  // (same as the normal translation picker), so the verse text is already
-  // correct the moment reading mode turns off -- but the chip list itself
-  // (hidden while reading) still needs telling to redraw, or it goes on
-  // showing whatever version was selected before this change.
-  const readingTranslationPicker = setupReadingTranslationPicker(
-    readingTranslationToggleEl,
-    readingTranslationMenuEl,
-    () => panelState,
-    { afterPick: () => translationControl.render() },
-  );
   setupHorizontalDragScrollbar({
     list: translationListEl,
     track: translationListScrollbarEl,
@@ -4715,6 +5185,9 @@ function createPanelElement(panelState) {
     setOrder: (order) => applyTranslationOrder(panelState, order),
     getOriginalLanguageTestament: () => testamentForBook(panelState.book),
     showStudyTools: true,
+    // The prose shows one version (see enterFlowChips): its picker takes one at
+    // a time then, in place of the one shown, and offers no STR/TSK.
+    singleSelect: () => isFlowing(panelState),
     // HEB/GRK's own show/hide toggle (see toggleTranslationChip) reads as
     // "dim" here too, same chip-dimmed fade already shown while a study
     // tool is active alongside it (dimmedTranslations) -- two independent
@@ -4731,7 +5204,15 @@ function createPanelElement(panelState) {
     // hidden/shown -- see toggleTranslationChip. Bold/italic/underline/text
     // color for a real translation instead go through the "..." button's own
     // popup below (see onOpenModePopup), independent of any of that.
-    onToggleActive: (id, options) => toggleTranslationChip(panelState, id, options),
+    // The prose's one chip has nothing to hide or show beside it: its click
+    // opens the picker, to choose another version instead.
+    onToggleActive: (id, options) => {
+      if (isFlowing(panelState) && !options?.isNewlyAdded) {
+        translationControl.open();
+        return;
+      }
+      toggleTranslationChip(panelState, id, options);
+    },
     onOpenModePopup: (id, chipEl) => showChipModePopup(chipEl, panelState, id),
     onChange: () => {
       saveState();
@@ -4755,11 +5236,12 @@ function createPanelElement(panelState) {
     suggestions: strongsNavSuggestions,
     searchButton: strongsNavSearchButton,
   });
-  // The reading-mode and link icons close the popup first, same as the
+  // The verse-division and link icons close the popup first, same as the
   // app-level "..." menu's own items already do (see panelOptionsHighlightButton
-  // and its siblings) -- a mode-entering click (reading mode, link-picking)
-  // leaving a stray popup sitting open over the changed screen would read
-  // as broken. The layout pair and the name toggle are the other kind: each
+  // and its siblings) -- a mode-entering click (verse division going off opens
+  // the version picker; link-picking) leaving a stray popup sitting open over
+  // the changed screen would read as broken. The layout pair, the "#" icon and
+  // the name toggle are the other kind: each
   // only flips a display preference of this panel, applied on the spot, so
   // they leave the popup open (showing its new state in it) -- trying the
   // other layout, or hiding and showing the names again, doesn't mean
@@ -4780,9 +5262,10 @@ function createPanelElement(panelState) {
     const showingTwo = Boolean(panelState.pageMode) && pageColumnsOf(panelState) === 2;
     setPageMode(panelState, showingTwo ? 0 : 2);
   });
-  readingModeToggleEl.addEventListener("click", () => {
+  numberingToggle.addEventListener("click", () => toggleVerseNumbers(panelState));
+  verseDivisionToggleEl.addEventListener("click", () => {
     closePanelMoreMenu();
-    toggleReadingMode(panelState);
+    setVerseDivision(panelState, !panelState.verseDivision);
   });
   linkModeToggleEl.addEventListener("click", () => {
     closePanelMoreMenu();
@@ -4791,9 +5274,6 @@ function createPanelElement(panelState) {
   translationNameToggleEl.addEventListener("click", () => toggleTranslationNamesShown(panelState));
   moreToggleEl.addEventListener("click", () => togglePanelMoreMenu(panelState));
   linkVisibilityToggleEl.addEventListener("click", () => toggleLinkedPartnersVisibility(panelState));
-  readingBookPrev.addEventListener("click", () => navigateReadingBook(panelState, -1));
-  readingBookNext.addEventListener("click", () => navigateReadingBook(panelState, 1));
-  numberingToggle.addEventListener("click", () => toggleReadingNumbering(panelState));
   copy.addEventListener("click", () => openCopyDialog(panelState));
   tskSelection.addEventListener("click", () => openTskDialog(panelState));
   verseActionsOptions.addEventListener("click", () => toggleVerseActionsPopup(panelState));
@@ -4953,7 +5433,8 @@ function createPanelElement(panelState) {
     verseLayoutStacked: verseLayoutStackedEl,
     verseLayoutColumns: verseLayoutColumnsEl,
     columnHeader: columnHeaderEl,
-    readingModeToggle: readingModeToggleEl,
+    verseDivisionToggle: verseDivisionToggleEl,
+    numberingToggle,
     pageModeOne: pageModeOneEl,
     pageModeTwo: pageModeTwoEl,
     linkModeToggle: linkModeToggleEl,
@@ -4964,13 +5445,6 @@ function createPanelElement(panelState) {
     linkVisibilityControl: linkVisibilityControlEl,
     linkVisibilityToggle: linkVisibilityToggleEl,
     linkOverlay,
-    readingBookCombo,
-    readingBookInput,
-    readingBookPrev,
-    readingBookNext,
-    readingTranslationName,
-    readingTranslationPicker,
-    numberingToggle,
   });
   // Keeps updateActionBarScoping's column-width math correct through any
   // resize the panel's own box goes through -- window resize, the drag
@@ -5005,7 +5479,7 @@ function createPanelElement(panelState) {
   panelElements.get(id).pageResizeObserver = pageResizeObserver;
   panelTrack.append(fragment);
   translationControl.render();
-  updateReadingModeControls(panelState);
+  updateVerseDivisionControls(panelState);
   updatePageModeControls(panelState);
   updatePanelNumbers();
   updatePanelMoveButtons();
@@ -5058,17 +5532,20 @@ function activeOrFirstPanel() {
 // preStudyToolDimmed until the tool exits, so that's what gets copied, with
 // the study chips dimmed the way restorePreStudyToolEmphasis leaves them.
 function inheritedTranslationSettings(source) {
-  const hidden = source?.activeStudyTool
-    ? [...(source.preStudyToolDimmed ?? []), ...STUDY_TOOL_IDS]
-    : source?.dimmedTranslations ?? [];
+  // A panel showing prose has its own chips set aside (see enterFlowChips):
+  // those are what a new panel, which starts with verse division on, takes.
+  const chips = source?.dividedChips ?? source;
+  const hidden = chips?.activeStudyTool
+    ? [...(chips.preStudyToolDimmed ?? []), ...STUDY_TOOL_IDS]
+    : chips?.dimmedTranslations ?? [];
   return {
-    enabledTranslations: [...(source?.enabledTranslations ?? [])],
+    enabledTranslations: [...(chips?.enabledTranslations ?? [])],
     boldTranslations: [...(source?.boldTranslations ?? [])],
     italicTranslations: [...(source?.italicTranslations ?? [])],
     underlineTranslations: [...(source?.underlineTranslations ?? [])],
     translationTextColors: { ...source?.translationTextColors },
     dimmedTranslations: [...hidden],
-    originalLanguageHidden: Boolean(source?.originalLanguageHidden),
+    originalLanguageHidden: Boolean(chips?.originalLanguageHidden),
     originalLanguageHiddenParts: [...(source?.originalLanguageHiddenParts ?? [])],
   };
 }
@@ -5102,8 +5579,11 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
     width: source?.width ?? null,
     ...inheritedTranslationSettings(source),
     activeStudyTool: null,
-    readingMode: false,
-    // Starts on the scrolling chapter, as it starts out of reading mode.
+    // Starts with every verse a row of its own, on the scrolling chapter --
+    // with the chapter and verse numbers shown or not as the panel it copies.
+    verseDivision: true,
+    verseNumbers: source?.verseNumbers ?? true,
+    dividedChips: null,
     pageMode: 0,
     translationNamesShown: source?.translationNamesShown ?? true,
     verseLayout: source?.verseLayout === "columns" ? "columns" : "stacked",
@@ -5192,7 +5672,6 @@ function removePanel(id) {
   removedElements?.actionBarResizeObserver.disconnect();
   removedElements?.pageResizeObserver.disconnect();
   removedElements?.translationControl.destroy();
-  removedElements?.readingTranslationPicker.destroy();
   removedPanelState.strNav?.destroy();
   destroyStudyToolInstances(removedPanelState);
   if (pendingLinkSource === removedPanelState) exitLinkPicking();
@@ -5954,6 +6433,10 @@ function selectVerse(panelState, verse, chapter = panelState.chapter) {
 }
 
 function scrollVerseToTop(panelState, verse) {
+  if (isFlowing(panelState)) {
+    scrollFlowVerseToTop(panelState, verse);
+    return;
+  }
   const elements = panelElements.get(panelState.id);
   const group = elements?.content.querySelector(`.verse-group[data-verse="${verse}"]`);
   if (!group) return;
@@ -5999,7 +6482,7 @@ async function loadPanel(panelState, targetVerse = null) {
   // A page on screen stays there until the next one is ready to take its
   // place whole (see renderPage) -- turning a page never flashes "Loading…".
   const paging = isPaging(panelState);
-  if (!paging || !elements.content.querySelector(".verse-group")) {
+  if (!paging || !elements.content.querySelector(".verse-group, .flow-verse")) {
     elements.content.innerHTML = '<div class="panel-message">Loading…</div>';
   }
   updatePanelControls(panelState);
@@ -6047,6 +6530,8 @@ async function goToPassage(panelState, passage, { record = true, page = null } =
   panelState.pageEnd = page?.end ?? null;
   panelState.pageBackward = Boolean(page?.end && page.backward);
   panelState.pageMustReach = Boolean(page?.end && page.mustReach);
+  // How far into its first verse a page of prose starts (see flowPageTop).
+  panelState.pageOffset = page?.offset ?? 0;
   if (!page) panelState.pageTrail = null;
   panelState.pageFetchFailed = null;
   saveState();
@@ -6418,31 +6903,14 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
     if (isOriginalLanguage) {
       if (tokens?.length) {
         const originalFill = state.highlights[highlightKey(translation, panelState.book, chapter, verseNumber)];
-        line.append(buildInterlinearWordRow(tokens, translationLanguage(translation), (wordEl, word) => {
-          selectInterlinearWord(panelState, verseNumber, wordEl, word, chapter);
-          // Live: STR, here or in any linked panel that has it enabled (see
-          // linkGroupPartners -- they're always on this same verse too, see
-          // goToPassage's own group fan-out), takes this word as the one it
-          // shows, without waiting for the word-actions bar's own dictionary
-          // button. Clicking a word doesn't switch a panel over to STR,
-          // though -- only its chip does that. A panel already showing STR
-          // follows at once; one that isn't holds the word for its chip's
-          // next click (see pendingStrWord in renderPanelBody), since an STR
-          // pane that isn't on screen can't render an entry. That holds for
-          // every panel, whatever chips it has and whether or not it is linked
-          // to the one clicked.
-          const clicked = { verse: verseNumber, ...word };
-          for (const target of [panelState, ...linkGroupPartners(panelState)]) {
-            if (!target.enabledTranslations.includes("STR")) continue;
-            if (target.activeStudyTool === "STR") getStudyToolInstance(target, "STR").showWord(clicked);
-            else target.pendingStrWord = clicked;
-          }
-        }, ([original, , , strongs]) => (
-          panelState.selectedWord?.verse === verseNumber
-          && (panelState.selectedWord?.chapter ?? panelState.chapter) === chapter
-          && panelState.selectedWord?.original === original
-          && panelState.selectedWord?.strongs === strongs
-        ), translation, originalFill ? { fill: originalFill, pick: textColors[translation] } : null));
+        line.append(buildInterlinearWordRow(
+          tokens,
+          translationLanguage(translation),
+          interlinearWordClickHandler(panelState, verseNumber, chapter),
+          interlinearWordSelectedTest(panelState, verseNumber, chapter),
+          translation,
+          originalFill ? { fill: originalFill, pick: textColors[translation] } : null,
+        ));
       }
     } else {
       const text = document.createElement("p");
@@ -6479,6 +6947,45 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
     empty.className = "empty-translation";
     pane.append(empty);
   }
+}
+
+// What a click on one of a verse's interlinear words does (see
+// buildInterlinearWordRow) -- in its row, or in the prose (see buildFlowVerse):
+// the word is selected, which brings up the bar with the dictionary, copy and
+// cancel buttons (see selectInterlinearWord). Live, STR -- here or in any linked
+// panel that has it enabled (see linkGroupPartners -- they're always on this
+// same verse too, see goToPassage's own group fan-out) -- takes the word as the
+// one it shows, without waiting for the word-actions bar's own dictionary
+// button. Clicking a word doesn't switch a panel over to STR, though -- only its
+// chip does that. A panel already showing STR follows at once; one that isn't
+// holds the word for its chip's next click (see pendingStrWord in
+// renderPanelBody), since an STR pane that isn't on screen can't render an
+// entry -- a panel showing prose too, whose STR chip waits set aside (see
+// enterFlowChips). That holds for every panel, whatever chips it has and
+// whether or not it is linked to the one clicked.
+function interlinearWordClickHandler(panelState, verseNumber, chapter) {
+  return (wordEl, word) => {
+    selectInterlinearWord(panelState, verseNumber, wordEl, word, chapter);
+    const clicked = { verse: verseNumber, ...word };
+    for (const target of [panelState, ...linkGroupPartners(panelState)]) {
+      const hasStr = target.enabledTranslations.includes("STR")
+        || Boolean(target.dividedChips?.enabledTranslations.includes("STR"));
+      if (!hasStr) continue;
+      if (target.activeStudyTool === "STR") getStudyToolInstance(target, "STR").showWord(clicked);
+      else target.pendingStrWord = clicked;
+    }
+  };
+}
+
+// Whether a word of a verse is the one selected (see selectInterlinearWord) --
+// the chapter too, since a page can show the same verse number of two.
+function interlinearWordSelectedTest(panelState, verseNumber, chapter) {
+  return ([original, , , strongs]) => (
+    panelState.selectedWord?.verse === verseNumber
+    && (panelState.selectedWord?.chapter ?? panelState.chapter) === chapter
+    && panelState.selectedWord?.original === original
+    && panelState.selectedWord?.strongs === strongs
+  );
 }
 
 // NOTE has no Bible text of its own -- a note is attached to the verse as a
@@ -7683,8 +8190,9 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // is one column, or two side by side (pageMode 1 or 2) -- the right one going
 // on from where the left one ends. A page runs on from one chapter into the
 // next; every chapter's first verse is headed by a row of its own with the
-// chapter's number, where the verse numbers stand, in reading mode's
-// chapter-number type (see buildPageChapterHeading). A page never runs past the
+// chapter's number, where the verse numbers stand, in the prose's
+// chapter-number type (see buildPageChapterHeading) -- unless the "#" icon has
+// the numbers hidden, which leaves the rows out. A page never runs past the
 // end of a book, so every book starts a page of its own at 1:1. A page is held
 // by its first verse -- panelState.chapter/verse, which the selectors show --
 // and, once it was turned to backwards, by its last one too (pageEnd), so
@@ -7708,18 +8216,18 @@ const PAGE_BUILD_BATCH = 8;
 const PAGE_COLUMN_MIN_WIDTH = 300;
 const PAGE_COLUMN_GAP = 25;
 
-// Only excluded while linked, as reading mode is (see readingModeEligible): a
-// linked group scrolls as one, its rows evened out across its panels, which a
+// Only excluded while linked, as verse division off is (see flowModeEligible):
+// a linked group scrolls as one, its rows evened out across its panels, which a
 // page laid out for one panel's height has no way to follow.
 function pageModeEligible(panelState) {
   return panelState.linkGroupId == null;
 }
 
-// Whether the panel is showing pages right now: page mode on, and verse text
-// to show (reading mode and a study tool's pane each replace it).
+// Whether the panel is showing pages right now: page mode on, and text to show
+// (a study tool's pane replaces it) -- verse rows, or prose with verse
+// division off (see renderFlowPage).
 function isPaging(panelState) {
-  return Boolean(panelState.pageMode) && pageModeEligible(panelState)
-    && !panelState.readingMode && !panelState.activeStudyTool;
+  return Boolean(panelState.pageMode) && pageModeEligible(panelState) && !panelState.activeStudyTool;
 }
 
 function twoPageColumnsFit(panelState) {
@@ -7751,10 +8259,12 @@ function updatePageModeControls(panelState) {
 }
 
 // The first verse whose row shows more than a sliver at the top of the
-// scrolling chapter -- where the reader is.
+// scrolling chapter -- where the reader is. In prose, the first verse with a
+// line there.
 function topVisibleVerse(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return null;
+  if (isFlowing(panelState)) return flowTopVerse(elements.content);
   const contentTop = elements.content.getBoundingClientRect().top;
   for (const group of elements.content.querySelectorAll(".verse-group[data-verse]")) {
     if (group.getBoundingClientRect().bottom > contentTop + 12) return Number(group.dataset.verse);
@@ -7772,10 +8282,13 @@ async function setPageMode(panelState, mode) {
   const wasOn = Boolean(panelState.pageMode);
   const turningOn = !wasOn && mode > 0;
   const turningOff = wasOn && mode === 0;
-  if (turningOn && !panelState.readingMode && !panelState.activeStudyTool) {
+  if (turningOn && !panelState.activeStudyTool) {
     const top = topVisibleVerse(panelState);
     if (top != null) panelState.verse = top;
   }
+  // A page of prose can start inside a verse (see flowPageTop); one opened
+  // here starts at the verse's start.
+  if (turningOn) panelState.pageOffset = 0;
   panelState.pageMode = mode;
   resetPageRun(panelState);
   // A selection or a picked word belongs to rows about to be built afresh --
@@ -8060,7 +8573,8 @@ function buildPageForward(panelState, content, enabled, metrics, columnCount) {
           done = true;
           break;
         }
-        if (verse === opens) batch.push({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
+        // With the "#" icon off a chapter has no heading row (see toggleVerseNumbers).
+        if (verse === opens && panelState.verseNumbers) batch.push({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
         batch.push({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse });
       }
       const dropped = batch.length ? placePageBatch(layout, batch) : null;
@@ -8118,8 +8632,9 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
       for (let count = 0; count < PAGE_BUILD_BATCH && index >= 0; count += 1, index -= 1) {
         const [verseNumber, texts] = verses[index];
         const verse = Number(verseNumber);
-        batch.unshift({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse, opensChapter: verse === opens });
-        if (verse === opens) batch.unshift({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
+        const headed = verse === opens && panelState.verseNumbers;
+        batch.unshift({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse, opensChapter: headed });
+        if (headed) batch.unshift({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
       }
       column.prepend(...batch.map((piece) => piece.el));
       placePendingNoteIcons(column);
@@ -8320,6 +8835,12 @@ async function turnPage(panelState, direction) {
   if (panelState.pageTurning || panelState.pagePending) return;
   panelState.pageTurning = true;
   try {
+    // A page of prose is held by positions inside verses (see turnFlowPage).
+    if (isFlowing(panelState)) {
+      await turnFlowPage(panelState, direction);
+      syncPageHistory(panelState);
+      return;
+    }
     const trail = pageTrailOf(panelState);
     const leaving = panelState.pageInfo?.last
       ? { top: currentPassage(panelState), end: panelState.pageInfo.last }
@@ -8396,29 +8917,27 @@ function renderPanelBody(panelState) {
   // deactivation so its history/typed input/current word are all still
   // there if it's reactivated later -- pruneStudyToolInstances only drops
   // one once its own chip isn't even enabled anymore.
+  // Verse division only ever needs forcing back on here for the linked case --
+  // flowModeEligible's only gate -- with the divided view's chips back too.
+  if (!panelState.verseDivision && !flowModeEligible(panelState)) {
+    leaveFlowChips(panelState);
+    panelState.verseDivision = true;
+    elements.translationControl.render();
+  }
   pruneStudyToolInstances(panelState);
   syncOriginalLanguageForTestament(panelState);
   ensureInterlinearData(panelState);
 
   const enabled = enabledTranslationIds(panelState);
 
-  const readingTranslation = singleReadableTranslation(panelState);
-  // Reading mode itself only ever needs forcing back off here for the
-  // linked case -- readingModeEligible's only real gate. No single
-  // readable translation (none selected, or more than one) no longer turns
-  // it off; the flow just renders empty with the picker open instead (see
-  // the branch below and toggleReadingMode).
-  if (panelState.readingMode && !readingModeEligible(panelState)) panelState.readingMode = false;
   // Linking ends page mode the same way (see pageModeEligible).
   if (panelState.pageMode && !pageModeEligible(panelState)) panelState.pageMode = 0;
-  updateReadingModeControls(panelState);
+  updateVerseDivisionControls(panelState);
   updatePageModeControls(panelState);
-  // The link-mode toggle's own disabled state also depends on
-  // panelState.readingMode (see updateLinkModeControls) -- re-synced here
-  // alongside the reading-mode controls so every render (not just the
-  // handful of call sites that toggle reading mode directly) keeps it
-  // current, the same reasoning updateReadingModeControls itself already
-  // follows.
+  // The link-mode toggle's own disabled state also depends on verse division
+  // and page mode (see updateLinkModeControls) -- re-synced here alongside
+  // their own icons so every render (not just the handful of call sites that
+  // switch them directly) keeps it current.
   updateLinkModeControls(panelState);
   updateTranslationNameToggleControls(panelState);
   updatePanelVerseLayoutControls(panelState);
@@ -8429,9 +8948,13 @@ function renderPanelBody(panelState) {
   elements.panel.classList.toggle("page-mode-active", paging);
   elements.panel.classList.toggle("page-columns-two", paging && pageColumnsOf(panelState) === 2);
   if (!paging) elements.panel.classList.remove("page-overflowing");
-  if (panelState.readingMode) {
-    if (readingTranslation) renderReadingFlow(panelState, readingTranslation);
-    else elements.content.innerHTML = "";
+  // Verse division off: the one version as prose (see renderFlow), scrolling
+  // or in pages -- no verse rows, no study tool's pane, nothing selected.
+  if (isFlowing(panelState)) {
+    elements.panel.classList.remove("str-nav-active", "no-plain-text-column", "study-tool-active");
+    elements.panel.classList.toggle("panel-no-translations", !flowTranslationOf(panelState));
+    renderFlow(panelState, elements);
+    updatePanelSelection(panelState);
     updatePanelControls(panelState);
     restoreScrollLeft();
     return;
@@ -8639,7 +9162,7 @@ function updatePanelControls(panelState) {
     // Both wait while the page is still waiting for a chapter (see renderPage).
     const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
     elements.previous.disabled = Boolean(panelState.pagePending)
-      || (panelState.book === 0 && panelState.chapter === 1 && panelState.verse <= opens);
+      || (panelState.book === 0 && panelState.chapter === 1 && panelState.verse <= opens && !panelState.pageOffset);
     elements.next.disabled = Boolean(panelState.pagePending) || !panelState.pageInfo?.next;
     return;
   }
@@ -9653,6 +10176,18 @@ function finalizeVerseNoteIconPlacement(icon) {
   const group = icon.closest(".verse-group");
   const number = group?.querySelector(".verse-number");
   if (!group || !number) return;
+  // With the "#" icon off there's no number to go under (see
+  // toggleVerseNumbers): the icon starts the verse's first line, of text or of
+  // HEB/GRK words, however many versions show.
+  if (group.closest(".verse-numbers-hidden")) {
+    const start = group.querySelector(".translation-text, .translation-note-field, .interlinear-word-row");
+    if (start) {
+      icon.remove();
+      icon.classList.add("verse-note-icon--inline");
+      start.prepend(icon, " ");
+      return;
+    }
+  }
   // Still sitting in the group's own normal flow at this point (appended as
   // a placeholder during the render loop, and .translation-note-marker's
   // base style has no positioning of its own) -- measuring the group's real
@@ -11460,17 +11995,17 @@ function updateLinkModeControls(panelState) {
   // nothing there even with several open in state, same blanket rule the
   // old dedicated header slot's own CSS media-query gate used to enforce.
   // Otherwise: already linked always stays clickable (that's how unlinking
-  // happens -- see toggleLinkMode); not yet linked just can't be reading
-  // mode's own single-panel flow at the same time (see
-  // singleReadableTranslation's own linkGroupId check for the reverse
-  // direction, and enterLinkPicking's own reading-mode exclusion for why a
-  // panel already reading can't be picked as a target either). A second
+  // happens -- see toggleLinkMode); not yet linked just can't be showing
+  // prose (verse division off) or pages at the same time (see
+  // flowModeEligible and pageModeEligible for the reverse direction, and
+  // enterLinkPicking's own exclusion for why such a panel can't be picked as
+  // a target either). A second
   // panel to actually link with doesn't need to exist yet -- entering
   // link-picking with only one panel open still works, since the add-panel
   // button itself becomes "add a new panel and link with it" the moment
   // picking starts (see linkToNewPanel).
   elements.linkModeToggle.disabled = phonePortraitLayout.matches
-    || (!active && (panelState.readingMode || panelState.pageMode));
+    || (!active && (isFlowing(panelState) || panelState.pageMode));
   elements.linkVisibilityControl.hidden = !active;
   // No longer linked -- there's no group left for this panel's own toggle
   // to be hiding, and if it still had that flag set (or partners still
@@ -11491,9 +12026,9 @@ function updateLinkModeControls(panelState) {
   scheduleLinkedScrollRefresh();
 }
 
-// The link icon's own click is exactly the reading-mode toggle's own
-// on/off click mechanism (see toggleReadingMode), just with a different
-// meaning for "on": already linked, a click unlinks outright (nothing
+// The link icon's own click is an on/off toggle like the verse-division
+// icon's (see setVerseDivision), just with a different meaning for "on":
+// already linked, a click unlinks outright (nothing
 // left to choose); not yet linked, a click starts picking mode instead
 // (see enterLinkPicking) rather than turning "on" by itself, since a link
 // always needs a second panel to name.
@@ -11560,8 +12095,8 @@ function setPanelVerseLayout(panelState, layout) {
 
 // The "..." popup replacing the reading-mode/link-mode icons' old
 // dedicated, count-gated header slots (see the panel template) -- one
-// small menu holding both, plus the translation-name toggle, always the
-// same size as the "..." button itself. Mirrors the translation-picker
+// small menu holding the layout pair, the page-mode pair, the "#" and
+// verse-division icons, the link icon and the translation-name toggle. Mirrors the translation-picker
 // menu's own open/close mechanics (outside-pointerdown/Escape-closes,
 // temporarily lifting .panel-translation-controls' own overflow: hidden --
 // see .panel-more-menu-open in styles.css and setupDialogTranslationControl's
@@ -11619,14 +12154,13 @@ function enterLinkPicking(sourcePanelState) {
     const elements = panelElements.get(panel.id);
     if (!elements) continue;
     elements.linkOverlay.hidden = panel.id === sourcePanelState.id;
-    // A panel currently in reading mode isn't a valid link target (see
-    // singleReadableTranslation's own linkGroupId check for why linking
-    // and reading mode are mutually exclusive) -- still shown blurred like
-    // every other non-source panel, but with no arrow icon and no click
-    // reaction, rather than looking identically pickable and only failing
-    // silently inside linkToPanel once tapped.
+    // A panel showing prose (verse division off) isn't a valid link target
+    // (see flowModeEligible for why linking and prose exclude each other) --
+    // still shown blurred like every other non-source panel, but with no
+    // arrow icon and no click reaction, rather than looking identically
+    // pickable and only failing silently inside linkToPanel once tapped.
     // A panel in page mode isn't one either (see pageModeEligible).
-    elements.linkOverlay.disabled = panel.id !== sourcePanelState.id && (panel.readingMode || panel.pageMode);
+    elements.linkOverlay.disabled = panel.id !== sourcePanelState.id && (isFlowing(panel) || panel.pageMode);
   }
 }
 
@@ -11656,15 +12190,14 @@ function linkToPanel(targetPanelState) {
   targetPanelState.linkGroupId = groupId;
   updateLinkModeControls(sourcePanelState);
   updateLinkModeControls(targetPanelState);
-  // Reading mode's own eligibility also depends on linkGroupId (see
-  // singleReadableTranslation) -- renderPanelBody would re-sync this on
-  // its own eventually, but only for whichever of these two panels (if
-  // either) goToPassage below actually navigates; a target already
-  // sitting on the source's passage never re-renders at all, leaving its
-  // reading-mode toggle stuck showing enabled a moment after it stopped
-  // being clickable.
-  updateReadingModeControls(sourcePanelState);
-  updateReadingModeControls(targetPanelState);
+  // The verse-division icon's own eligibility also depends on linkGroupId
+  // (see flowModeEligible) -- renderPanelBody would re-sync this on its own
+  // eventually, but only for whichever of these two panels (if either)
+  // goToPassage below actually navigates; a target already sitting on the
+  // source's passage never re-renders at all, leaving its verse-division icon
+  // stuck showing enabled a moment after it stopped being clickable.
+  updateVerseDivisionControls(sourcePanelState);
+  updateVerseDivisionControls(targetPanelState);
   updatePageModeControls(sourcePanelState);
   updatePageModeControls(targetPanelState);
   setActivePanel(sourcePanelState.id);
@@ -11694,18 +12227,17 @@ function unlinkPanel(panelState) {
   if (groupId == null) return;
   panelState.linkGroupId = null;
   updateLinkModeControls(panelState);
-  // Mirrors linkToPanel's own pair of calls -- this panel may now be
-  // reading-mode eligible again (see singleReadableTranslation), and
-  // nothing else here is guaranteed to trigger a re-render that would
-  // otherwise notice.
-  updateReadingModeControls(panelState);
+  // Mirrors linkToPanel's own pair of calls -- this panel's verse division
+  // may now be switched off again (see flowModeEligible), and nothing else
+  // here is guaranteed to trigger a re-render that would otherwise notice.
+  updateVerseDivisionControls(panelState);
   updatePageModeControls(panelState);
   clearPanelRowHeightOverrides(panelState);
   const remaining = state.panels.filter((other) => other.linkGroupId === groupId);
   if (remaining.length === 1) {
     remaining[0].linkGroupId = null;
     updateLinkModeControls(remaining[0]);
-    updateReadingModeControls(remaining[0]);
+    updateVerseDivisionControls(remaining[0]);
     updatePageModeControls(remaining[0]);
     // The lone survivor's own min-heights were last sized to match
     // whichever partner(s) it was just linked with -- with the group gone,
