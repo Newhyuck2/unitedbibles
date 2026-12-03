@@ -14668,11 +14668,12 @@ function buildStateListReferenceRow(bookId, chapter, verse, closeDialog) {
 // check deletes; the X, or the trash pressed again, puts everything back the
 // way it was. `buttonClass` gives the two the size of the trash beside them;
 // `onToggle(open)` runs after every opening and closing, for an owner that has
-// to re-place a popup that just changed width.
+// to re-place a popup that just changed width; `onCancel` runs after the X
+// (only), for a popup that has nothing left to show without the question.
 const DELETE_CONFIRM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 const DELETE_CANCEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
 
-function attachDeleteConfirm(trashButton, { buttonClass, confirmLabel, cancelLabel, onConfirm, onToggle }) {
+function attachDeleteConfirm(trashButton, { buttonClass, confirmLabel, cancelLabel, onConfirm, onToggle, onCancel }) {
   const control = document.createElement("span");
   control.className = "delete-control";
   // The popups' trash buttons are already in place in index.html; a list
@@ -14715,6 +14716,7 @@ function attachDeleteConfirm(trashButton, { buttonClass, confirmLabel, cancelLab
   cancelButton.addEventListener("click", (event) => {
     event.stopPropagation();
     setOpen(false);
+    onCancel?.();
   });
   return { control, group, setOpen, isOpen };
 }
@@ -15840,13 +15842,16 @@ document.addEventListener("scroll", () => {
 bookmarkManagePopup.addEventListener("mousedown", (event) => {
   if (event.target === bookmarkManagePopup) event.preventDefault();
 });
-// Asks first, the same way as the highlight popup's trash above.
+// Asks first, the same way as the highlight popup's trash above. Its X closes
+// the whole popup, though: the trash is all this popup holds, so once the
+// reader has decided to keep the bookmark there is nothing left in it to use.
 const bookmarkDeleteConfirm = attachDeleteConfirm(bookmarkManageRemoveButton, {
   buttonClass: "delete-confirm-popup-button",
   confirmLabel: "Remove bookmark",
   cancelLabel: "Keep bookmark",
   onConfirm: removeBookmark,
   onToggle: () => positionBookmarkManagePopup(),
+  onCancel: () => hideBookmarkManagePopup(),
 });
 document.addEventListener("pointerdown", (event) => {
   if (bookmarkManagePopup.hidden) return;
