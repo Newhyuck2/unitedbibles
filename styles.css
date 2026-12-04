@@ -6693,14 +6693,6 @@ body * {
   stroke-width: 1.7;
 }
 
-/* The link icon's two panels are wider than a 24-unit square holds (see
-   index.html): its box is 28 units wide, drawn at the same 20px per 24 units
-   as the icons beside it, so its lines keep their weight and its panels the
-   verse-division icon's height. */
-.panel-link-mode-toggle svg {
-  width: calc(20px * 28 / 24);
-}
-
 .panel-reading-mode-toggle.selected,
 .panel-reading-mode-toggle.selected:hover,
 .panel-page-mode-toggle.selected,

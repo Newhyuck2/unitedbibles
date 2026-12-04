@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-95" />
+    <meta name="asset-version" content="20261001-96" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-95" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-96" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1552,16 +1552,11 @@
                       <path d="M9.5 5h10M9.5 12h10M9.5 19h10" stroke-linecap="round"></path>
                     </svg>
                   </button>
-                  <!-- Link panel (see enterLinkPicking in app.js): two panels
-                       joined by a short line, each as tall as the verse-division
-                       icon's page (18 units, 3 to 21) and 11 wide -- more than a
-                       24-unit square holds, so this icon's box is 28 units wide
-                       (styles.css draws it at its neighbours' scale). -->
                   <button class="panel-link-mode-toggle" type="button" role="menuitem" aria-label="Link panel" aria-pressed="false">
-                    <svg viewBox="0 0 28 24" aria-hidden="true">
-                      <rect x="1.5" y="3" width="11" height="18" rx="1.5"></rect>
-                      <rect x="15.5" y="3" width="11" height="18" rx="1.5"></rect>
-                      <path d="M12.5 12h3" stroke-linecap="round"></path>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="1.5" y="4" width="9" height="16" rx="1.5"></rect>
+                      <rect x="13.5" y="4" width="9" height="16" rx="1.5"></rect>
+                      <path d="M10.5 12h3" stroke-linecap="round"></path>
                     </svg>
                   </button>
                 </div>
@@ -1774,6 +1769,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-95"></script>
+    <script type="module" src="./app.js?v=20261001-96"></script>
   </body>
 </html>
