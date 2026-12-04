@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-91" />
+    <meta name="asset-version" content="20261001-92" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-91" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-92" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -381,11 +381,15 @@
                 <div class="translation-list-scrollbar-thumb"></div>
               </div>
             </div>
-            <div class="panel-reading-mode-control copy-reading-mode-control" role="group" aria-label="Reading mode">
-              <button class="panel-reading-mode-toggle" id="copy-reading-mode-toggle" type="button" aria-label="Reading mode" aria-pressed="false">
+            <!-- Verse division (see setCopyReadingModeOn in app.js), the
+                 panel popup's own icon: lit by default, the copy laid out
+                 verse by verse; off, it is copied as running prose, with
+                 or without its numbers. -->
+            <div class="panel-reading-mode-control copy-reading-mode-control" role="group" aria-label="Verse division">
+              <button class="panel-reading-mode-toggle selected" id="copy-reading-mode-toggle" type="button" aria-label="Verse division" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <rect x="4" y="3" width="16" height="18" rx="2"></rect>
-                  <path d="M8 9h8M8 12h8M8 15h8" stroke-linecap="round"></path>
+                  <path d="M4 9h16M4 15h16"></path>
                 </svg>
               </button>
             </div>
@@ -1456,12 +1460,12 @@
                   </svg>
                 </button>
               </div>
-              <div class="panel-more-control" role="group" aria-label="More panel options">
-                <button class="panel-more-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More panel options">
+              <div class="panel-more-control" role="group" aria-label="Panel settings">
+                <!-- The panel's settings: a gear of eight teeth round a hole. -->
+                <button class="panel-more-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Panel settings">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="5" r="1.8"></circle>
-                    <circle cx="12" cy="12" r="1.8"></circle>
-                    <circle cx="12" cy="19" r="1.8"></circle>
+                    <path d="M10.14 5.05L10.5 2.52A9.6 9.6 0 0 1 13.5 2.52L13.86 5.05A7.2 7.2 0 0 1 15.6 5.76L17.64 4.23A9.6 9.6 0 0 1 19.77 6.36L18.24 8.4A7.2 7.2 0 0 1 18.95 10.14L21.48 10.5A9.6 9.6 0 0 1 21.48 13.5L18.95 13.86A7.2 7.2 0 0 1 18.24 15.6L19.77 17.64A9.6 9.6 0 0 1 17.64 19.77L15.6 18.24A7.2 7.2 0 0 1 13.86 18.95L13.5 21.48A9.6 9.6 0 0 1 10.5 21.48L10.14 18.95A7.2 7.2 0 0 1 8.4 18.24L6.36 19.77A9.6 9.6 0 0 1 4.23 17.64L5.76 15.6A7.2 7.2 0 0 1 5.05 13.86L2.52 13.5A9.6 9.6 0 0 1 2.52 10.5L5.05 10.14A7.2 7.2 0 0 1 5.76 8.4L4.23 6.36A9.6 9.6 0 0 1 6.36 4.23L8.4 5.76A7.2 7.2 0 0 1 10.14 5.05Z" stroke-linejoin="round"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
                   </svg>
                 </button>
                 <div class="panel-more-menu" role="menu" hidden>
@@ -1477,32 +1481,42 @@
                       </svg>
                     </button>
                   </div>
-                  <!-- Page mode (see setPageMode in app.js), one column or two:
-                       the same pill as the verse-layout pair, but either icon
-                       can be off (the panel then scrolls). Each icon is an open
-                       book -- two pages meeting at the spine, each page's top
-                       and bottom edge an arch (^) -- with two lines of text on
-                       its left page (one column) or on both pages (two
-                       columns). -->
+                  <!-- Page mode (see togglePageMode in app.js): one icon, an
+                       open book -- two pages meeting at the spine, each page's
+                       top and bottom edge an arch (^) -- empty while it is off.
+                       Pressed, it gives way to the pair choosing one column or
+                       two (a pill like the verse-layout pair), each with two
+                       lines of text bent like the page edges, on the left page
+                       (one column) or on both pages; the pick comes back as the
+                       one icon, lit, drawn as the icon picked. Pressed again,
+                       page mode goes off. A phone held upright, which only ever
+                       has one column, goes straight to it. -->
                   <div class="panel-page-mode-control" role="group" aria-label="Page mode">
-                    <button class="panel-page-mode-one" type="button" aria-label="Page mode, one column" aria-pressed="false">
+                    <button class="panel-page-mode-toggle" type="button" aria-label="Page mode" aria-pressed="false" data-columns="0">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7C14 17.1 19.5 17.1 22 19.3V5.8C19.5 3.6 14 3.6 12 6.2Z" stroke-linejoin="round"></path>
-                        <path d="M12 6.2v13.5M4.2 9.2h5.6M4.2 14h5.6" stroke-linecap="round"></path>
+                        <path d="M12 6.2v13.5"></path>
+                        <path class="panel-page-mode-lines-left" d="M9.8 9.71C8.68 8.26 5.6 8.26 4.2 9.49M4.2 14.29C5.6 13.06 8.68 13.06 9.8 14.51"></path>
+                        <path class="panel-page-mode-lines-right" d="M14.2 9.71C15.32 8.26 18.4 8.26 19.8 9.49M19.8 14.29C18.4 13.06 15.32 13.06 14.2 14.51"></path>
                       </svg>
                     </button>
-                    <button class="panel-page-mode-two" type="button" aria-label="Page mode, two columns" aria-pressed="false">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7C14 17.1 19.5 17.1 22 19.3V5.8C19.5 3.6 14 3.6 12 6.2Z" stroke-linejoin="round"></path>
-                        <path d="M12 6.2v13.5M4.2 9.2h5.6M4.2 14h5.6M14.2 9.2h5.6M14.2 14h5.6" stroke-linecap="round"></path>
-                      </svg>
-                    </button>
+                    <div class="panel-page-mode-choice" hidden>
+                      <button class="panel-page-mode-one" type="button" aria-label="Page mode, one column">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7C14 17.1 19.5 17.1 22 19.3V5.8C19.5 3.6 14 3.6 12 6.2Z" stroke-linejoin="round"></path>
+                          <path d="M12 6.2v13.5"></path>
+                          <path d="M9.8 9.71C8.68 8.26 5.6 8.26 4.2 9.49M4.2 14.29C5.6 13.06 8.68 13.06 9.8 14.51"></path>
+                        </svg>
+                      </button>
+                      <button class="panel-page-mode-two" type="button" aria-label="Page mode, two columns">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M12 6.2C10 3.6 4.5 3.6 2 5.8V19.3C4.5 17.1 10 17.1 12 19.7C14 17.1 19.5 17.1 22 19.3V5.8C19.5 3.6 14 3.6 12 6.2Z" stroke-linejoin="round"></path>
+                          <path d="M12 6.2v13.5"></path>
+                          <path d="M9.8 9.71C8.68 8.26 5.6 8.26 4.2 9.49M4.2 14.29C5.6 13.06 8.68 13.06 9.8 14.51M14.2 9.71C15.32 8.26 18.4 8.26 19.8 9.49M19.8 14.29C18.4 13.06 15.32 13.06 14.2 14.51"></path>
+                        </svg>
+                      </button>
+                    </div>
                   </div>
-                  <!-- Chapter and verse numbers shown or hidden (see
-                       toggleVerseNumbers in app.js), on by default. -->
-                  <button class="panel-numbering-toggle" type="button" role="menuitem" aria-label="Show chapter and verse numbers" aria-pressed="true">
-                    <span aria-hidden="true">#</span>
-                  </button>
                   <!-- Verse division (see setVerseDivision in app.js), on by
                        default; off, the text runs on as prose. A page cut into
                        three equal parts by two lines running wall to wall. -->
@@ -1512,11 +1526,16 @@
                       <path d="M4 9h16M4 15h16"></path>
                     </svg>
                   </button>
-                  <button class="panel-link-mode-toggle" type="button" role="menuitem" aria-label="Link panel" aria-pressed="false">
+                  <!-- Chapter and verse numbers shown or hidden (see
+                       toggleVerseNumbers in app.js), on by default: the
+                       name toggle's list beside it, numbered 1, 2, 3 in
+                       place of its dots. -->
+                  <button class="panel-numbering-toggle" type="button" role="menuitem" aria-label="Show chapter and verse numbers" aria-pressed="true">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="1.5" y="4" width="9" height="16" rx="1.5"></rect>
-                      <rect x="13.5" y="4" width="9" height="16" rx="1.5"></rect>
-                      <path d="M10.5 12h3" stroke-linecap="round"></path>
+                      <path class="panel-numbering-digit" d="M4.16 3.94L5.36 2.8V7.2"></path>
+                      <path class="panel-numbering-digit" d="M3.62 10.99C3.92 10.15 4.58 9.8 5.06 9.8C5.9 9.8 6.41 10.46 6.41 11.3C6.41 12.22 5.75 12.79 3.56 14.2H6.5"></path>
+                      <path class="panel-numbering-digit" d="M3.62 17.5C4.04 17.02 4.55 16.8 5 16.8C5.84 16.8 6.32 17.33 6.32 18.03C6.32 18.65 5.75 19 4.76 19C5.9 19 6.5 19.44 6.5 20.14C6.5 20.85 5.9 21.2 5 21.2C4.46 21.2 3.95 20.98 3.56 20.5"></path>
+                      <path d="M9.5 5h10M9.5 12h10M9.5 19h10"></path>
                     </svg>
                   </button>
                   <button class="panel-translation-name-toggle" type="button" role="menuitem" aria-label="Show translation names" aria-pressed="true">
@@ -1527,6 +1546,13 @@
                       <path d="M9.5 12h10" stroke-linecap="round"></path>
                       <circle cx="5" cy="18" r="1.7"></circle>
                       <path d="M9.5 18h10" stroke-linecap="round"></path>
+                    </svg>
+                  </button>
+                  <button class="panel-link-mode-toggle" type="button" role="menuitem" aria-label="Link panel" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="1.5" y="4" width="9" height="16" rx="1.5"></rect>
+                      <rect x="13.5" y="4" width="9" height="16" rx="1.5"></rect>
+                      <path d="M10.5 12h3" stroke-linecap="round"></path>
                     </svg>
                   </button>
                 </div>
@@ -1739,6 +1765,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-91"></script>
+    <script type="module" src="./app.js?v=20261001-92"></script>
   </body>
 </html>

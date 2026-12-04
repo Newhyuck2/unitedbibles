@@ -5588,8 +5588,9 @@ body * {
     display: none !important;
   }
 
-  /* Two page columns never fit a phone held upright (see twoPageColumnsFit),
-     so their icon isn't offered at all; the pill keeps the one-column one. */
+  /* Two page columns never fit a phone held upright (see twoPageColumnsFit):
+     the page-mode icon goes straight to one column there (see
+     togglePageMode), and the two-column icon is never offered. */
   .panel-page-mode-two {
     display: none !important;
   }
@@ -6527,19 +6528,17 @@ body * {
   background: var(--hover-bg);
 }
 
-/* Same rendered size as #panel-options-toggle's own "..." icon (see
-   index.html) -- both share the same viewBox and dot-position coordinates
-   already, but a same-coordinate icon drawn into a *larger* box still ends
-   up looking more spread out (every viewBox unit maps to more real
-   pixels), which is what actually needs matching here, not just the
-   markup. Color is deliberately left as this button's own currentColor
-   (var(--muted), matching every other panel-header icon), not
-   #panel-options-toggle's own. */
+/* The settings gear: drawn like the popup's own icons (see the shared rule
+   below) -- 20px, a stroke of the button's own color (var(--muted), matching
+   every other panel-header icon). */
 .panel-more-toggle svg {
   display: block;
-  width: 15px;
-  height: 15px;
-  fill: currentColor;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.7;
 }
 
 /* Anchored under the "..." button, clamped to stay fully inside this
@@ -6568,11 +6567,12 @@ body * {
    ink, not the individually-32x32-boxed look the other three items in
    this popup use), but each icon's own drawn size/stroke matches
    .panel-reading-mode-toggle svg's below exactly, same 32px height as the
-   items beside it so the row stays visually level. The page-mode pair right
-   after it (one column / two columns, see setPageMode) is the same pill --
-   only either of its icons can be off, and the two-column one disabled. */
+   items beside it so the row stays visually level. The page-mode icon's
+   one-column/two-column pair (see togglePageMode) is the same pill, shown in
+   its place while one of the two is being picked -- its two-column icon
+   disabled on a panel too narrow for it. */
 .panel-verse-layout-control,
-.panel-page-mode-control {
+.panel-page-mode-choice {
   display: flex;
   align-items: center;
   height: 32px;
@@ -6582,8 +6582,19 @@ body * {
   background: var(--surface-strong);
 }
 
+/* The page-mode icon and the pair it gives way to: one or the other. */
+.panel-page-mode-control {
+  display: flex;
+  align-items: center;
+}
+
+.panel-page-mode-choice[hidden],
+.panel-page-mode-toggle[hidden] {
+  display: none;
+}
+
 .panel-verse-layout-control button,
-.panel-page-mode-control button {
+.panel-page-mode-choice button {
   display: grid;
   width: 29px;
   height: 28px;
@@ -6596,20 +6607,18 @@ body * {
 }
 
 .panel-verse-layout-control button:hover,
-.panel-page-mode-control button:hover {
+.panel-page-mode-choice button:hover {
   background: var(--hover-bg);
 }
 
 .panel-verse-layout-control button.selected,
-.panel-verse-layout-control button.selected:hover,
-.panel-page-mode-control button.selected,
-.panel-page-mode-control button.selected:hover {
+.panel-verse-layout-control button.selected:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
 .panel-verse-layout-control svg,
-.panel-page-mode-control svg {
+.panel-page-mode-choice svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -6618,25 +6627,33 @@ body * {
   stroke-width: 1.7;
 }
 
-/* Too narrow a panel for two page columns (see twoPageColumnsFit), or a
-   linked panel for either: faded like the popup's other disabled icons. */
-.panel-page-mode-control button:disabled,
-.panel-page-mode-control button:disabled:hover {
+/* Too narrow a panel for two page columns (see twoPageColumnsFit): faded
+   like the popup's other disabled icons. */
+.panel-page-mode-choice button:disabled,
+.panel-page-mode-choice button:disabled:hover {
   background: transparent;
   cursor: default;
   opacity: 0.28;
 }
 
+/* The page-mode icon's lines of text: none while page mode is off, the left
+   page's for one column, both pages' for two (see updatePageModeControls). */
+.panel-page-mode-toggle[data-columns="0"] .panel-page-mode-lines-left,
+.panel-page-mode-toggle:not([data-columns="2"]) .panel-page-mode-lines-right {
+  display: none;
+}
+
 /* Sized and bordered to match .translation-picker-toggle (the add-version
    "+" button) exactly -- same 32x32 box, border, radius and white/hover/
-   disabled treatment; only the .selected (verse-division-on/link-mode-on/
-   translation-names-shown) state departs from it, borrowing the picker-
-   toggle's own open-state border/fill. Shared by this popup's own buttons
-   (the "#" icon has the same box, see .panel-numbering-toggle) and the copy
-   dialog's reading-mode toggle -- per explicit request, each must be exactly
-   this size. */
+   disabled treatment; only the .selected (page-mode-on/verse-division-on/
+   numbers-shown/link-mode-on/translation-names-shown) state departs from it,
+   borrowing the picker-toggle's own open-state border/fill. Shared by this
+   popup's own buttons and the copy dialog's verse-division toggle -- per
+   explicit request, each must be exactly this size. */
 .panel-reading-mode-toggle,
+.panel-page-mode-toggle,
 .panel-verse-division-toggle,
+.panel-numbering-toggle,
 .panel-link-mode-toggle,
 .panel-translation-name-toggle {
   display: grid;
@@ -6651,7 +6668,9 @@ body * {
 }
 
 .panel-reading-mode-toggle:hover,
+.panel-page-mode-toggle:hover,
 .panel-verse-division-toggle:hover,
+.panel-numbering-toggle:hover,
 .panel-link-mode-toggle:hover,
 .panel-translation-name-toggle:hover {
   border-color: var(--line-strong);
@@ -6659,7 +6678,9 @@ body * {
 }
 
 .panel-reading-mode-toggle svg,
+.panel-page-mode-toggle svg,
 .panel-verse-division-toggle svg,
+.panel-numbering-toggle svg,
 .panel-link-mode-toggle svg,
 .panel-translation-name-toggle svg {
   width: 20px;
@@ -6672,8 +6693,12 @@ body * {
 
 .panel-reading-mode-toggle.selected,
 .panel-reading-mode-toggle.selected:hover,
+.panel-page-mode-toggle.selected,
+.panel-page-mode-toggle.selected:hover,
 .panel-verse-division-toggle.selected,
 .panel-verse-division-toggle.selected:hover,
+.panel-numbering-toggle.selected,
+.panel-numbering-toggle.selected:hover,
 .panel-link-mode-toggle.selected,
 .panel-link-mode-toggle.selected:hover,
 .panel-translation-name-toggle.selected,
@@ -6693,6 +6718,7 @@ body * {
 }
 
 .panel-reading-mode-toggle:disabled,
+.panel-page-mode-toggle:disabled,
 .panel-verse-division-toggle:disabled,
 .panel-link-mode-toggle:disabled,
 .panel-translation-name-toggle:disabled {
@@ -6700,33 +6726,11 @@ body * {
   opacity: 0.28;
 }
 
-/* The "..." popup's "#" icon (see toggleVerseNumbers in app.js): the same box
-   as the popup's other icons, with a plain "#" for its glyph. */
-.panel-numbering-toggle {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-strong);
-  color: var(--muted);
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 1;
-}
-
-.panel-numbering-toggle:hover {
-  border-color: var(--line-strong);
-  background: var(--hover-bg);
-}
-
-.panel-numbering-toggle.selected,
-.panel-numbering-toggle.selected:hover {
-  border-color: var(--accent-border-light);
-  background: var(--accent-soft);
-  color: var(--accent);
+/* The numbers icon's digits (see toggleVerseNumbers in app.js): a little
+   finer than its lines, so the three small figures stay apart. */
+.panel-numbering-toggle svg .panel-numbering-digit {
+  stroke-linejoin: round;
+  stroke-width: 1.3;
 }
 
 /* With verse division off (see setVerseDivision in app.js) the popup's layout
@@ -6858,6 +6862,17 @@ body * {
   padding: 3px 6px 4px 3px;
   border-top: 1px solid var(--hairline);
   line-height: 1.35;
+  transition: background-color 120ms ease;
+}
+
+/* A selection running on from one chapter into the next takes the row
+   between them along (see updatePanelSelection in app.js). */
+.page-chapter-heading.selected {
+  background: #deded9;
+}
+
+[data-theme="dark"] .page-chapter-heading.selected {
+  background: #3a352c;
 }
 
 .page-chapter-heading:first-child,
@@ -8381,6 +8396,19 @@ body * {
   margin-top: 0.5em;
 }
 
+/* The scrolling prose is a whole book (see renderFlowScroll in app.js) -- for
+   HEB/GRK tens of thousands of word blocks -- so a chapter far from the screen
+   isn't laid out until it nears it, holding the room it's likely to take (set
+   on each by the script, and its real size once it has been laid out). Only
+   where the browser keeps what's being read still as chapters above it come
+   in (scroll anchoring); elsewhere every chapter is laid out at once. */
+@supports (overflow-anchor: auto) {
+  .panel-content > .flow > .flow-chapter {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 900px;
+  }
+}
+
 /* A paragraph a page cuts short (see buildFlowChapter in app.js): its last line
    on the page is one the paragraph runs on from, justified like the lines
    before it -- HEB/GRK's word blocks aside, which never are. */
@@ -8418,6 +8446,15 @@ body * {
   font-weight: 700;
   line-height: 0;
   white-space: nowrap;
+}
+
+/* Right-to-left prose (Hebrew): each number set apart from what is around it,
+   so a chapter's number and its first verse's, side by side, follow the
+   words' direction -- the verse's to the left of the chapter's -- instead of
+   running together as one number read left to right. */
+.flow[dir="rtl"] .flow-chapter-number,
+.flow[dir="rtl"] .flow-verse-number {
+  unicode-bidi: isolate;
 }
 
 /* A bookmarked verse's number, in the bookmark's green: a button that opens
