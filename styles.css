@@ -6708,11 +6708,11 @@ body * {
   color: var(--accent);
 }
 
-/* The name-toggle glyph's own dots (see index.html) are meant to read as
-   solid bullets, not hollow rings like the shared stroke-only rule above
-   would leave them -- only these three circles need filling in, the lines
+/* The name-toggle glyph's own squares (see index.html) are meant to read as
+   solid bullets, not hollow outlines like the shared stroke-only rule above
+   would leave them -- only these three squares need filling in, the lines
    beside them stay plain strokes. */
-.panel-translation-name-toggle svg circle {
+.panel-translation-name-toggle svg rect {
   fill: currentColor;
   stroke: none;
 }
@@ -8367,7 +8367,8 @@ body * {
 }
 
 /* ---- Prose: verse division off (see renderFlow in app.js) -- the one
-   version as running text, each chapter a paragraph: serif at the text size,
+   version as running text, one paragraph from chapter to chapter (a chapter's
+   first verse runs on from the last verse before it): serif at the text size,
    justified, with room between the lines, as reading mode had it. Korean
    breaks mid-syllable when a word alone overflows the line, as everywhere
    else. ---- */
@@ -8391,28 +8392,10 @@ body * {
   padding: 12px 20px 0;
 }
 
-/* Every chapter starts a line of its own. */
-.flow-chapter + .flow-chapter {
-  margin-top: 0.5em;
-}
-
-/* The scrolling prose is a whole book (see renderFlowScroll in app.js) -- for
-   HEB/GRK tens of thousands of word blocks -- so a chapter far from the screen
-   isn't laid out until it nears it, holding the room it's likely to take (set
-   on each by the script, and its real size once it has been laid out). Only
-   where the browser keeps what's being read still as chapters above it come
-   in (scroll anchoring); elsewhere every chapter is laid out at once. */
-@supports (overflow-anchor: auto) {
-  .panel-content > .flow > .flow-chapter {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 900px;
-  }
-}
-
-/* A paragraph a page cuts short (see buildFlowChapter in app.js): its last line
-   on the page is one the paragraph runs on from, justified like the lines
-   before it -- HEB/GRK's word blocks aside, which never are. */
-.flow:not(.flow--interlinear) .flow-chapter--cut {
+/* A page cut short where it was set to end (see layoutFlowRun in app.js): its
+   last line is one the paragraph runs on from, justified like the lines before
+   it -- HEB/GRK's word blocks aside, which never are. */
+.flow--cut:not(.flow--interlinear) {
   text-align-last: justify;
 }
 
@@ -8424,9 +8407,10 @@ body * {
   content: "-";
 }
 
-/* A chapter's number, opening its first verse: bold, 4px over the text size,
-   in the text's ink. No line height of its own, so the bigger digits never
-   push its line apart from the others. Neither number is ever broken across
+/* A chapter's number, opening its first verse in the middle of the paragraph:
+   bold, 4px over the text size, in the text's ink. No line height of its own,
+   so the bigger digits never push its line apart from the others -- every line
+   of the prose is as far from the next. Neither number is ever broken across
    a line (Korean text may otherwise break between any two characters). */
 .flow-chapter-number {
   color: var(--ink);

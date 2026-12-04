@@ -1238,11 +1238,12 @@ function isDialogTranslationId(id) {
 // with a small raised number (both hidden with the numbers toggle off), and
 // HEB/GRK runs on the same way as its word blocks -- the transliteration, the
 // word and its meaning over one another -- each still a block to click for the
-// dictionary. Nothing is selected in the prose: it has no verse rows. While
-// scrolling, the panel shows its whole book, its selectors following the
-// reader through it (see renderFlowScroll); in page mode a page is filled down
-// to its last line, the prose running on from one page to the next even in the
-// middle of a verse (see renderFlowPage).
+// dictionary. Nothing is selected in the prose: it has no verse rows. It is
+// one paragraph, a chapter's first verse running on from the chapter before.
+// While scrolling, the panel shows its whole book, its selectors left on the
+// passage they were set to (see renderFlowScroll); in page mode a page is
+// filled down to its last line, the prose running on from one page to the next
+// even in the middle of a verse (see renderFlowPage).
 
 // Only excluded while linked: a linked group lines its panels' verse rows up
 // (see equalizeGroupRowHeights), and prose has none -- so a panel with verse
@@ -1498,19 +1499,25 @@ function buildFlowVerse(panelState, source, translationId, verse, texts, start, 
 
 const FLOW_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
 
+// A chapter put on the end of the prose's one paragraph, after a space -- its
+// first verse running on from the last verse of the chapter before it, as one
+// verse does from another.
+function appendFlowChapter(flow, block) {
+  if (flow.childNodes.length) flow.append(" ");
+  flow.append(block);
+}
+
 // The verses of one chapter from `from` up to `to` ({ verse, offset } each, `to`
-// not included; null: the chapter's start, its end) as one paragraph -- or null
-// when that leaves nothing. `source` is the chapter with its HEB/GRK words (see
-// pageChapterSource).
+// not included; null: the chapter's start, its end) -- or null when that leaves
+// nothing. Not a paragraph of its own: the prose is one paragraph, a chapter
+// running on from the one before it (see appendFlowChapter). `source` is the
+// chapter with its HEB/GRK words (see pageChapterSource).
 function buildFlowChapter(panelState, source, translationId, from = null, to = null) {
   const verses = source.data.v;
   const opens = Number(verses[0]?.[0]);
-  const block = document.createElement("div");
+  const block = document.createElement("span");
   block.className = "flow-chapter";
   block.dataset.chapter = String(source.chapter);
-  // Cut short (a page ending in it), its last line is a line of the paragraph
-  // as it runs on, set full width like the others (see .flow-chapter--cut).
-  block.classList.toggle("flow-chapter--cut", Boolean(to));
   for (const [verseNumber, texts] of verses) {
     const verse = Number(verseNumber);
     if (from && verse < from.verse) continue;
@@ -1532,13 +1539,15 @@ function renderFlow(panelState, elements) {
 }
 
 // ---- The scrolling prose: the whole book ------------------------------------
-// While scrolling, the prose is the panel's whole book, chapter after chapter,
-// the way reading mode had it. The panel's own chapter shows at once; every
-// chapter of the book is fetched along with it (and for HEB/GRK their words),
-// and the whole book takes its place once all of it has come in. The panel's
-// selectors follow the reader through the book: the chapter and verse at the
-// top of the text are the panel's (see adoptFlowTop), so the chevrons step on
-// from there, and a chapter or verse picked in the book is just scrolled to.
+// While scrolling, the prose is the panel's whole book, chapter after chapter in
+// one paragraph, the way reading mode had it. The panel's own chapter shows at
+// once; every chapter of the book is fetched along with it (and for HEB/GRK
+// their words), and the whole book takes its place once all of it has come in.
+// Scrolling through it leaves the panel's selectors on the passage they were
+// set to; the chevrons step from the chapter being read (see
+// flowReadingChapter), a chapter or verse picked in the book is just scrolled
+// to, and the prose giving way to verse rows or a page puts the panel on the
+// verse being read (see settleTopVerse).
 
 // The book the scrolling prose shows, as fetched so far: each chapter's verses
 // by chapter, each chapter's words by "id:chapter" -- one book per panel, let go
@@ -1620,50 +1629,57 @@ function flowShowsWholeBook(panelState, content) {
 }
 
 // The panel's book as scrolling prose -- or its own chapter while the rest is
-// still coming in -- kept where the reader was across a re-render (a style pick,
-// the numbers toggle), or with the verse it was just sent to at the top.
+// still coming in; for HEB/GRK a stretch of it (see FLOW_WINDOW_WORDS) -- kept
+// where the reader was across a re-render (a style pick, the numbers toggle),
+// or with the verse it was just sent to at the top.
 function renderFlowScroll(panelState, elements, translationId) {
   const { content } = elements;
   const target = panelState.scrollTargetVerse ?? null;
+  // Where the reader is, to be kept through the redraw -- and, for HEB/GRK's
+  // stretch of the book, the chapters on screen it is to be laid out around.
+  const anchor = target == null ? captureFlowAnchor(content) : null;
+  const inView = target == null && flowShowsWholeBook(panelState, content) ? flowChaptersInView(content) : null;
   let sources = [];
   let whole = false;
+  let windowed = false;
   if (translationId) {
     const store = flowBookOf(panelState);
     // The panel's own chapter is in already.
     if (panelState.data && !store.data.has(panelState.chapter)) store.data.set(panelState.chapter, panelState.data);
     requestFlowBook(panelState, store, translationId);
-    const all = [];
-    let complete = true;
-    for (let chapter = 1; chapter <= manifest.books[panelState.book].chapters; chapter += 1) {
-      const source = flowChapterSource(panelState, store, translationId, chapter);
-      if (source) all.push(source);
-      else if (!flowChapterFailed(store, translationId, chapter)) complete = false;
-    }
-    whole = complete;
+    const book = flowBookSources(panelState, store, translationId);
+    whole = book.complete;
     if (whole) {
-      sources = all;
+      sources = book.all;
+      if (flowWindowed(translationId)) {
+        const first = target != null ? panelState.chapter : inView?.first ?? anchor?.chapter ?? panelState.chapter;
+        const last = target != null ? panelState.chapter : inView?.last ?? first;
+        sources = flowWindowOf(book.all, translationId, first, last);
+        windowed = sources.length < book.all.length;
+      }
     } else {
       const own = flowChapterSource(panelState, store, translationId, panelState.chapter);
       if (own) sources = [own];
     }
   }
   const key = flowScrollKey(panelState, translationId, whole);
-  // Sent to another verse of the whole book on screen (a chapter or verse
-  // picked, the chevrons, the history): only scrolled there.
-  if (target != null && whole && content.querySelector(":scope > .flow")?.dataset.key === key) {
+  // Sent to another verse of the book on screen (a chapter or verse picked,
+  // the chevrons, the history): only scrolled there.
+  if (target != null && whole && content.querySelector(":scope > .flow")?.dataset.key === key
+    && content.querySelector(`.flow-verse[data-chapter="${panelState.chapter}"][data-verse="${target}"]`)) {
     scrollFlowVerseToTop(panelState, panelState.chapter, target);
     panelState.scrollTargetVerse = null;
     return;
   }
-  const anchor = target == null ? captureFlowAnchor(content) : null;
   const flow = buildFlowContainer(panelState, translationId);
   flow.dataset.key = key;
-  const estimate = flowChapterEstimator(content, translationId);
+  if (windowed) {
+    flow.dataset.windowFirst = String(sources[0].chapter);
+    flow.dataset.windowLast = String(sources[sources.length - 1].chapter);
+  }
   for (const source of sources) {
     const block = buildFlowChapter(panelState, source, translationId);
-    if (!block) continue;
-    block.style.containIntrinsicSize = `auto ${estimate(source)}px`;
-    flow.append(block);
+    if (block) appendFlowChapter(flow, block);
   }
   content.replaceChildren(flow);
   if (target != null) {
@@ -1673,11 +1689,103 @@ function renderFlowScroll(panelState, elements, translationId) {
     scrollFlowVerseToTop(panelState, panelState.chapter, target);
     // Kept while the rest of the book is still coming in, to be scrolled to
     // again in it -- unless the reader scrolls on meanwhile (see
-    // scheduleFlowFollow).
+    // scheduleFlowScrollCheck).
     if (whole || !translationId) panelState.scrollTargetVerse = null;
   } else {
     restoreFlowAnchor(content, anchor);
   }
+}
+
+// Every chapter of the book the prose can lay out now, in order, and whether
+// that's all of them (a chapter that couldn't be fetched left out).
+function flowBookSources(panelState, store, translationId) {
+  const all = [];
+  let complete = true;
+  for (let chapter = 1; chapter <= manifest.books[panelState.book].chapters; chapter += 1) {
+    const source = flowChapterSource(panelState, store, translationId, chapter);
+    if (source) all.push(source);
+    else if (!flowChapterFailed(store, translationId, chapter)) complete = false;
+  }
+  return { all, complete };
+}
+
+// HEB/GRK's word blocks are many times the boxes a version's text is -- a whole
+// book of them, one paragraph, takes the better part of a second to lay out,
+// and again for any pick or mark changed -- so their prose holds a stretch of
+// the book around the chapters on screen, about this many words, laid out
+// again around them as the reader nears either end of it (see
+// keepFlowWindowAhead). A version's text holds the whole book.
+const FLOW_WINDOW_WORDS = 2400;
+
+function flowWindowed(translationId) {
+  return ORIGINAL_LANGUAGE_IDS.includes(translationId);
+}
+
+function flowSourceWords(source, translationId) {
+  let words = 0;
+  for (const [verse] of source.data.v) words += source.tokensFor(translationId, Number(verse))?.length ?? 0;
+  return words;
+}
+
+// The stretch of the book (of `sources`, in order) around the chapters on
+// screen, `first` to `last`: two chapters on either side of them, then one more
+// on each side in turn until about FLOW_WINDOW_WORDS words.
+function flowWindowOf(sources, translationId, first, last) {
+  if (!sources.length) return sources;
+  const at = (chapter) => {
+    const index = sources.findIndex((source) => source.chapter >= chapter);
+    return index < 0 ? sources.length - 1 : index;
+  };
+  let low = Math.max(0, at(first) - 2);
+  let high = Math.min(sources.length - 1, at(last) + 2);
+  let words = 0;
+  for (let index = low; index <= high; index += 1) words += flowSourceWords(sources[index], translationId);
+  while (words < FLOW_WINDOW_WORDS && (low > 0 || high < sources.length - 1)) {
+    if (high < sources.length - 1) {
+      high += 1;
+      words += flowSourceWords(sources[high], translationId);
+    }
+    if (words < FLOW_WINDOW_WORDS && low > 0) {
+      low -= 1;
+      words += flowSourceWords(sources[low], translationId);
+    }
+  }
+  return sources.slice(low, high + 1);
+}
+
+// The chapters on screen in the scrolling prose: the one being read at the top
+// and the one reaching the bottom edge.
+function flowChaptersInView(content) {
+  const first = flowTopRef(content)?.chapter;
+  if (first == null) return null;
+  const bottom = flowFirstVerseBelow(content, content.getBoundingClientRect().bottom - 2 * FLOW_TOP_SLACK);
+  const chapters = content.querySelectorAll(".flow-chapter");
+  const last = bottom ? Number(bottom.dataset.chapter) : Number(chapters[chapters.length - 1]?.dataset.chapter ?? first);
+  return { first, last: Math.max(first, last) };
+}
+
+// HEB/GRK's stretch of the book moved along as the reader nears either end of
+// it (within a screen and a half): laid out again around the chapters on
+// screen, the verse being read kept where it is -- when that would hold other
+// chapters than it does, so it never lays the same stretch out twice.
+function keepFlowWindowAhead(panelState, elements) {
+  const { content } = elements;
+  const flow = content.querySelector(":scope > .flow");
+  if (!flow?.dataset.windowFirst || !flowShowsWholeBook(panelState, content)) return;
+  const first = Number(flow.dataset.windowFirst);
+  const last = Number(flow.dataset.windowLast);
+  const margin = content.clientHeight * 1.5;
+  const nearTop = first > 1 && content.scrollTop < margin;
+  const nearBottom = last < manifest.books[panelState.book].chapters
+    && content.scrollHeight - content.scrollTop - content.clientHeight < margin;
+  if (!nearTop && !nearBottom) return;
+  const translationId = flowTranslationOf(panelState);
+  const store = panelState.flowBook;
+  const inView = flowChaptersInView(content);
+  if (!translationId || !store || !inView) return;
+  const wanted = flowWindowOf(flowBookSources(panelState, store, translationId).all, translationId, inView.first, inView.last);
+  if (!wanted.length || (wanted[0].chapter === first && wanted[wanted.length - 1].chapter === last)) return;
+  renderPanelBody(panelState);
 }
 
 // How much of a line must be below the top of the text box for it to count
@@ -1686,37 +1794,10 @@ function renderFlowScroll(panelState, elements, translationId) {
 // blank strip under its letters.
 const FLOW_TOP_SLACK = 8;
 
-// How tall a chapter's paragraph of the scrolling prose is likely to be, for
-// the room it holds until it is laid out (see .flow-chapter in styles.css) --
-// near enough that the scrollbar doesn't jump much as chapters come in: its
-// letters (or HEB/GRK's word blocks) over the lines of the text box's width.
-function flowChapterEstimator(content, translationId) {
-  if (!translationId) return () => 0;
-  const fontSize = state.fontSize || 16;
-  const width = Math.max(120, content.clientWidth - 40);
-  if (ORIGINAL_LANGUAGE_IDS.includes(translationId)) {
-    const perLine = Math.max(1, Math.floor(width / (fontSize * 5.2)));
-    const lineHeight = fontSize * 3.9 + 4;
-    return (source) => {
-      let words = 0;
-      for (const [verse] of source.data.v) words += source.tokensFor(translationId, Number(verse))?.length ?? 0;
-      return Math.round(Math.max(1, Math.ceil(words / perLine)) * lineHeight);
-    };
-  }
-  const charWidth = fontSize * (translationLanguage(translationId) === "ko" ? 0.98 : 0.47);
-  const lineHeight = fontSize * 1.9;
-  return (source) => {
-    let letters = 0;
-    for (const [, texts] of source.data.v) letters += (hasVerseText(texts[translationId]) ? texts[translationId].length : 0) + 4;
-    return Math.round(Math.max(1, Math.ceil((letters * charWidth) / width)) * lineHeight);
-  };
-}
-
 // The first of the prose's verses (in order) still showing below `top`. They
 // run down the text in order, so the ones above it are found by halving: over
-// the chapters' paragraphs first -- whose own boxes are there even for a
-// chapter not laid out yet (see .flow-chapter in styles.css), so finding the
-// right one lays out no other -- then over the verses of the one found.
+// the chapters first (each one's box reaching down to its last line), then over
+// the verses of the one found.
 function flowFirstVerseBelow(content, top) {
   const below = (element) => {
     const rects = element.getClientRects();
@@ -1730,8 +1811,8 @@ function flowFirstVerseBelow(content, top) {
     if (blocks[middle].getBoundingClientRect().bottom > top + FLOW_TOP_SLACK) high = middle;
     else low = middle + 1;
   }
-  // A paragraph's box reaches a little past its last line's letters, so the
-  // first verse below may be the next paragraph's first.
+  // A chapter's box reaches a little past its last line's letters, so the
+  // first verse below may be the next chapter's first.
   for (let index = low; index < blocks.length && index <= low + 1; index += 1) {
     const verses = blocks[index].querySelectorAll(".flow-verse");
     let first = 0;
@@ -1799,34 +1880,24 @@ function restoreFlowAnchor(content, anchor) {
   if (Math.abs(drift) > 1) content.scrollTop += drift;
 }
 
-// Brings the line a verse starts on to the top of the scrolling prose -- for a
-// chapter's first verse, which its number heads, the chapter's paragraph from
-// its top, standing as far down as the book's first chapter does at the very
-// top. Where the panel put itself is noted (see noteFlowPut): a scroll the
-// reader didn't make leaves the selectors on that verse (see
-// scheduleFlowFollow), even where the book's end keeps it from reaching the
-// top.
+// Brings the line a verse starts on to the top of the scrolling prose -- all
+// the way up for the text's very first verse. Where the panel put it is noted
+// (see noteFlowPut): until the reader scrolls on, the panel's verse is that
+// one, even where the book's end keeps it from reaching the top.
 function scrollFlowVerseToTop(panelState, chapter, verse) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
   const { content } = elements;
   const element = content.querySelector(`.flow-verse[data-chapter="${chapter}"][data-verse="${verse}"]`);
   if (!element) return;
-  const contentTop = content.getBoundingClientRect().top;
-  const block = element.closest(".flow-chapter");
-  if (element.querySelector(".flow-chapter-number") || !element.previousElementSibling) {
-    if (!block?.previousElementSibling) {
-      content.scrollTop = 0;
-    } else {
-      const padding = Number.parseFloat(getComputedStyle(block.parentElement).paddingTop) || 0;
-      content.scrollTop += block.getBoundingClientRect().top - contentTop - padding;
-    }
+  if (content.querySelector(".flow-verse") === element) {
+    content.scrollTop = 0;
   } else {
     const rect = element.getClientRects()[0];
     if (!rect) return;
     const word = element.querySelector(".interlinear-word")?.getBoundingClientRect();
     const top = Math.min(rect.top, word?.top ?? rect.top);
-    content.scrollTop += top - contentTop - 6;
+    content.scrollTop += top - content.getBoundingClientRect().top - 6;
   }
   noteFlowPut(panelState, content, chapter, verse);
 }
@@ -1862,28 +1933,43 @@ function flowStillWherePut(panelState) {
   return Math.abs(content.scrollTop - put.scrollTop) < 2;
 }
 
-// The scrolling prose scrolled by the reader: the panel follows, on the next
-// frame (once per frame however many scroll events come in).
-function scheduleFlowFollow(panelState) {
-  if (panelState.flowFollowScheduled) return;
-  panelState.flowFollowScheduled = true;
+// The scrolling prose scrolled, looked at on the next frame (once per frame
+// however many scroll events come in): once the reader has scrolled on from
+// where the panel put it, a verse the panel was still to be put on as the rest
+// of the book came in is let go of. The chevrons follow the chapter being read,
+// and HEB/GRK's stretch of the book moves along (see keepFlowWindowAhead); the
+// selectors stay as they were.
+function scheduleFlowScrollCheck(panelState) {
+  if (panelState.flowScrollCheckScheduled) return;
+  panelState.flowScrollCheckScheduled = true;
   requestAnimationFrame(() => {
-    panelState.flowFollowScheduled = false;
+    panelState.flowScrollCheckScheduled = false;
     const elements = panelElements.get(panelState.id);
     if (!elements || !isFlowing(panelState) || isPaging(panelState)) return;
-    if (flowStillWherePut(panelState)) return;
-    panelState.flowScrollPut = null;
-    // The reader has scrolled on: a verse the panel was still to be put on as
-    // the rest of the book came in is let go of.
-    panelState.scrollTargetVerse = null;
-    adoptFlowTop(panelState);
+    if (!flowStillWherePut(panelState)) {
+      panelState.flowScrollPut = null;
+      panelState.scrollTargetVerse = null;
+    }
+    updateChapterChevrons(panelState, elements);
+    keepFlowWindowAhead(panelState, elements);
   });
 }
 
-// Puts the panel on the verse at the top of the scrolling prose: its chapter
-// (with that chapter's verses) and verse, shown in its selectors, and the
-// current entry of its history -- a run of reading is one entry, as a run of
-// pages is (see syncPageHistory). Saved a moment after the reader stops.
+// The chapter being read: in the whole book of scrolling prose, the one at the
+// top of the text, unless it's still on the verse the panel was sent to (then
+// the selectors' chapter, which that is); elsewhere the panel's own chapter.
+function flowReadingChapter(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements || !isFlowing(panelState) || isPaging(panelState) || flowStillWherePut(panelState)) return panelState.chapter;
+  if (!flowShowsWholeBook(panelState, elements.content)) return panelState.chapter;
+  return flowTopRef(elements.content)?.chapter ?? panelState.chapter;
+}
+
+// Puts the panel on the verse at the top of the scrolling prose, as the prose
+// gives way to verse rows or a page (see settleTopVerse): its chapter (with that
+// chapter's verses) and verse, shown in its selectors, and the current entry of
+// its history -- a run of reading is one entry, as a run of pages is (see
+// syncPageHistory).
 function adoptFlowTop(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return false;
@@ -1903,8 +1989,7 @@ function adoptFlowTop(panelState) {
   else elements.verseCombo.setValue(panelState.verse);
   ensurePanelHistory(panelState);
   panelState.history[panelState.historyIndex] = currentPassage(panelState);
-  clearTimeout(panelState.flowSaveTimer);
-  panelState.flowSaveTimer = setTimeout(saveState, 400);
+  saveState();
   return true;
 }
 
@@ -2083,6 +2168,7 @@ function layoutFlowRun(panelState, frame, translationId, from, to) {
   const { book } = panelState;
   const lastChapter = manifest.books[book].chapters;
   frame.flow.replaceChildren();
+  frame.flow.classList.remove("flow--cut");
   let chapter = from.chapter;
   let start = { verse: from.verse, offset: from.offset };
   for (;;) {
@@ -2092,8 +2178,14 @@ function layoutFlowRun(panelState, frame, translationId, from, to) {
     keepPageSource(panelState, source);
     const end = to && to.chapter === chapter ? { verse: to.verse, offset: to.offset } : null;
     const block = translationId ? buildFlowChapter(panelState, source, translationId, start, end) : null;
-    if (block) frame.flow.append(block);
-    if (end) return { stop: to };
+    if (block) appendFlowChapter(frame.flow, block);
+    if (end) {
+      // Cut short where the page is set to end: its last line is a line of the
+      // paragraph as it runs on, set full width like the others (see
+      // .flow--cut).
+      frame.flow.classList.add("flow--cut");
+      return { stop: to };
+    }
     if (flowRunsPast(frame)) return {};
     if (chapter >= lastChapter) {
       const after = passageAfterChapter(book, chapter);
@@ -5670,8 +5762,9 @@ function createPanelElement(panelState) {
     // render keeping its verse in place -- is copied onto its stand-in
     // scrollbar.
     mirrorScrollProxy(panelState);
-    // The scrolling prose's selectors follow the reader (see adoptFlowTop).
-    if (isFlowing(panelState) && !isPaging(panelState)) scheduleFlowFollow(panelState);
+    // The scrolling prose's chevrons follow the chapter being read (see
+    // scheduleFlowScrollCheck).
+    if (isFlowing(panelState) && !isPaging(panelState)) scheduleFlowScrollCheck(panelState);
     const expected = groupScrollSyncTarget.get(id);
     if (expected != null && Math.abs(content.scrollTop - expected) < 1) {
       groupScrollSyncTarget.delete(id);
@@ -9560,15 +9653,25 @@ function updatePanelControls(panelState) {
     elements.next.disabled = Boolean(panelState.pagePending) || !panelState.pageInfo?.next;
     return;
   }
-  elements.previous.disabled = panelState.book === 0 && panelState.chapter === 1;
+  updateChapterChevrons(panelState, elements);
+}
+
+// The chapter chevrons, while scrolling: back stops at Genesis 1, forward at
+// Revelation's last chapter -- counted from the chapter being read, which in
+// the whole book of scrolling prose needn't be the selectors' (see
+// flowReadingChapter).
+function updateChapterChevrons(panelState, elements) {
+  if (isPaging(panelState)) return;
+  const chapter = flowReadingChapter(panelState);
+  elements.previous.disabled = panelState.book === 0 && chapter === 1;
   const finalBook = manifest.books.length - 1;
-  elements.next.disabled =
-    panelState.book === finalBook && panelState.chapter === manifest.books[finalBook].chapters;
+  elements.next.disabled = panelState.book === finalBook && chapter === manifest.books[finalBook].chapters;
 }
 
 function navigateChapter(panelState, direction) {
-  let { book, chapter } = panelState;
-  chapter += direction;
+  const reading = flowReadingChapter(panelState);
+  let { book } = panelState;
+  let chapter = reading + direction;
   if (chapter < 1 && book > 0) {
     book -= 1;
     chapter = manifest.books[book].chapters;
@@ -9576,7 +9679,7 @@ function navigateChapter(panelState, direction) {
     book += 1;
     chapter = 1;
   }
-  if (book === panelState.book && chapter === panelState.chapter) return;
+  if (book === panelState.book && (chapter < 1 || chapter > manifest.books[book].chapters)) return;
   goToPassage(panelState, { book, chapter, verse: 1 }, { record: true });
 }
 

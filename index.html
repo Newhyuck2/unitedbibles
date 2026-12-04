@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-92" />
+    <meta name="asset-version" content="20261001-93" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-92" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-93" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1538,14 +1538,15 @@
                       <path d="M9.5 5h10M9.5 12h10M9.5 19h10"></path>
                     </svg>
                   </button>
+                  <!-- Translation names shown or hidden: a list like the
+                       numbers icon beside it -- the same rows -- with a solid
+                       square, about a digit's size, in place of each number. -->
                   <button class="panel-translation-name-toggle" type="button" role="menuitem" aria-label="Show translation names" aria-pressed="true">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="5" cy="6" r="1.7"></circle>
-                      <path d="M9.5 6h10" stroke-linecap="round"></path>
-                      <circle cx="5" cy="12" r="1.7"></circle>
-                      <path d="M9.5 12h10" stroke-linecap="round"></path>
-                      <circle cx="5" cy="18" r="1.7"></circle>
-                      <path d="M9.5 18h10" stroke-linecap="round"></path>
+                      <rect x="2.7" y="2.7" width="4.6" height="4.6" rx="0.5"></rect>
+                      <rect x="2.7" y="9.7" width="4.6" height="4.6" rx="0.5"></rect>
+                      <rect x="2.7" y="16.7" width="4.6" height="4.6" rx="0.5"></rect>
+                      <path d="M9.5 5h10M9.5 12h10M9.5 19h10" stroke-linecap="round"></path>
                     </svg>
                   </button>
                   <button class="panel-link-mode-toggle" type="button" role="menuitem" aria-label="Link panel" aria-pressed="false">
@@ -1765,6 +1766,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-92"></script>
+    <script type="module" src="./app.js?v=20261001-93"></script>
   </body>
 </html>
