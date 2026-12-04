@@ -1544,10 +1544,10 @@ function renderFlow(panelState, elements) {
 // once; every chapter of the book is fetched along with it (and for HEB/GRK
 // their words), and the whole book takes its place once all of it has come in.
 // Scrolling through it leaves the panel's selectors on the passage they were
-// set to; the chevrons step from the chapter being read (see
-// flowReadingChapter), a chapter or verse picked in the book is just scrolled
-// to, and the prose giving way to verse rows or a page puts the panel on the
-// verse being read (see settleTopVerse).
+// set to; the chevrons go to the book before or after (see navigateBook), a
+// chapter or verse picked in the book is just scrolled to, and the prose giving
+// way to verse rows or a page puts the panel on the verse being read (see
+// settleTopVerse).
 
 // The book the scrolling prose shows, as fetched so far: each chapter's verses
 // by chapter, each chapter's words by "id:chapter" -- one book per panel, let go
@@ -1682,6 +1682,7 @@ function renderFlowScroll(panelState, elements, translationId) {
     if (block) appendFlowChapter(flow, block);
   }
   content.replaceChildren(flow);
+  syncFlowScrollbarRoom(content);
   if (target != null) {
     // Where the new text leaves the scroll is the panel's doing too, should
     // the verse not be there yet to scroll to.
@@ -1694,6 +1695,15 @@ function renderFlowScroll(panelState, elements, translationId) {
   } else {
     restoreFlowAnchor(content, anchor);
   }
+}
+
+// The room the text box's scrollbar takes on the right -- none where
+// scrollbars lie over the text instead (phones, tablets) -- for the scrolling
+// prose to take off its right margin (see .panel-content > .flow), so its text
+// stands as far from the panel's right edge as from its left.
+function syncFlowScrollbarRoom(content) {
+  const room = `${Math.max(0, content.offsetWidth - content.clientWidth)}px`;
+  if (content.style.getPropertyValue("--flow-scrollbar") !== room) content.style.setProperty("--flow-scrollbar", room);
 }
 
 // Every chapter of the book the prose can lay out now, in order, and whether
@@ -1936,9 +1946,8 @@ function flowStillWherePut(panelState) {
 // The scrolling prose scrolled, looked at on the next frame (once per frame
 // however many scroll events come in): once the reader has scrolled on from
 // where the panel put it, a verse the panel was still to be put on as the rest
-// of the book came in is let go of. The chevrons follow the chapter being read,
-// and HEB/GRK's stretch of the book moves along (see keepFlowWindowAhead); the
-// selectors stay as they were.
+// of the book came in is let go of, and HEB/GRK's stretch of the book moves
+// along (see keepFlowWindowAhead); the selectors stay as they were.
 function scheduleFlowScrollCheck(panelState) {
   if (panelState.flowScrollCheckScheduled) return;
   panelState.flowScrollCheckScheduled = true;
@@ -1950,19 +1959,8 @@ function scheduleFlowScrollCheck(panelState) {
       panelState.flowScrollPut = null;
       panelState.scrollTargetVerse = null;
     }
-    updateChapterChevrons(panelState, elements);
     keepFlowWindowAhead(panelState, elements);
   });
-}
-
-// The chapter being read: in the whole book of scrolling prose, the one at the
-// top of the text, unless it's still on the verse the panel was sent to (then
-// the selectors' chapter, which that is); elsewhere the panel's own chapter.
-function flowReadingChapter(panelState) {
-  const elements = panelElements.get(panelState.id);
-  if (!elements || !isFlowing(panelState) || isPaging(panelState) || flowStillWherePut(panelState)) return panelState.chapter;
-  if (!flowShowsWholeBook(panelState, elements.content)) return panelState.chapter;
-  return flowTopRef(elements.content)?.chapter ?? panelState.chapter;
 }
 
 // Puts the panel on the verse at the top of the scrolling prose, as the prose
@@ -2048,8 +2046,8 @@ function flowPageTop(panelState) {
 }
 
 // A page's box, put into the text box in place of whatever was there: as tall
-// as the page's room, cut into one or two columns with a gutter (and a hairline
-// down it) between them, the prose's wrapper inside.
+// as the page's room, cut into one or two columns with a gutter between them,
+// the prose's wrapper inside.
 function buildFlowPageFrame(panelState, content, metrics, columnCount, translationId) {
   const wrap = document.createElement("div");
   wrap.className = "flow-page-wrap";
@@ -2062,7 +2060,9 @@ function buildFlowPageFrame(panelState, content, metrics, columnCount, translati
   content.replaceChildren(wrap);
   const padding = Number.parseFloat(getComputedStyle(wrap).paddingTop) || 0;
   page.style.height = `${Math.max(0, metrics.limit - padding)}px`;
-  return { page, flow, columnCount, pitch: (page.clientWidth + PAGE_COLUMN_GAP) / columnCount };
+  // The gutter between columns (see .flow-page): twice the page's side margin.
+  const gap = Number.parseFloat(getComputedStyle(page).columnGap) || 0;
+  return { page, flow, columnCount, pitch: (page.clientWidth + gap) / columnCount };
 }
 
 // The left edge of a page's column `column` (0 the first), less a pixel's slack.
@@ -4105,7 +4105,9 @@ function setupDialogTranslationControl({
   // When it says so (a panel showing prose -- see isFlowing), a pick takes the
   // place of the one version in the row, closes the menu, and STR/TSK aren't
   // offered: the prose shows one version, and has no pane for a study tool.
+  // onSinglePick hears of every such pick.
   singleSelect,
+  onSinglePick,
 }) {
   let suppressClickUntil = 0;
   let openedByTouchPress = false;
@@ -4216,6 +4218,7 @@ function setupDialogTranslationControl({
       close();
       render();
       onChange?.();
+      onSinglePick?.();
       return;
     }
     const order = [...getOrder()];
@@ -5588,8 +5591,13 @@ function createPanelElement(panelState) {
     getOriginalLanguageTestament: () => testamentForBook(panelState.book),
     showStudyTools: true,
     // The prose shows one version (see enterFlowChips): its picker takes one at
-    // a time then, in place of the one shown, and offers no STR/TSK.
+    // a time then, in place of the one shown, and offers no STR/TSK -- and the
+    // settings popup, left open as verse division went off, closes with the
+    // pick.
     singleSelect: () => isFlowing(panelState),
+    onSinglePick: () => {
+      if (openPanelMoreMenuId === panelState.id) closePanelMoreMenu();
+    },
     // HEB/GRK's own show/hide toggle (see toggleTranslationChip) reads as
     // "dim" here too, same chip-dimmed fade already shown while a study
     // tool is active alongside it (dimmedTranslations) -- two independent
@@ -5638,14 +5646,13 @@ function createPanelElement(panelState) {
     suggestions: strongsNavSuggestions,
     searchButton: strongsNavSearchButton,
   });
-  // The verse-division and link icons close the popup first, same as the
-  // app-level "..." menu's own items already do (see panelOptionsHighlightButton
-  // and its siblings) -- a mode-entering click (verse division going off opens
-  // the version picker; link-picking) leaving a stray popup sitting open over
-  // the changed screen would read as broken. The layout pair, the numbers icon and
-  // the name toggle are the other kind: each
-  // only flips a display preference of this panel, applied on the spot, so
-  // they leave the popup open (showing its new state in it) -- trying the
+  // The link icon closes the popup first, same as the app-level "..." menu's
+  // own items already do (see panelOptionsHighlightButton and its siblings) --
+  // a mode-entering click (link-picking) leaving a stray popup sitting open
+  // over the changed screen would read as broken. The layout pair, the page,
+  // verse-division and numbers icons and the name toggle are the other kind:
+  // each only flips a display preference of this panel, applied on the spot,
+  // so they leave the popup open (showing its new state in it) -- trying the
   // other layout, or hiding and showing the names again, doesn't mean
   // reopening the popup each time, the same way the version chips' own
   // style popup stays open through its picks. An outside press or Escape
@@ -5665,10 +5672,11 @@ function createPanelElement(panelState) {
     if (!pageModeControlEl.contains(event.target)) cancelPageModeChoice(panelState);
   }, true);
   numberingToggle.addEventListener("click", () => toggleVerseNumbers(panelState));
-  verseDivisionToggleEl.addEventListener("click", () => {
-    closePanelMoreMenu();
-    setVerseDivision(panelState, !panelState.verseDivision);
-  });
+  // Verse division leaves the popup open both ways. Going off, the version
+  // picker may open on the chip row to choose the prose's version: picking one
+  // there closes the popup too (see onSinglePick); with the panel's one version
+  // shown at once, the popup stays until a press elsewhere.
+  verseDivisionToggleEl.addEventListener("click", () => setVerseDivision(panelState, !panelState.verseDivision));
   linkModeToggleEl.addEventListener("click", () => {
     closePanelMoreMenu();
     toggleLinkMode(panelState);
@@ -5791,13 +5799,17 @@ function createPanelElement(panelState) {
       syncGroupScroll(panelState, content.scrollTop);
     }
   });
-  // The chevrons step chapters -- or, in page mode, turn pages (see turnPage).
+  // The chevrons step chapters -- books in the scrolling prose, which shows a
+  // whole book (see navigateBook) -- or, in page mode, turn pages (see
+  // turnPage).
   previous.addEventListener("click", () => {
     if (isPaging(panelState)) turnPage(panelState, -1);
+    else if (isFlowing(panelState)) navigateBook(panelState, -1);
     else navigateChapter(panelState, -1);
   });
   next.addEventListener("click", () => {
     if (isPaging(panelState)) turnPage(panelState, 1);
+    else if (isFlowing(panelState)) navigateBook(panelState, 1);
     else navigateChapter(panelState, 1);
   });
   setupPanelResize(panel, resizeHandle, panelState);
@@ -8955,8 +8967,7 @@ function pageMetrics(content) {
 }
 
 // A page's frame, put into the text box in place of whatever was there: one
-// column, or two with a gutter (and a hairline down its middle) between them,
-// as tall as the page's room so that hairline runs its whole height.
+// column, or two with a gutter between them, as tall as the page's room.
 function buildPageSpread(content, count, metrics) {
   const element = document.createElement("div");
   element.className = "page-spread";
@@ -9643,9 +9654,9 @@ function updatePanelControls(panelState) {
   // In page mode the chevrons turn pages (see turnPage): back stops at a page
   // opening on Genesis 1:1, forward at the page holding Revelation's last verse.
   const paging = isPaging(panelState);
-  elements.previous.setAttribute("aria-label", paging ? "Previous page" : "Previous chapter");
-  elements.next.setAttribute("aria-label", paging ? "Next page" : "Next chapter");
   if (paging) {
+    elements.previous.setAttribute("aria-label", "Previous page");
+    elements.next.setAttribute("aria-label", "Next page");
     // Both wait while the page is still waiting for a chapter (see renderPage).
     const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
     elements.previous.disabled = Boolean(panelState.pagePending)
@@ -9656,22 +9667,27 @@ function updatePanelControls(panelState) {
   updateChapterChevrons(panelState, elements);
 }
 
-// The chapter chevrons, while scrolling: back stops at Genesis 1, forward at
-// Revelation's last chapter -- counted from the chapter being read, which in
-// the whole book of scrolling prose needn't be the selectors' (see
-// flowReadingChapter).
+// The chevrons while scrolling: verse rows step chapters, back stopping at
+// Genesis 1 and forward at Revelation's last chapter; the prose, a whole book,
+// steps books (see navigateBook), from Genesis to Revelation.
 function updateChapterChevrons(panelState, elements) {
   if (isPaging(panelState)) return;
-  const chapter = flowReadingChapter(panelState);
-  elements.previous.disabled = panelState.book === 0 && chapter === 1;
+  const flowing = isFlowing(panelState);
+  elements.previous.setAttribute("aria-label", flowing ? "Previous book" : "Previous chapter");
+  elements.next.setAttribute("aria-label", flowing ? "Next book" : "Next chapter");
   const finalBook = manifest.books.length - 1;
-  elements.next.disabled = panelState.book === finalBook && chapter === manifest.books[finalBook].chapters;
+  if (flowing) {
+    elements.previous.disabled = panelState.book === 0;
+    elements.next.disabled = panelState.book === finalBook;
+    return;
+  }
+  elements.previous.disabled = panelState.book === 0 && panelState.chapter === 1;
+  elements.next.disabled = panelState.book === finalBook && panelState.chapter === manifest.books[finalBook].chapters;
 }
 
 function navigateChapter(panelState, direction) {
-  const reading = flowReadingChapter(panelState);
-  let { book } = panelState;
-  let chapter = reading + direction;
+  let { book, chapter } = panelState;
+  chapter += direction;
   if (chapter < 1 && book > 0) {
     book -= 1;
     chapter = manifest.books[book].chapters;
@@ -9679,8 +9695,15 @@ function navigateChapter(panelState, direction) {
     book += 1;
     chapter = 1;
   }
-  if (book === panelState.book && (chapter < 1 || chapter > manifest.books[book].chapters)) return;
+  if (book === panelState.book && chapter === panelState.chapter) return;
   goToPassage(panelState, { book, chapter, verse: 1 }, { record: true });
+}
+
+// The scrolling prose's chevrons: the book before or after, from its start.
+function navigateBook(panelState, direction) {
+  const book = panelState.book + direction;
+  if (book < 0 || book >= manifest.books.length) return;
+  goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
 }
 
 // state.fontSize is the actual CSS pixel size (unchanged, so the rendered

@@ -6805,12 +6805,12 @@ body * {
 }
 
 /* A page's frame (see buildPageSpread): one column, or two side by side with
-   a 25px gutter between them (PAGE_COLUMN_GAP in app.js) and a hairline down
-   its middle, the right column going on where the left one ends. The frame is
-   as tall as the page's room (set inline), so that hairline runs its whole
-   height. Each column is laid out like the panel itself would be, only
-   narrower: its verse rows keep their own padding, number gutter and
-   dividers, and its first row drops its top divider (the first-child rules). */
+   a 25px gutter between them (PAGE_COLUMN_GAP in app.js), no line down it, the
+   right column going on where the left one ends. The frame is as tall as the
+   page's room (set inline). Each column is laid out like the panel itself
+   would be, only narrower: its verse rows keep their own padding, number
+   gutter and dividers, and its first row drops its top divider (the
+   first-child rules). */
 .page-spread {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -6820,7 +6820,6 @@ body * {
 .page-spread--two {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: 25px;
-  background: linear-gradient(var(--hairline), var(--hairline)) center top / 1px 100% no-repeat;
 }
 
 .page-column {
@@ -8387,9 +8386,12 @@ body * {
 }
 
 /* The scrolling prose's margins (a page's are its wrapper's, see
-   .flow-page-wrap). */
+   .flow-page-wrap): 20px, the right one less the room the text box's
+   scrollbar takes there (--flow-scrollbar, set by syncFlowScrollbarRoom in
+   app.js), so the text is as far from the panel's right edge as from its
+   left. */
 .panel-content > .flow {
-  padding: 12px 20px 0;
+  padding: 12px max(0px, calc(20px - var(--flow-scrollbar, 0px))) 0 20px;
 }
 
 /* A page cut short where it was set to end (see layoutFlowRun in app.js): its
@@ -8480,12 +8482,14 @@ body * {
 
 /* A page of prose (see buildFlowPageFrame in app.js): margins like the
    scrolling prose's, then a box as tall as the page's room, cut into CSS
-   columns -- one, or two with a 25px gutter (PAGE_COLUMN_GAP) and a hairline
-   down it -- which the browser fills line by line, a paragraph running on
-   from one column into the next. What runs on past them goes into further
-   columns to the right, clipped out of sight. Every line of a column is
-   filled: none is held back to keep a paragraph's first or last lines
-   together. */
+   columns -- one, or two -- which the browser fills line by line, a paragraph
+   running on from one column into the next. Two columns have a gutter twice
+   the page's side margin, and one pixel over (the page's edge is a line), so
+   each column's text stands as far from the middle of the panel as the panel's
+   edges stand from the text; no line is drawn in it. What runs on past the
+   columns goes into further columns to the right, clipped out of sight. Every
+   line of a column is filled: none is held back to keep a paragraph's first
+   or last lines together. */
 .flow-page-wrap {
   padding: 10px 20px 0;
 }
@@ -8494,7 +8498,7 @@ body * {
   overflow: hidden;
   overflow: clip;
   column-count: 1;
-  column-gap: 25px;
+  column-gap: 41px;
   column-fill: auto;
   orphans: 1;
   widows: 1;
@@ -8502,7 +8506,6 @@ body * {
 
 .flow-page--two {
   column-count: 2;
-  column-rule: 1px solid var(--hairline);
 }
 
 /* The "#" icon off in the divided view: no verse numbers (nor a bookmark's
