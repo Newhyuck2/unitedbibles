@@ -6530,7 +6530,9 @@ body * {
 
 /* The settings gear: drawn like the popup's own icons (see the shared rule
    below) -- 20px, a stroke of the button's own color (var(--muted), matching
-   every other panel-header icon). */
+   every other panel-header icon). The gear itself (six teeth, see index.html)
+   spans 16.4 of the box's 24 units, a little less than the popup's icons: a
+   round shape toothed all round looks bigger than a square one as wide. */
 .panel-more-toggle svg {
   display: block;
   width: 20px;
@@ -6689,6 +6691,14 @@ body * {
   stroke: currentColor;
   stroke-linecap: round;
   stroke-width: 1.7;
+}
+
+/* The link icon's two panels are wider than a 24-unit square holds (see
+   index.html): its box is 28 units wide, drawn at the same 20px per 24 units
+   as the icons beside it, so its lines keep their weight and its panels the
+   verse-division icon's height. */
+.panel-link-mode-toggle svg {
+  width: calc(20px * 28 / 24);
 }
 
 .panel-reading-mode-toggle.selected,
