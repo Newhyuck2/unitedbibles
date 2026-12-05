@@ -8483,19 +8483,17 @@ body * {
 }
 
 /* A verse's number and its note's icon right after it (see buildFlowVerse)
-   never part at the end of a line. The icon stands right of the number, at
-   its height, a size between the number's and the text's. */
+   never part at the end of a line. The icon stands a space's width after the
+   number, and sits on the line as the text's letters do: the text's size, on
+   its baseline, as tall as a capital (the size and place .translation-note-
+   marker gives it, as at the start of a row's text). */
 .flow-verse-lead {
   white-space: nowrap;
 }
 
-.flow-note-icon {
-  position: relative;
-  top: -0.32em;
-  width: 0.86em;
-  height: 0.86em;
-  margin-left: 0.14em;
-  vertical-align: baseline;
+/* (Two classes: .translation-note-marker's own margin: 0 comes later.) */
+.flow-verse-lead > .flow-note-icon {
+  margin-inline-start: 0.3em;
 }
 
 /* The "#" icon off: no chapter or verse numbers (see toggleVerseNumbers) --
@@ -8507,8 +8505,8 @@ body * {
   display: none;
 }
 
-.verse-numbers-hidden .flow-note-icon {
-  margin-left: 0;
+.verse-numbers-hidden .flow-verse-lead > .flow-note-icon {
+  margin-inline-start: 0;
 }
 
 /* Verses of the prose are picked as rows are (see syncFlowSelection in

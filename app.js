@@ -10122,7 +10122,10 @@ async function openCopyDialog(panelState) {
   if (!refs.length) return;
   copyPanelState = panelState;
   copyStatus.textContent = "";
-  setCopyReadingModeOn(false);
+  // Verses picked in the prose (verse division off) are copied as prose to
+  // begin with: the window's verse-division icon starts off there, and lit for
+  // verses picked in rows.
+  setCopyReadingModeOn(isFlowing(panelState));
   // Offer the translations currently shown in this panel, in their reading
   // order -- HEB, GRK and LXX among them, copied as just the verse's original
   // words (see buildCopyText). Whatever the panel has hidden (chip faded)
@@ -16862,7 +16865,8 @@ for (const option of copyNumberingOptions) {
 
 // Reading mode for the copy: the passage as continuous prose. Its icon is the
 // panel popup's verse-division icon, lit while verse division is on -- reading
-// mode off, the default. Turning reading mode on (the icon going off) swaps
+// mode off, the default, except for verses picked in the prose, which open it
+// on (see openCopyDialog). Turning reading mode on (the icon going off) swaps
 // the "Order" fieldset's own verse/version buttons for text-only/text-with-
 // numbers ones (see copySelectedVerses' matching branch) -- continuous prose
 // has no verse-by-verse interleaving to choose, so there's nothing left for
