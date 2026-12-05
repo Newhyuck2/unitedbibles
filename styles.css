@@ -1252,7 +1252,8 @@ input:focus {
   color: var(--accent);
   font-family: Georgia, serif;
   font-size: 13px;
-  font-weight: 800;
+  /* As bold as the prose's verse numbers (see .flow-verse-number). */
+  font-weight: 700;
 }
 
 .translation-line + .translation-line {
