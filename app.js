@@ -1068,12 +1068,6 @@ function sanitizeState() {
       // verse division off and linking do (see pageModeEligible): a linked save
       // keeps its link.
       const pageMode = linkGroupId != null || !panel.pageMode ? 0 : panel.pageMode === 2 ? 2 : 1;
-      // Where the selectors were left as pages turned (see shownPassage) --
-      // only while page mode is on.
-      const hold = panel.selectorHold;
-      const selectorHold = pageMode && hold && typeof hold === "object"
-        ? normalizePassage(hold.book, hold.chapter, hold.verse)
-        : null;
       // Defaults true (shown) for both a fresh panel and an older save from
       // before this toggle existed -- explicit false is the only way to
       // end up hidden, matching the toggle's own default-on state (see the
@@ -1100,7 +1094,6 @@ function sanitizeState() {
         verseNumbers,
         dividedChips,
         pageMode,
-        selectorHold,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1155,7 +1148,6 @@ function saveState() {
         verseNumbers,
         dividedChips,
         pageMode,
-        selectorHold,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1181,8 +1173,6 @@ function saveState() {
         // enterFlowChips), less the runtime-only snapshot a study tool keeps.
         dividedChips: dividedChips ? { ...dividedChips, preStudyToolDimmed: null } : null,
         pageMode,
-        // Where the selectors were left as pages turned (see shownPassage).
-        selectorHold: pageMode ? selectorHold ?? null : null,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1976,8 +1966,7 @@ function scheduleFlowScrollCheck(panelState) {
 // Puts the panel on the verse at the top of the scrolling prose, as the prose
 // gives way to verse rows or a page (see settleTopVerse): its chapter (with that
 // chapter's verses) and verse, shown in its selectors, and the current entry of
-// its history -- a run of reading is one entry, as a run of pages is (see
-// syncPageHistory).
+// its history -- a run of reading is one entry (see syncPageHistory).
 function adoptFlowTop(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return false;
@@ -2428,7 +2417,7 @@ async function turnFlowPage(panelState, direction) {
     if (known) trail.forward.pop();
     else trail.forward = [];
     if (leaving) trail.back.push(leaving);
-    await goToPassage(panelState, next, { record: false, page: { offset: next.offset, end: known ? remembered.end : null } });
+    await goToPassage(panelState, next, { record: true, page: { offset: next.offset, end: known ? remembered.end : null } });
     return;
   }
   const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
@@ -2441,13 +2430,13 @@ async function turnFlowPage(panelState, direction) {
   else trail.back = [];
   if (leaving) trail.forward.push(leaving);
   if (known) {
-    await goToPassage(panelState, remembered.top, { record: false, page: { offset: remembered.top.offset, end, mustReach: true } });
+    await goToPassage(panelState, remembered.top, { record: true, page: { offset: remembered.top.offset, end, mustReach: true } });
     return;
   }
   // Found back from `end` once the chapter it ends in is in (see renderFlowPage).
   const chapter = Number.isFinite(end.chapter) ? end.chapter : manifest.books[end.book].chapters;
   const verse = Number.isFinite(end.chapter) ? end.verse : 1;
-  await goToPassage(panelState, { book: end.book, chapter, verse }, { record: false, page: { end, backward: true } });
+  await goToPassage(panelState, { book: end.book, chapter, verse }, { record: true, page: { end, backward: true } });
 }
 
 // Shared by buildReadingStyleCopyText below (the copy dialog's reading-mode
@@ -5346,36 +5335,6 @@ function verseItems(panelState) {
   return verses.map((verse) => ({ value: verse, label: String(verse) }));
 }
 
-// The verses the verse selector offers for the passage it shows (see
-// shownPassage): the panel's own chapter's (ownItems), or -- held on another
-// chapter while pages turn -- that chapter's, from the chapters at hand or
-// fetched, with just the held verse offered until it is in.
-function shownVerseItems(panelState, shown, ownItems) {
-  if (shown.book === panelState.book && shown.chapter === panelState.chapter) return ownItems;
-  const key = `${shown.book}:${shown.chapter}`;
-  const data = chapterCache.get(key)
-    ?? panelState.pageSources?.get(key)?.data
-    ?? (panelState.heldChapter?.key === key ? panelState.heldChapter.data : null);
-  if (data) {
-    return data.v.map(([verse]) => Number(verse)).filter(Number.isFinite)
-      .map((verse) => ({ value: verse, label: String(verse) }));
-  }
-  if (panelState.heldChapterFetch !== key) {
-    panelState.heldChapterFetch = key;
-    getChapter(shown.book, shown.chapter)
-      .then((fetched) => {
-        panelState.heldChapter = { key, data: fetched };
-        const now = shownPassage(panelState);
-        if (now.book === shown.book && now.chapter === shown.chapter) updatePanelControls(panelState);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (panelState.heldChapterFetch === key) panelState.heldChapterFetch = null;
-      });
-  }
-  return [{ value: shown.verse, label: String(shown.verse) }];
-}
-
 function normalizePassage(book, chapter, verse = 1) {
   const normalizedBook = Math.max(0, Math.min(Number(book) || 0, manifest.books.length - 1));
   const normalizedChapter = Math.max(
@@ -5397,19 +5356,6 @@ function currentPassage(panelState) {
   return normalizePassage(panelState.book, panelState.chapter, panelState.verse);
 }
 
-// The passage the panel's book/chapter/verse selectors show: the panel's own,
-// except in page mode once pages have been turned -- turning a page moves the
-// page on but leaves the selectors on the passage they were set to (the
-// selectorHold goToPassage keeps), as scrolling the prose leaves them (see
-// renderFlowScroll). Any other move of the panel takes them along again, and
-// page mode going off hands them the page's first verse, which the scrolling
-// text then opens on (see setPageMode). The panel's TSK view goes by them (see
-// tskPassageOf), and a panel added next to this one starts from them (see
-// addPanel).
-function shownPassage(panelState) {
-  return (panelState.pageMode && panelState.selectorHold) || currentPassage(panelState);
-}
-
 function ensurePanelHistory(panelState) {
   if (!Array.isArray(panelState.history) || !panelState.history.length) {
     panelState.history = [currentPassage(panelState)];
@@ -5421,9 +5367,12 @@ function ensurePanelHistory(panelState) {
   );
 }
 
-function recordPanelHistory(panelState, passage = currentPassage(panelState)) {
+// `force` puts the passage in even when the current entry already holds it --
+// for a page turned, which is a step of its own wherever it starts (see
+// goToPassage).
+function recordPanelHistory(panelState, passage = currentPassage(panelState), { force = false } = {}) {
   ensurePanelHistory(panelState);
-  if (samePassage(panelState.history[panelState.historyIndex], passage)) return;
+  if (!force && samePassage(panelState.history[panelState.historyIndex], passage)) return;
   // The passage a fresh/reset panel starts on isn't a real visited stop —
   // replace it in place instead of recording a back-target for it, but only
   // for this first navigation; after that history behaves normally.
@@ -5594,15 +5543,11 @@ function createPanelElement(panelState) {
     en: book.en,
     testament: index < 39 ? "old" : "new",
   }));
-  // The selectors show the panel's passage -- or, in page mode, the one they
-  // were left on as pages turned (see shownPassage) -- and a chapter or verse
-  // picked goes with the book (and chapter) they show.
-  const shownAtStart = shownPassage(panelState);
   const bookCombo = setupCombobox({
     input: bookInput,
     menu: fragment.querySelector(".book-combo .combo-menu"),
     items: bookItems,
-    selectedValue: shownAtStart.book,
+    selectedValue: panelState.book,
     matches: matchesBook,
     onSelect: (book) => {
       goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
@@ -5611,22 +5556,25 @@ function createPanelElement(panelState) {
   const chapterCombo = setupCombobox({
     input: chapterInput,
     menu: fragment.querySelector(".chapter-combo .combo-menu"),
-    items: chapterItems(shownAtStart.book),
-    selectedValue: shownAtStart.chapter,
+    items: chapterItems(panelState.book),
+    selectedValue: panelState.chapter,
     matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
     onSelect: (chapter) => {
-      goToPassage(panelState, { book: shownPassage(panelState).book, chapter, verse: 1 }, { record: true });
+      goToPassage(panelState, { book: panelState.book, chapter, verse: 1 }, { record: true });
     },
   });
   const verseCombo = setupCombobox({
     input: verseInput,
     menu: fragment.querySelector(".verse-combo .combo-menu"),
-    items: [{ value: shownAtStart.verse, label: String(shownAtStart.verse) }],
-    selectedValue: shownAtStart.verse,
+    items: [{ value: panelState.verse, label: String(panelState.verse) }],
+    selectedValue: panelState.verse,
     matches: (item, query) => !query.trim() || item.label.startsWith(query.trim()),
     onSelect: (verse) => {
-      const { book, chapter } = shownPassage(panelState);
-      goToPassage(panelState, { book, chapter, verse }, { record: true });
+      goToPassage(
+        panelState,
+        { book: panelState.book, chapter: panelState.chapter, verse },
+        { record: true },
+      );
     },
   });
   setupHorizontalDragScrollbar({
@@ -6046,13 +5994,10 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
     }
   }
   source ??= state.panels.at(-1);
-  // The passage that panel's selectors show -- in page mode, where they were
-  // left as its pages turned (see shownPassage).
-  const from = source ? shownPassage(source) : null;
   const panelState = {
-    book: from?.book ?? 0,
-    chapter: from?.chapter ?? 1,
-    verse: from?.verse ?? 1,
+    book: source?.book ?? 0,
+    chapter: source?.chapter ?? 1,
+    verse: source?.verse ?? 1,
     width: source?.width ?? null,
     ...inheritedTranslationSettings(source),
     activeStudyTool: null,
@@ -7015,18 +6960,13 @@ let syncingGroupNavigation = false;
 async function goToPassage(panelState, passage, { record = true, page = null } = {}) {
   const target = normalizePassage(passage.book, passage.chapter, passage.verse);
   const chapterChanged = panelState.book !== target.book || panelState.chapter !== target.chapter || !panelState.data;
-  // A page turned (only turnPage passes `page`) moves the page, not the
-  // selectors: they stay on the passage they showed before the run of pages
-  // turned began (see shownPassage). Any other move takes them along.
-  panelState.selectorHold = page ? (panelState.selectorHold ?? currentPassage(panelState)) : null;
   panelState.book = target.book;
   panelState.chapter = target.chapter;
   panelState.verse = target.verse;
   // Moving the panel itself is what hands its TSK view back to the passage the
   // panel is on: whatever a cross-reference link or a verse click had pointed TSK
-  // at instead (see tskPassageOf) is let go of. A page turned leaves it, as it
-  // leaves the selectors TSK otherwise goes by.
-  if (!page) panelState.tskPassage = null;
+  // at instead (see tskPassageOf) is let go of.
+  panelState.tskPassage = null;
   // In page mode the page starts at the passage. Only a page turn (see
   // turnPage) passes `page`: where the page ends, if it is to end somewhere
   // set, and how to find its start then; every other move starts a fresh run
@@ -7041,6 +6981,15 @@ async function goToPassage(panelState, passage, { record = true, page = null } =
   panelState.pageFetchFailed = null;
   panelState.flowBook?.failed.clear();
   saveState();
+  // A page turned is a stop of its own in the history, so back and forward
+  // step through the pages turned (see turnPage). It goes in before the page is
+  // laid out: a page found backwards only then settles where it starts, and
+  // puts its start in that same entry (see settlePageTop). It goes in even
+  // when it names the verse the current entry does -- a page of prose turned
+  // back to is found from where the page left starts, in that page's first
+  // verse, and a long verse can start two pages -- so that entry stays the
+  // page's that was left.
+  if (record && page) recordPanelHistory(panelState, target, { force: true });
   let loaded = true;
   if (chapterChanged) {
     loaded = await loadPanel(panelState, target.verse);
@@ -7062,7 +7011,7 @@ async function goToPassage(panelState, passage, { record = true, page = null } =
     syncTskPane(panelState);
   }
   if (!loaded) return false;
-  if (record) recordPanelHistory(panelState, target);
+  if (record && !page) recordPanelHistory(panelState, target);
   updatePanelControls(panelState);
   saveState();
   // Linked panels always show the same passage (see linkGroupPartners) --
@@ -7807,20 +7756,18 @@ async function scrollPanelIntoViewIfOffScreen(panelState) {
   animateTrackScroll(Math.max(0, Math.min(target, panelTrack.scrollWidth - panelTrack.clientWidth)), 280);
 }
 
-// The passage a panel's TSK view shows: the one the panel itself is on, as its
-// selectors show it (see shownPassage -- in page mode they stay put while pages
-// turn), unless a cross-reference link or a click on a verse of plain text has
-// pointed TSK at another (see pointTskAt) -- TSK then shows that one while the
-// panel keeps its own book/chapter/verse, selectors and scroll included. Held on
-// the panel, not in its TSK pane: a pane that isn't on screen can't be told
-// anything, and one that was never opened doesn't exist yet. Not saved with the
-// panel -- like a list's scroll it is how the reader got around, so a reload
-// starts TSK on the panel's own passage again. Let go of when the panel itself
-// moves (see goToPassage), which hands TSK back to the passage it moved to --
-// though not for a page turned, which moves neither the selectors nor TSK --
-// and when the TSK chip goes (see pruneStudyToolInstances).
+// The passage a panel's TSK view shows: the one the panel itself is on, unless a
+// cross-reference link or a click on a verse of plain text has pointed TSK at
+// another (see pointTskAt) -- TSK then shows that one while the panel keeps its
+// own book/chapter/verse, selectors and scroll included. Held on the panel, not
+// in its TSK pane: a pane that isn't on screen can't be told anything, and one
+// that was never opened doesn't exist yet. Not saved with the panel -- like a
+// list's scroll it is how the reader got around, so a reload starts TSK on the
+// panel's own passage again. Let go of when the panel itself moves (see
+// goToPassage), which hands TSK back to the passage it moved to, and when the
+// TSK chip goes (see pruneStudyToolInstances).
 function tskPassageOf(panelState) {
-  return panelState.tskPassage ?? shownPassage(panelState);
+  return panelState.tskPassage ?? currentPassage(panelState);
 }
 
 // Points the TSK views of panelState's link group at a passage -- what following
@@ -8695,8 +8642,7 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // ---- Page mode (the settings popup's open-book icon) ------------------------
 // The panel shows one page at a time instead of a scrolling chapter: as many
 // whole verses as fit its height at the current font size, starting from the
-// verse its selectors were set to, and none past them -- the panel never
-// scrolls.
+// verse its selectors are on, and none past them -- the panel never scrolls.
 // The chevrons that step chapters (.chapter-jump) turn the page instead. A page
 // is one column, or two side by side (pageMode 1 or 2) -- the right one going
 // on from where the left one ends. A page runs on from one chapter into the
@@ -8705,17 +8651,17 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // chapter-number type (see buildPageChapterHeading) -- unless the numbers icon has
 // the numbers hidden, which leaves the rows out. A page never runs past the
 // end of a book, so every book starts a page of its own at 1:1. A page is held
-// by its first verse -- panelState.chapter/verse -- and, once it was turned to
-// backwards, by its last one too (pageEnd), so turning back and then forward
-// lands on the very same page. A page is only
+// by its first verse -- panelState.chapter/verse, which the selectors show --
+// and, once it was turned to backwards, by its last one too (pageEnd), so
+// turning back and then forward lands on the very same page. A page is only
 // ever shown whole: one still missing a chapter it reaches into (or that
 // chapter's original-language words) leaves the page before it on screen
 // until everything has come in (see renderPage), and the chapters a page is
 // likely to need are fetched before it is laid out (see preparePageData).
-// Turning a page moves the page and nothing else: the selectors stay on the
-// passage they were set to (see shownPassage), and the TSK view with them; the
-// history keeps one entry for the pages read in a row, at the page being read
-// (see syncPageHistory).
+// Turning a page is a move of the panel like any other: the selectors show the
+// new page's first verse, the TSK view's own passage is let go of, and the page
+// goes into the history as a stop of its own, so back and forward step through
+// the pages turned (see goToPassage).
 
 // Verses built and measured at a time: a page stops building once it is full,
 // rather than building a whole long chapter for the few verses that fit.
@@ -8842,10 +8788,8 @@ function topVisibleVerse(panelState) {
 // Page mode off (0), or on with one or two columns. Turned on, the first page
 // opens on the verse the reader had scrolled to, which the selectors then show
 // (one just picked from them is that verse already); turned off, the page's
-// first verse goes to the top of the scrolling chapter, and the selectors --
-// left where they were set while the pages turned (see shownPassage) -- show it.
-// Switching between one and two columns keeps the page's first verse, and the
-// selectors where they are.
+// first verse goes to the top of the scrolling chapter. Switching between one
+// and two columns keeps the page's first verse.
 async function setPageMode(panelState, mode) {
   if (!pageModeEligible(panelState)) return;
   const wasOn = Boolean(panelState.pageMode);
@@ -8856,7 +8800,6 @@ async function setPageMode(panelState, mode) {
   // here starts at the verse's start.
   if (turningOn) panelState.pageOffset = 0;
   panelState.pageMode = mode;
-  if (turningOn || turningOff) panelState.selectorHold = null;
   resetPageRun(panelState);
   // A selection or a picked word belongs to rows about to be built afresh --
   // on a page, maybe from another chapter too (see selectedVerseRefs).
@@ -9252,10 +9195,10 @@ function lastPageVerse(pieces) {
   return null;
 }
 
-// Makes `top` the page's first verse -- the panel's passage, which the history
-// entry follows (see syncPageHistory; the selectors stay where they were set,
-// see shownPassage) -- once a page found backwards has settled where it
-// starts; it is held by both ends now (see turnPage).
+// Makes `top` the page's first verse -- the panel's passage, which the
+// selectors (and the history entry, see syncPageHistory) show -- once a page
+// found backwards has settled where it starts; it is held by both ends now
+// (see turnPage).
 function settlePageTop(panelState, top) {
   panelState.chapter = top.chapter;
   panelState.verse = top.verse;
@@ -9332,11 +9275,13 @@ function renderPage(panelState, elements, enabled) {
   prefetchAroundPage(panelState);
 }
 
-// The history keeps the page being read, not every page turned: the current
-// entry follows the page's first verse, so going back from wherever the reader
-// moves next returns to the page they were on. Run after a page turn or page
-// mode's turning on -- never inside a navigation that records its own entry
-// (see goToPassage), which would then find itself already recorded.
+// Keeps the current history entry on the page's first verse. Every page turned
+// is an entry of its own (see goToPassage), put in as the page is turned to --
+// a page found backwards settles where it starts only as it is laid out, and
+// this puts that start in its entry; run too as page mode turns on, the page
+// then opening on the verse the reader had scrolled to. Never inside a
+// navigation that records its own entry before that entry is in, which would
+// then find itself already recorded.
 function syncPageHistory(panelState) {
   ensurePanelHistory(panelState);
   const passage = currentPassage(panelState);
@@ -9430,7 +9375,7 @@ async function turnPage(panelState, direction) {
         else trail.forward = [];
         if (leaving) trail.back.push(leaving);
         const end = known ? { chapter: remembered.end.chapter, verse: remembered.end.verse } : null;
-        await goToPassage(panelState, next, { record: false, page: { end } });
+        await goToPassage(panelState, next, { record: true, page: { end } });
       }
     } else {
       const end = await passageBefore();
@@ -9442,9 +9387,9 @@ async function turnPage(panelState, direction) {
         if (leaving) trail.forward.push(leaving);
         const pageEnd = { chapter: end.chapter, verse: end.verse };
         if (known) {
-          await goToPassage(panelState, remembered.top, { record: false, page: { end: pageEnd, mustReach: true } });
+          await goToPassage(panelState, remembered.top, { record: true, page: { end: pageEnd, mustReach: true } });
         } else {
-          await goToPassage(panelState, end, { record: false, page: { end: pageEnd, backward: true } });
+          await goToPassage(panelState, end, { record: true, page: { end: pageEnd, backward: true } });
         }
       }
     }
@@ -9498,10 +9443,7 @@ function renderPanelBody(panelState) {
   const enabled = enabledTranslationIds(panelState);
 
   // Linking ends page mode the same way (see pageModeEligible).
-  if (panelState.pageMode && !pageModeEligible(panelState)) {
-    panelState.pageMode = 0;
-    panelState.selectorHold = null;
-  }
+  if (panelState.pageMode && !pageModeEligible(panelState)) panelState.pageMode = 0;
   updateVerseDivisionControls(panelState);
   updatePageModeControls(panelState);
   // The link-mode toggle's own disabled state also depends on verse division
@@ -9712,17 +9654,14 @@ function refreshPanelBodies() {
 function updatePanelControls(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
+  elements.bookCombo.setValue(panelState.book);
+  elements.chapterCombo.setItems(chapterItems(panelState.book));
+  elements.chapterCombo.setValue(panelState.chapter);
   const verses = verseItems(panelState);
   const maxVerse = verses.at(-1)?.value ?? 1;
   panelState.verse = Math.max(1, Math.min(Number(panelState.verse) || 1, maxVerse));
-  // The panel's passage, or the one the selectors are held on while pages turn
-  // (see shownPassage).
-  const shown = shownPassage(panelState);
-  elements.bookCombo.setValue(shown.book);
-  elements.chapterCombo.setItems(chapterItems(shown.book));
-  elements.chapterCombo.setValue(shown.chapter);
-  elements.verseCombo.setItems(shownVerseItems(panelState, shown, verses));
-  elements.verseCombo.setValue(shown.verse);
+  elements.verseCombo.setItems(verses);
+  elements.verseCombo.setValue(panelState.verse);
   ensurePanelHistory(panelState);
   elements.historyBack.disabled = panelState.historyIndex <= 0;
   elements.historyForward.disabled = panelState.historyIndex >= panelState.history.length - 1;
