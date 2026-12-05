@@ -44,6 +44,13 @@
      .delete-confirm). */
   --danger: #b23b3b;
   --verse-font-size: 14px;
+  /* A verse row's number follows the text size (see applyFontSize in app.js):
+     3px under it, the 11px it always was at the default 14px -- the size the
+     font-size control shows. Its column, 20px wide at that size, widens with
+     it (a bookmark's ribbon, the note icon under the number and the text after
+     it all go by this width), so a three-digit number still fits it. */
+  --verse-number-size: calc(var(--verse-font-size) - 3px);
+  --verse-number-width: calc(var(--verse-number-size) * 20 / 11);
   --toolbar-icon-gap: 4px;
   /* The gap between the controls of a Strong's nav row (the dialog's
      .strongs-nav, a panel's .panel-strongs-selectors) -- e.g. the
@@ -1890,7 +1897,7 @@ mark {
   }
 
   .verse-group {
-    padding-left: 39px;
+    padding-left: calc(var(--verse-number-width) + 19px);
   }
 
   .translation-text {
@@ -4669,8 +4676,9 @@ body * {
 .verse-group {
   /* The translation label's own start position -- 8px past the verse
      number's own right edge (left: 3px + width: 20px, see .verse-number
-     below), narrower than this used to leave. */
-  padding-left: 31px;
+     below), narrower than this used to leave: 31px at the default text size,
+     the number's column widening with the text (see --verse-number-width). */
+  padding-left: calc(var(--verse-number-width) + 11px);
 }
 
 /* Fixed width + center-aligned text (rather than auto-width, left-aligned)
@@ -4690,12 +4698,15 @@ body * {
      padding/margin of their own to factor in. */
   left: 3px;
   display: block;
-  width: 20px;
+  width: var(--verse-number-width);
   height: auto;
   border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  /* Follows the text size (see --verse-number-size): 11px at the default. Its
+     top stays put -- the number's line grows down from there as the text's
+     first line does, the two keeping the same height against each other. */
+  font-size: var(--verse-number-size);
   line-height: 1.3;
   text-align: center;
 }
@@ -4735,13 +4746,22 @@ body * {
 .verse-number.verse-number--bookmarked {
   box-sizing: border-box;
   top: -1px;
-  left: 1px;
-  width: 24px;
+  /* 1px in and 24px wide at the default text size, centered on the number's
+     column as it widens with the text (see --verse-number-width) -- 1.2
+     times as wide as it, until that would cross the panel's left edge, then
+     reaching from that edge as far past the column as the column stands in
+     from it. */
+  left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
+  width: min(calc(var(--verse-number-width) * 1.2), calc(var(--verse-number-width) + 6px));
   /* Only this (and the notch room it buys below the text) grows -- top
      and padding-top are what keep the flat top edge on the divider line
      and the digits at their fixed spot (see this rule's own comment
-     above), so neither can move to make room for a longer tail. */
-  height: 40px;
+     above), so neither can move to make room for a longer tail. 40px at
+     the default text size; it grows with the number's line (1.3 times its
+     size, see .verse-number) so the notch (60% down) keeps the same 2.7px
+     clear of the digits at any size -- and a one-line verse's row, growing
+     with the text too, still holds the whole ribbon. */
+  height: calc(var(--verse-number-size) * 2.1667 + 16.17px);
   padding-top: 7px;
   background: var(--accent);
   color: white;
@@ -5233,8 +5253,10 @@ body * {
   .verse-group {
     /* Left padding widened from 30px to 39px so the gap after the verse
        number (7px left offset + 20px width = 27px) matches the desktop
-       gap exactly (12px) instead of the 3px it left before. */
-    padding: 9px 6px 10px 39px;
+       gap exactly (12px) instead of the 3px it left before -- 39px at the
+       default text size, the number's column widening with the text (see
+       --verse-number-width). */
+    padding: 9px 6px 10px calc(var(--verse-number-width) + 19px);
     scroll-margin-top: 6px;
     scroll-margin-bottom: 68px;
   }
@@ -6843,12 +6865,12 @@ body * {
   display: grid;
   grid-template-columns: repeat(var(--translation-count, 1), minmax(0, 1fr));
   gap: 16px;
-  padding: 0 6px 0 31px;
+  padding: 0 6px 0 calc(var(--verse-number-width) + 11px);
 }
 
 @media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
   .panel-column-header-page {
-    padding-left: 39px;
+    padding-left: calc(var(--verse-number-width) + 19px);
   }
 }
 
@@ -6883,7 +6905,7 @@ body * {
 
 .page-chapter-number {
   display: inline-block;
-  min-width: 20px;
+  min-width: var(--verse-number-width);
   color: var(--ink);
   font-size: calc(var(--verse-font-size) + 4px);
   font-weight: 700;
@@ -8174,7 +8196,7 @@ body * {
   margin-top: 8px;
   margin-bottom: -9px;
   margin-inline: -10px;
-  padding: 6px 6px 6px 31px;
+  padding: 6px 6px 6px calc(var(--verse-number-width) + 11px);
   border-top: 1px solid var(--line);
 }
 
@@ -8188,10 +8210,11 @@ body * {
 }
 
 /* Matches .verse-group's own padding-left at this breakpoint (39px, not
-   the wider layout's 31px) -- see the shared comment above. */
+   the wider layout's 31px, at the default text size) -- see the shared
+   comment above. */
 @media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
   .bible-panel[data-verse-layout="columns"] .panel-column-header {
-    padding-left: 39px;
+    padding-left: calc(var(--verse-number-width) + 19px);
   }
 }
 
@@ -8445,17 +8468,119 @@ body * {
   unicode-bidi: isolate;
 }
 
-/* A bookmarked verse's number, in the bookmark's green: a button that opens
-   the bookmark's popup, like a row's ribbon. */
+/* A bookmarked verse's number wears the ribbon a row's number does (see
+   .verse-number--bookmarked): white digits on the bookmark's green, from just
+   over them down past them to a notched foot (the same shape, its notch clear
+   of the digits) -- a button that opens the bookmark's popup, as the row's
+   does. Its room above and below is padding, which leaves the line's height
+   alone. */
 .flow-verse-number--bookmarked {
-  color: var(--accent);
+  padding: 0.2em 0.4em 1.15em;
+  background: var(--accent);
+  color: white;
+  clip-path: polygon(0% 0%, 100% 0%, 100% 76%, 50% 60%, 0% 76%);
   cursor: pointer;
 }
 
-/* The "#" icon off: no chapter or verse numbers (see toggleVerseNumbers). */
+/* A verse's number and its note's icon right after it (see buildFlowVerse)
+   never part at the end of a line. The icon stands right of the number, at
+   its height, a size between the number's and the text's. */
+.flow-verse-lead {
+  white-space: nowrap;
+}
+
+.flow-note-icon {
+  position: relative;
+  top: -0.32em;
+  width: 0.86em;
+  height: 0.86em;
+  margin-left: 0.14em;
+  vertical-align: baseline;
+}
+
+/* The "#" icon off: no chapter or verse numbers (see toggleVerseNumbers) --
+   nor the space after a verse's number, unless its note's icon is there to
+   keep apart from the text. */
 .verse-numbers-hidden .flow-chapter-number,
-.verse-numbers-hidden .flow-verse-number {
+.verse-numbers-hidden .flow-verse-number,
+.verse-numbers-hidden .flow-verse-lead:not(.flow-verse-lead--noted) {
   display: none;
+}
+
+.verse-numbers-hidden .flow-note-icon {
+  margin-left: 0;
+}
+
+/* Verses of the prose are picked as rows are (see syncFlowSelection in
+   app.js): a click on one, anywhere in it. A picked verse -- its number and
+   text, the space between it and a picked verse next to it, and a chapter's
+   number between two picked verses -- is tinted in the rows' selected color.
+   Each line's tint reaches from its letters up and down to the middle of the
+   room between the lines (--flow-fill, measured by syncFlowFill) and a hair
+   past it, drawn as shadows above and below the letters' box, so the lines of
+   a run of verses join into one block as rows do, without a seam where two
+   lines' tints meet, while no box grows: where a verse is on the
+   page is read from its box (see flowFirstVerseBelow, captureFlowAnchor and
+   the pages' layout), and its box is its own (position: relative keeps the
+   browser from taking a verse's box from the boxes inside it, which a
+   bookmark's ribbon or a note's icon would stretch). With a mouse, the verse
+   under it is tinted faintly first, as a row is (the rows' hover tint over the
+   panel, laid down solid so the lines' tints meet without a seam). A verse
+   picked near the bottom of the scrolling prose is brought up clear of the
+   bar of actions, as a row is (see revealVerseAboveActions). */
+.flow {
+  --flow-selected: #deded9;
+  --flow-hover: #f5f3ee;
+}
+
+[data-theme="dark"] .flow {
+  --flow-selected: #3a352c;
+  --flow-hover: #302c25;
+}
+
+.flow-verse {
+  cursor: pointer;
+  scroll-margin-bottom: 56px;
+}
+
+@media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
+  .flow-verse {
+    scroll-margin-bottom: 68px;
+  }
+}
+
+.flow:not(.flow--interlinear) .flow-verse {
+  position: relative;
+}
+
+.flow-verse,
+.flow-gap,
+.flow-chapter-head {
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+@media (hover: hover) {
+  .flow:not(.flow--interlinear) .flow-verse:hover:not(.selected) {
+    background: var(--flow-hover);
+    box-shadow: 0 calc(-0.6px - var(--flow-fill, 0.27em)) 0 var(--flow-hover), 0 calc(0.6px + var(--flow-fill, 0.27em)) 0 var(--flow-hover);
+  }
+}
+
+.flow:not(.flow--interlinear) .flow-verse.selected,
+.flow:not(.flow--interlinear) .flow-gap.selected,
+.flow:not(.flow--interlinear) .flow-chapter-head.selected {
+  background: var(--flow-selected);
+  box-shadow: 0 calc(-0.6px - var(--flow-fill, 0.27em)) 0 var(--flow-selected), 0 calc(0.6px + var(--flow-fill, 0.27em)) 0 var(--flow-selected);
+}
+
+/* HEB/GRK's lines are as tall as their word blocks: a picked verse's blocks
+   are tinted each, square, with its number -- and its chapter's number, taken
+   along as above. The words' own hover stays theirs. */
+.flow--interlinear .flow-verse.selected .interlinear-word,
+.flow--interlinear .flow-verse.selected .flow-verse-number:not(.flow-verse-number--bookmarked),
+.flow--interlinear .flow-chapter-head.selected .flow-chapter-number {
+  border-radius: 0;
+  background: var(--flow-selected);
 }
 
 /* HEB/GRK as prose: its word blocks run on as inline blocks, line after line
@@ -8684,9 +8809,11 @@ body * {
    finalizeVerseNoteIconPlacement -- so this tracks the number's actual
    rendered position/size across breakpoints and its own taller
    .verse-number--bookmarked state, rather than a separately-hardcoded
-   guess at either). */
+   guess at either). As tall as the 16px it always was at the default text
+   size, growing with the number above it (see --verse-number-size). */
 .verse-note-icon--below {
   position: absolute;
+  font-size: calc(var(--verse-number-size) * 16 / 11);
 }
 
 /* Used instead of the above when the verse renders too short to leave any

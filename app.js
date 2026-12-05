@@ -1238,7 +1238,10 @@ function isDialogTranslationId(id) {
 // with a small raised number (both hidden with the numbers toggle off), and
 // HEB/GRK runs on the same way as its word blocks -- the transliteration, the
 // word and its meaning over one another -- each still a block to click for the
-// dictionary. Nothing is selected in the prose: it has no verse rows. It is
+// dictionary. Verses are selected in the prose as they are in rows: a click on
+// one (its number or its text) picks it, the selection tinted across its lines
+// (see syncFlowSelection), with the same bar of actions. Its bookmark, note
+// and highlight show as they do on a row, and open the same popups. It is
 // one paragraph, a chapter's first verse running on from the chapter before.
 // While scrolling, the panel shows its whole book, its selectors left on the
 // passage they were set to (see renderFlowScroll); in page mode a page is
@@ -1388,6 +1391,19 @@ const NBSP = "\u00A0";
 function buildFlowContainer(panelState, translationId) {
   const flow = document.createElement("div");
   flow.className = "flow";
+  // A click on a verse -- its number, its text, its chapter's number before
+  // it -- selects it, as a click on a verse's row does (see buildVerseGroup),
+  // and points the TSK views at it the same way. A bookmark's ribbon, a note's
+  // icon, a highlight and HEB/GRK's words take their own clicks first.
+  flow.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest(".flow-verse, .flow-chapter-head") : null;
+    const element = target?.classList.contains("flow-chapter-head") ? target.nextElementSibling : target;
+    if (!element?.classList.contains("flow-verse") || !flow.contains(element)) return;
+    const chapter = Number(element.dataset.chapter);
+    const verse = Number(element.dataset.verse);
+    selectVerse(panelState, verse, chapter);
+    pointTskAt(panelState, { book: panelState.book, chapter, verse });
+  });
   if (!translationId) return flow;
   flow.lang = translationLanguage(translationId);
   const original = ORIGINAL_LANGUAGE_IDS.includes(translationId);
@@ -1405,14 +1421,29 @@ function buildFlowContainer(panelState, translationId) {
   return flow;
 }
 
+// A chapter's number, opening its first verse in the paragraph (see
+// buildFlowChapter) -- just before the verse rather than in it, so that a
+// selection of the verse leaves it out, taking it only when the selection runs
+// on into the chapter from the one before (see syncFlowSelection). The
+// no-break space after it glues it to the verse's number.
+function buildFlowChapterHead(chapter) {
+  const head = document.createElement("span");
+  head.className = "flow-chapter-head";
+  const number = document.createElement("span");
+  number.className = "flow-chapter-number";
+  number.textContent = `${chapter}${NBSP}`;
+  head.append(number);
+  return head;
+}
+
 // One verse of the prose, from `start` -- a character of a version's text, or
 // a word of HEB/GRK's -- up to `end` (null: its end). Opening the verse, its
-// number (the chapter's before it, for the chapter's first verse) glued to the
-// start of its text by a no-break space, so no line or page ever ends between
-// them, and its note's icon; a bookmarked verse's number is set off the way
-// its row's is, and opens the same popup. Its text carries its highlight, which
-// opens its popup as on a verse's line.
-function buildFlowVerse(panelState, source, translationId, verse, texts, start, end, opensChapter) {
+// number, right after it its note's icon, and a no-break space gluing them to
+// the start of its text, so no line or page ever ends between them; a
+// bookmarked verse's number wears the ribbon its row's does, and opens the
+// same popup. Its text carries its highlight, which opens its popup as on a
+// verse's line.
+function buildFlowVerse(panelState, source, translationId, verse, texts, start, end) {
   const { book } = panelState;
   const { chapter } = source;
   const element = document.createElement("span");
@@ -1421,29 +1452,39 @@ function buildFlowVerse(panelState, source, translationId, verse, texts, start, 
   element.dataset.verse = String(verse);
   element.dataset.offset = String(start);
   if (start === 0) {
-    if (opensChapter) {
-      const chapterNumber = document.createElement("span");
-      chapterNumber.className = "flow-chapter-number";
-      chapterNumber.textContent = `${chapter}${NBSP}`;
-      element.append(chapterNumber);
-    }
     const number = document.createElement("span");
     number.className = "flow-verse-number";
     const bookmarked = Boolean(state.bookmarks[bookmarkKey(book, chapter, verse)]);
-    number.classList.toggle("flow-verse-number--bookmarked", bookmarked);
-    number.textContent = `${verse}${NBSP}`;
-    if (bookmarked) {
-      number.addEventListener("click", (event) => {
-        event.stopPropagation();
-        showBookmarkManagePopup(number, book, chapter, verse);
-      });
-    }
-    element.append(number);
     const note = state.notes[noteKey(book, chapter, verse)];
-    if (note) {
-      const icon = buildVerseNoteIcon(book, chapter, verse, note);
-      icon.classList.add("flow-note-icon");
-      element.append(icon, NBSP);
+    if (!bookmarked && !note) {
+      // The no-break space is the number's own, hidden along with it.
+      number.textContent = `${verse}${NBSP}`;
+      element.append(number);
+    } else {
+      // The ribbon is around the digits alone, and the note's icon comes right
+      // after them: the number, the icon and the no-break space after them
+      // never part (see .flow-verse-lead), and the space goes when the numbers
+      // are hidden, unless the icon stays to need it. (Only a verse with a mark
+      // has this wrapper: a whole book of verses is laid out at a time.)
+      const lead = document.createElement("span");
+      lead.className = "flow-verse-lead";
+      lead.classList.toggle("flow-verse-lead--noted", Boolean(note));
+      number.textContent = String(verse);
+      if (bookmarked) {
+        number.classList.add("flow-verse-number--bookmarked");
+        number.addEventListener("click", (event) => {
+          event.stopPropagation();
+          showBookmarkManagePopup(number, book, chapter, verse);
+        });
+      }
+      lead.append(number);
+      if (note) {
+        const icon = buildVerseNoteIcon(book, chapter, verse, note);
+        icon.classList.add("flow-note-icon");
+        lead.append(icon);
+      }
+      lead.append(NBSP);
+      element.append(lead);
     }
   }
   const pick = panelState.translationTextColors[translationId];
@@ -1499,11 +1540,21 @@ function buildFlowVerse(panelState, source, translationId, verse, texts, start, 
 
 const FLOW_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
 
+// The space between two verses of the prose -- in a span of its own, which a
+// selection tints when it takes the verses on both sides (see
+// syncFlowSelection), so a run of selected verses reads as one.
+function buildFlowGap() {
+  const gap = document.createElement("span");
+  gap.className = "flow-gap";
+  gap.textContent = " ";
+  return gap;
+}
+
 // A chapter put on the end of the prose's one paragraph, after a space -- its
 // first verse running on from the last verse of the chapter before it, as one
 // verse does from another.
 function appendFlowChapter(flow, block) {
-  if (flow.childNodes.length) flow.append(" ");
+  if (flow.childNodes.length) flow.append(buildFlowGap());
   flow.append(block);
 }
 
@@ -1524,8 +1575,9 @@ function buildFlowChapter(panelState, source, translationId, from = null, to = n
     if (to && (verse > to.verse || (verse === to.verse && to.offset <= 0))) break;
     const start = from && verse === from.verse ? from.offset : 0;
     const end = to && verse === to.verse ? to.offset : null;
-    if (block.childNodes.length) block.append(" ");
-    block.append(buildFlowVerse(panelState, source, translationId, verse, texts, start, end, verse === opens));
+    if (block.childNodes.length) block.append(buildFlowGap());
+    if (start === 0 && verse === opens) block.append(buildFlowChapterHead(source.chapter));
+    block.append(buildFlowVerse(panelState, source, translationId, verse, texts, start, end));
   }
   return block.childNodes.length ? block : null;
 }
@@ -1536,6 +1588,7 @@ function renderFlow(panelState, elements) {
   const translationId = flowTranslationOf(panelState);
   if (isPaging(panelState)) renderFlowPage(panelState, elements, translationId);
   else renderFlowScroll(panelState, elements, translationId);
+  syncFlowFill(elements.content.querySelector(".flow"));
 }
 
 // ---- The scrolling prose: the whole book ------------------------------------
@@ -1838,11 +1891,16 @@ function flowFirstVerseBelow(content, top) {
 }
 
 // The verse after one in the prose -- the next chapter's first after a
-// chapter's last.
+// chapter's last (past the space between them, see buildFlowGap).
 function nextFlowVerse(element) {
-  const next = element.nextElementSibling;
-  if (next?.classList.contains("flow-verse")) return next;
-  return element.closest(".flow-chapter")?.nextElementSibling?.querySelector(".flow-verse") ?? null;
+  const after = (node, className) => {
+    let next = node?.nextElementSibling ?? null;
+    while (next && !next.classList.contains(className)) next = next.nextElementSibling;
+    return next;
+  };
+  return after(element, "flow-verse")
+    ?? after(element.closest(".flow-chapter"), "flow-chapter")?.querySelector(".flow-verse")
+    ?? null;
 }
 
 // The first verse of the scrolling prose with a line below the top of the text
@@ -1906,7 +1964,12 @@ function scrollFlowVerseToTop(panelState, chapter, verse) {
     const rect = element.getClientRects()[0];
     if (!rect) return;
     const word = element.querySelector(".interlinear-word")?.getBoundingClientRect();
-    const top = Math.min(rect.top, word?.top ?? rect.top);
+    // A chapter's first verse: the chapter's number before it, in bigger type
+    // (see buildFlowChapterHead), comes into view whole as well.
+    const head = element.previousElementSibling?.classList.contains("flow-chapter-head")
+      ? element.previousElementSibling.querySelector(".flow-chapter-number")?.getBoundingClientRect()
+      : null;
+    const top = Math.min(rect.top, word?.top ?? rect.top, head?.height ? head.top : rect.top);
     content.scrollTop += top - content.getBoundingClientRect().top - 6;
   }
   noteFlowPut(panelState, content, chapter, verse);
@@ -6581,12 +6644,14 @@ function selectionBounds(panelState) {
   return compareVerseRefs(anchor, end) <= 0 ? [anchor, end] : [end, anchor];
 }
 
-// A chapter's verses as the panel has them: its own chapter's, or one more a
-// page has shown along with it (see renderPage).
+// A chapter's verses as the panel has them: its own chapter's, one more a page
+// has shown along with it (see renderPage), or any chapter of the book the
+// scrolling prose shows (see flowBookOf), where a selection can be made.
 function panelChapterData(panelState, chapter) {
   if (chapter === panelState.chapter) return panelState.data;
   const key = `${panelState.book}:${chapter}`;
-  return panelState.pageSources?.get(key)?.data ?? chapterCache.get(key) ?? null;
+  const flowBook = panelState.flowBook?.book === panelState.book ? panelState.flowBook : null;
+  return panelState.pageSources?.get(key)?.data ?? flowBook?.data.get(chapter) ?? chapterCache.get(key) ?? null;
 }
 
 // Every verse from `from` to `to` (in order) of the panel's book, chapter by
@@ -6668,6 +6733,8 @@ function updatePanelSelection(panelState) {
     previousSelected = rowSelected;
   }
   for (const heading of pendingHeadings) heading.row.classList.remove("selected");
+  const flow = elements.content.querySelector(".flow");
+  if (flow) syncFlowSelection(flow, selected);
   elements.panel.classList.toggle("selection-active", hasSelection);
   elements.verseActions.hidden = !hasSelection;
   // Any selection change (a different verse, a cleared selection) closes a
@@ -6677,6 +6744,49 @@ function updatePanelSelection(panelState) {
   elements.verseActionsOptions.setAttribute("aria-expanded", "false");
   selectionModeButtonState(elements, panelState.selectionMode);
   updateActionBarScoping(panelState);
+}
+
+// The prose's share of updatePanelSelection: each selected verse tinted (its
+// number and text, see .flow-verse.selected in styles.css), the space between
+// two selected verses with them, and a chapter's number when the verses on
+// both sides of it are -- a selection running on from one chapter into the
+// next takes the number between them along, as a page's chapter row is taken
+// (one opening the text, with nothing selected before it, is left out).
+// `selected` holds the selected verses' "chapter:verse" keys.
+function syncFlowSelection(flow, selected) {
+  let previous = false;
+  let between = [];
+  for (const node of flow.querySelectorAll(".flow-verse, .flow-gap, .flow-chapter-head")) {
+    if (!node.classList.contains("flow-verse")) {
+      between.push(node);
+      continue;
+    }
+    const on = selected.has(`${node.dataset.chapter}:${node.dataset.verse}`);
+    node.classList.toggle("selected", on);
+    for (const item of between) item.classList.toggle("selected", previous && on);
+    between = [];
+    previous = on;
+  }
+  for (const item of between) item.classList.remove("selected");
+}
+
+// How far a tint on the prose's text reaches past its letters, above and below
+// (see .flow-verse.selected in styles.css): half the room a line leaves over
+// its letters' own height, so a tinted line reaches the next one's tint and a
+// run of tinted lines reads as one block, as selected rows do. Measured on a
+// verse's own box (its letters' height, see .flow-verse), in em, so it holds at
+// any text size -- the prose isn't laid out again for a size change. HEB/GRK's
+// word blocks are tinted each (they make their lines' height), so they need
+// none.
+function syncFlowFill(flow) {
+  if (!flow || flow.classList.contains("flow--interlinear")) return;
+  const rect = flow.querySelector(".flow-verse")?.getClientRects()[0];
+  if (!rect?.height) return;
+  const style = getComputedStyle(flow);
+  const size = Number.parseFloat(style.fontSize);
+  const line = Number.parseFloat(style.lineHeight);
+  if (!size || !line) return;
+  flow.style.setProperty("--flow-fill", `${(Math.max(0, line - rect.height) / 2 / size).toFixed(4)}em`);
 }
 
 // The options icon (see .verse-actions-options in index.html -- it sits
@@ -6762,12 +6872,17 @@ function selectInterlinearWord(panelState, verseNumber, wordEl, word, chapter = 
 
 // The floating copy/cancel buttons overlap the bottom edge of the reading
 // area, so a verse tapped near the bottom is nudged up just far enough to
-// clear them (.verse-group's scroll-margin-bottom sets the clearance).
-function revealVerseAboveActions(panelState, verse) {
+// clear them (.verse-group's scroll-margin-bottom sets the clearance) -- a
+// row, or in the scrolling prose the verse itself, down to its last line
+// (.flow-verse's own scroll-margin-bottom), `chapter` telling which, since
+// the prose shows the panel's whole book.
+function revealVerseAboveActions(panelState, verse, chapter = panelState.chapter) {
   // A page doesn't scroll, and already ends above the bars (see renderPage).
   if (isPaging(panelState)) return;
   const elements = panelElements.get(panelState.id);
-  const group = elements?.content.querySelector(`.verse-group[data-verse="${verse}"]`);
+  const group = isFlowing(panelState)
+    ? elements?.content.querySelector(`.flow-verse[data-chapter="${chapter}"][data-verse="${verse}"]`)
+    : elements?.content.querySelector(`.verse-group[data-verse="${verse}"]`);
   if (!group) return;
   const contentRect = elements.content.getBoundingClientRect();
   const groupRect = group.getBoundingClientRect();
@@ -6830,7 +6945,8 @@ function setPanelSelectionMode(panelState, mode) {
 }
 
 // A click on a verse of `chapter` (the panel's own, unless a page shows it
-// along with the next one). The selection takes it wherever it is: a range
+// along with the next one, or it is in another chapter of the book the
+// scrolling prose shows). The selection takes it wherever it is: a range
 // picked from one chapter's verse to the next chapter's runs over both.
 function selectVerse(panelState, verse, chapter = panelState.chapter) {
   const ref = { chapter, verse };
@@ -6849,7 +6965,7 @@ function selectVerse(panelState, verse, chapter = panelState.chapter) {
     panelState.selectionAnchor = refs[0] ?? null;
     panelState.selectionEnd = refs.at(-1) ?? null;
     updatePanelSelection(panelState);
-    if (hasVerseSelection(panelState)) revealVerseAboveActions(panelState, verse);
+    if (hasVerseSelection(panelState)) revealVerseAboveActions(panelState, verse, chapter);
     return;
   }
   const bounds = selectionBounds(panelState);
@@ -6869,7 +6985,7 @@ function selectVerse(panelState, verse, chapter = panelState.chapter) {
   }
   syncSelectedVersesFromRange(panelState);
   updatePanelSelection(panelState);
-  if (hasVerseSelection(panelState)) revealVerseAboveActions(panelState, verse);
+  if (hasVerseSelection(panelState)) revealVerseAboveActions(panelState, verse, chapter);
 }
 
 function scrollVerseToTop(panelState, verse) {
@@ -9461,7 +9577,8 @@ function renderPanelBody(panelState) {
   elements.panel.classList.toggle("page-columns-two", paging && pageColumnsOf(panelState) === 2);
   if (!paging) elements.panel.classList.remove("page-overflowing");
   // Verse division off: the one version as prose (see renderFlow), scrolling
-  // or in pages -- no verse rows, no study tool's pane, nothing selected.
+  // or in pages -- no verse rows and no study tool's pane, its verses selected
+  // as rows are (see syncFlowSelection).
   if (isFlowing(panelState)) {
     elements.panel.classList.remove("str-nav-active", "no-plain-text-column", "study-tool-active");
     elements.panel.classList.toggle("panel-no-translations", !flowTranslationOf(panelState));
@@ -9778,6 +9895,17 @@ function changeFontSize(delta) {
     if (!isPaging(panel)) continue;
     resetPageRun(panel);
     renderPanelBody(panel);
+  }
+  // A verse row's number grows and shrinks with the text (see
+  // --verse-number-size in styles.css), and a note icon under it was placed by
+  // the number's measured box: each is placed again -- under the number as it
+  // is now, or at the start of the text, the verse taking more lines or fewer.
+  // (A linked group's are, after its rows are evened out; a page was laid out
+  // afresh above.)
+  for (const panel of state.panels) {
+    if (isPaging(panel) || isFlowing(panel) || panel.linkGroupId != null) continue;
+    const content = panelElements.get(panel.id)?.content;
+    for (const icon of content?.querySelectorAll(".verse-note-icon") ?? []) finalizeVerseNoteIconPlacement(icon);
   }
 }
 
