@@ -5288,30 +5288,162 @@ function releaseVelocity(samples, releaseTime, span = 80) {
   return (last.x - first.x) / Math.max(1, last.time - first.time);
 }
 
-// A sideways swipe across a lone panel's page, let go of: a page turned, the
-// way the swipe went -- to the left the next page, to the right the one before
-// -- if it went far enough or was flicked that way, more sideways than up or
-// down, without being taken well back from the furthest it went, and the
-// chevron for that way would turn one.
-function turnPageBySwipe(panelState, { deltaX, deltaY, furthestX, velocityX }) {
+// Which way a sideways swipe across a lone panel's page, let go of, turns it:
+// 1 to the next page (swiped to the left), -1 to the one before (to the
+// right), 0 not at all -- it turns if it went far enough or was flicked that
+// way, more sideways than up or down, without being taken well back from the
+// furthest it went.
+function pageSwipeDirection({ deltaX, deltaY, furthestX, velocityX }) {
   const distance = Math.abs(deltaX);
-  if (distance <= Math.abs(deltaY)) return;
+  if (distance <= Math.abs(deltaY)) return 0;
   const reach = Math.abs(furthestX);
-  if (reach - distance >= Math.max(20, reach * 0.3)) return;
+  if (reach - distance >= Math.max(20, reach * 0.3)) return 0;
   const flicked = Math.sign(velocityX) === Math.sign(deltaX)
     && Math.abs(velocityX) >= PAGE_SWIPE_FLICK_VELOCITY
     && distance >= PAGE_SWIPE_FLICK_DISTANCE;
-  if (distance < PAGE_SWIPE_DISTANCE && !flicked) return;
+  if (distance < PAGE_SWIPE_DISTANCE && !flicked) return 0;
+  return deltaX < 0 ? 1 : -1;
+}
+
+// Whether the page can be turned that way right now, as its chevron would:
+// there is a page there, and no turn is still under way.
+function canTurnPage(panelState, direction) {
   const elements = panelElements.get(panelState.id);
-  if (!elements || !isPaging(panelState)) return;
-  const direction = deltaX < 0 ? 1 : -1;
-  if ((direction > 0 ? elements.next : elements.previous).disabled) return;
-  turnPage(panelState, direction);
+  if (!elements || !isPaging(panelState) || panelState.pageTurning || panelState.pagePending) return false;
+  return !(direction > 0 ? elements.next : elements.previous).disabled;
+}
+
+// A page swiped follows the finger (see setupPanelSwipe). Let go of, it slides
+// on out the way it went, the page turned to coming in right behind it, or
+// back to its place.
+const PAGE_SLIDE_DURATION = 240;
+const PAGE_SLIDE_BACK_DURATION = 200;
+const PAGE_SLIDE_EASING = "cubic-bezier(.2,.75,.25,1)";
+
+// Moves the page with the finger, the panel clipping it at its edges (see
+// .page-sliding in styles.css).
+function dragPage(panelState, offset) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  elements.panel.classList.add("page-sliding");
+  elements.content.style.transform = `translateX(${offset}px)`;
+}
+
+// Whatever is still sliding comes to rest at once: the page in its place, the
+// one that was leaving gone. Before a new swipe starts, and as a slide ends.
+function settlePageSlide(panelState) {
+  const slide = panelState.pageSlide;
+  panelState.pageSlide = null;
+  if (slide) {
+    for (const animation of slide.animations) animation.cancel();
+    slide.ghost?.remove();
+  }
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  elements.content.style.removeProperty("transform");
+  elements.content.style.removeProperty("opacity");
+  elements.panel.classList.remove("page-sliding");
+}
+
+// The slide under way, kept so the next swipe can settle it at once.
+function beginPageSlide(panelState, ghost, animations) {
+  const slide = { ghost, animations };
+  panelState.pageSlide = slide;
+  return slide;
+}
+
+// The slide comes to rest as its last move ends -- unless something has settled
+// it, or started another one, by then.
+function endPageSlideAfter(panelState, slide, animation) {
+  animation.finished.then(() => {
+    if (panelState.pageSlide === slide) settlePageSlide(panelState);
+  }, () => {});
+}
+
+// A page let go of short of turning (or with no page that way) slides back.
+function slidePageBack(panelState, offset) {
+  settlePageSlide(panelState);
+  const elements = panelElements.get(panelState.id);
+  if (!elements || !offset) return;
+  elements.panel.classList.add("page-sliding");
+  const back = elements.content.animate(
+    [{ transform: `translateX(${offset}px)` }, { transform: "translateX(0)" }],
+    { duration: reducedMotion.matches ? 0 : PAGE_SLIDE_BACK_DURATION, easing: PAGE_SLIDE_EASING },
+  );
+  endPageSlideAfter(panelState, beginPageSlide(panelState, null, [back]), back);
+}
+
+// Where the page is, to tell whether turning it got anywhere.
+function pagePositionKey(panelState) {
+  return `${panelState.book}:${panelState.chapter}:${panelState.verse}:${panelState.pageOffset ?? 0}`;
+}
+
+// A page let go of turning: the text box turns the page (see turnPage) while a
+// copy of the page leaving, laid over it, slides on out the way it was going --
+// and the page turned to comes in right behind it, the two moving as one strip.
+// The text box is laid out unmoved and unseen meanwhile: a page is measured in
+// place.
+async function slidePageTurn(panelState, direction, offset) {
+  settlePageSlide(panelState);
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  const { content, panel } = elements;
+  const width = content.offsetWidth;
+  const timing = { duration: reducedMotion.matches ? 0 : PAGE_SLIDE_DURATION, easing: PAGE_SLIDE_EASING };
+  const ghost = content.cloneNode(true);
+  ghost.classList.add("page-slide-ghost");
+  ghost.removeAttribute("tabindex");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
+  ghost.style.removeProperty("transform");
+  content.after(ghost);
+  ghost.scrollTop = content.scrollTop;
+  panel.classList.add("page-sliding");
+  const out = ghost.animate(
+    [{ transform: `translateX(${offset}px)` }, { transform: `translateX(${-direction * width}px)` }],
+    { ...timing, fill: "forwards" },
+  );
+  const slide = beginPageSlide(panelState, ghost, [out]);
+  content.style.removeProperty("transform");
+  content.style.opacity = "0";
+  const before = pagePositionKey(panelState);
+  try {
+    await turnPage(panelState, direction);
+    // A page still waiting for a chapter shows the one it left meanwhile (see
+    // renderPage): it comes in once it is whole -- or as it is, after a while.
+    const waitUntil = performance.now() + 3000;
+    while (panelState.pagePending && panelState.pageSlide === slide && performance.now() < waitUntil) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  } catch {
+    // Left as it is: the page comes back below.
+  }
+  // A new swipe, or anything else that settled the slide, has put the page in
+  // its place already.
+  if (panelState.pageSlide !== slide) return;
+  content.style.removeProperty("opacity");
+  const turned = pagePositionKey(panelState) !== before;
+  if (!turned) {
+    // Nothing to turn to after all: the page left comes back.
+    out.cancel();
+    ghost.remove();
+    slide.ghost = null;
+  }
+  // In step with the copy leaving, the two as one strip -- or, the page having
+  // been long in coming (a chapter still on its way) and the copy gone already,
+  // in from the edge on its own. (Both only about to start, they start together.)
+  const inStep = turned && out.playState !== "finished";
+  const from = !turned ? offset : inStep ? offset + direction * width : direction * width;
+  const incoming = content.animate([{ transform: `translateX(${from}px)` }, { transform: "translateX(0)" }], timing);
+  if (inStep && out.startTime != null) incoming.startTime = out.startTime;
+  slide.animations.push(incoming);
+  endPageSlideAfter(panelState, slide, incoming);
 }
 
 // Horizontal touch drags on a panel pan the track by hand, following the
 // finger position directly with momentum on release. With the one panel only,
-// in page mode, they turn its pages instead (see turnPageBySwipe).
+// in page mode, they move its page instead, turning it as they let go (see
+// slidePageTurn).
 function setupPanelSwipe(panel, panelState, content) {
   let gesture = null;
   let suppressClick = false;
@@ -5347,17 +5479,31 @@ function setupPanelSwipe(panel, panelState, content) {
     }
   }, true);
 
+  // A gesture given up on halfway (a second finger, a chip reorder taking
+  // over): a page it was moving goes back to its place.
+  const dropGesture = () => {
+    if (gesture?.offset) slidePageBack(panelState, gesture.offset);
+    gesture = null;
+    document.body.classList.remove("swiping-panels");
+  };
+
   panel.addEventListener("touchstart", (event) => {
     cancelPanelGlide();
     if (event.touches.length !== 1) {
-      gesture = null;
-      document.body.classList.remove("swiping-panels");
+      dropGesture();
       return;
     }
     if (!mobileLayout.matches) return;
     if (shouldIgnoreSwipeStart(event.target)) return;
     const touch = event.touches[0];
     const now = performance.now();
+    // With no other panel to swipe to, a swipe across the page itself moves it,
+    // and turns it -- unless the press only closes a popup over the page (see
+    // shieldOutsidePress), whose pointer event usually comes first.
+    const turnsPages = state.panels.length === 1 && isPaging(panelState) && content.contains(event.target)
+      && lastShieldedPressAt < now - 100;
+    // A page still sliding from the swipe before comes to rest first.
+    if (turnsPages) settlePageSlide(panelState);
     gesture = {
       touchId: touch.identifier,
       startX: touch.clientX,
@@ -5367,9 +5513,10 @@ function setupPanelSwipe(panel, panelState, content) {
       startIndex: panelIndexAtViewportStart(),
       axis: null,
       samples: [{ time: now, x: touch.clientX }],
-      // With no other panel to swipe to, a swipe across the page itself turns
-      // it.
-      turnsPages: state.panels.length === 1 && isPaging(panelState) && content.contains(event.target),
+      turnsPages,
+      // Where the page has been moved to, and the furthest the finger went
+      // either way.
+      offset: 0,
       leftmostX: 0,
       rightmostX: 0,
     };
@@ -5377,13 +5524,8 @@ function setupPanelSwipe(panel, panelState, content) {
 
   panel.addEventListener("touchmove", (event) => {
     if (!gesture) return;
-    if (event.touches.length !== 1) {
-      gesture = null;
-      document.body.classList.remove("swiping-panels");
-      return;
-    }
-    if (panelTrack.classList.contains("panel-reorder-active")) {
-      gesture = null;
+    if (event.touches.length !== 1 || panelTrack.classList.contains("panel-reorder-active")) {
+      dropGesture();
       return;
     }
     const touch = findTouch(event.touches, gesture.touchId);
@@ -5409,11 +5551,14 @@ function setupPanelSwipe(panel, panelState, content) {
 
     event.preventDefault();
     document.body.classList.add("swiping-panels");
-    // The page stays where it is under the finger; it turns, or not, as the
-    // finger lets go (see finish), by how far it went either way.
+    // The page follows the finger -- reluctantly where there is no page to
+    // turn to that way -- and turns, or not, as the finger lets go (see
+    // finish), by how far it went either way.
     if (gesture.turnsPages) {
       gesture.leftmostX = Math.min(gesture.leftmostX, deltaX);
       gesture.rightmostX = Math.max(gesture.rightmostX, deltaX);
+      gesture.offset = canTurnPage(panelState, deltaX < 0 ? 1 : -1) ? deltaX : deltaX / 3;
+      dragPage(panelState, gesture.offset);
     } else {
       panelTrack.scrollLeft = gesture.startScrollLeft - deltaX;
     }
@@ -5437,17 +5582,19 @@ function setupPanelSwipe(panel, panelState, content) {
         ? (last.x - first.x) / (last.time - first.time)
         : 0;
       if (gesture.turnsPages) {
-        // Not a swipe that began by closing a popup over the page, which is
-        // all that press does (see shieldOutsidePress).
-        if (!cancelled && lastShieldedPressAt < gesture.startTime - 100) {
-          const deltaX = touch.clientX - gesture.startX;
-          turnPageBySwipe(panelState, {
+        const deltaX = touch.clientX - gesture.startX;
+        // Never a swipe that began by closing a popup over the page, should
+        // that press's pointer event have come only after its touch did.
+        const direction = cancelled || lastShieldedPressAt >= gesture.startTime - 100
+          ? 0
+          : pageSwipeDirection({
             deltaX,
             deltaY: touch.clientY - gesture.startY,
             furthestX: deltaX < 0 ? Math.min(gesture.leftmostX, deltaX) : Math.max(gesture.rightmostX, deltaX),
             velocityX: releaseVelocity(samples, performance.now()),
           });
-        }
+        if (direction && canTurnPage(panelState, direction)) slidePageTurn(panelState, direction, gesture.offset);
+        else slidePageBack(panelState, gesture.offset);
       } else if (snapTouchPanelsAfterSwipe({
         velocityX: cancelled ? 0 : velocityX,
         startIndex: gesture.startIndex,

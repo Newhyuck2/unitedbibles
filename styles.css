@@ -6829,6 +6829,23 @@ body * {
   overflow-y: auto;
 }
 
+/* A page following a finger across a lone panel (see dragPage in app.js), and
+   sliding on out or back as it is let go: the panel clips it at its edges
+   while it moves. */
+.bible-panel.page-sliding {
+  overflow: clip;
+}
+
+/* The copy of the page turned from, sliding out as the page turned to comes
+   in (see slidePageTurn): laid over the text box's own place -- the grid area
+   .panel-content takes, which an absolutely placed child of the panel's grid
+   is placed in -- and never in the way of a press. */
+.panel-content.page-slide-ghost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 /* A page's frame (see buildPageSpread): one column, or two side by side with
    a 25px gutter between them (PAGE_COLUMN_GAP in app.js), no line down it, the
    right column going on where the left one ends. The frame is as tall as the
