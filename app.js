@@ -827,6 +827,8 @@ function freshState() {
     // Per-verse notes -- keyed by book/chapter/verse only (see noteKey),
     // independent of translation and panel, same shape as bookmarks above.
     notes: {},
+    // lastRead (where each book was last read) is left out here on purpose:
+    // its absence is how sanitizeState tells a save from before it existed.
     panels: [{
       book: 0,
       chapter: 1,
@@ -1101,6 +1103,36 @@ function sanitizeState() {
     })
     .slice(0, 12);
   if (!state.panels.length) state.panels = freshState().panels;
+  // Where each book was last read on this device, keyed by book index:
+  // { chapter, verse } -- what a book picked from a panel's book selector opens
+  // on (see lastReadPassage). Global rather than per-panel, like highlights,
+  // bookmarks and notes.
+  {
+    const rawLastRead = state.lastRead && typeof state.lastRead === "object" && !Array.isArray(state.lastRead)
+      ? state.lastRead
+      : null;
+    const lastRead = {};
+    for (const [key, saved] of Object.entries(rawLastRead ?? {})) {
+      const book = Number(key);
+      if (!Number.isInteger(book) || book < 0 || book >= manifest.books.length) continue;
+      const chapter = Number(saved?.chapter);
+      const verse = Number(saved?.verse);
+      if (!Number.isInteger(chapter) || chapter < 1 || chapter > manifest.books[book].chapters) continue;
+      if (!Number.isInteger(verse) || verse < 1) continue;
+      lastRead[book] = { chapter, verse };
+    }
+    // A save from before books remembered where they were read starts them
+    // off from the panels' histories: each book on the last place a panel went
+    // to in it -- the panel's own passage last, the newest of them.
+    if (!rawLastRead) {
+      for (const panel of state.panels) {
+        for (const entry of [...panel.history, panel]) {
+          lastRead[entry.book] = { chapter: entry.chapter, verse: entry.verse };
+        }
+      }
+    }
+    state.lastRead = lastRead;
+  }
   // A restored group of one (e.g. a hand-edited or truncated localStorage
   // entry) isn't a group at all -- same rule enforced live by unlinkPanel
   // and removePanel -- so any linkGroupId held by exactly one panel here
@@ -1127,6 +1159,7 @@ function saveState() {
       highlights: state.highlights,
       bookmarks: state.bookmarks,
       notes: state.notes,
+      lastRead: state.lastRead,
       copySelectionMode: state.copySelectionMode,
       panels: state.panels.map(({
         book,
@@ -4474,8 +4507,14 @@ function pressOnlyDismisses(target) {
   return target.matches("dialog") || Boolean(target.closest(".panel-content"));
 }
 
+// When a press was last swallowed that way: a finger's swipe across a page that
+// began with it turns no page (see setupPanelSwipe). Its touch events come
+// separately from the pointer event swallowed here, and not always after it.
+let lastShieldedPressAt = Number.NEGATIVE_INFINITY;
+
 function shieldOutsidePress(event, { onOpener = false } = {}) {
   if (!onOpener && !pressOnlyDismisses(event.target)) return;
+  lastShieldedPressAt = performance.now();
   event.preventDefault();
   event.stopPropagation();
   const swallowClick = (clickEvent) => {
@@ -5227,9 +5266,53 @@ function snapTouchPanelsAfterSwipe({ velocityX = 0, startIndex = null, totalDelt
 }
 
 
+// How far a finger has to go sideways across a page for it to turn -- or, if it
+// is flicked (px per ms), how far at least.
+const PAGE_SWIPE_DISTANCE = 40;
+const PAGE_SWIPE_FLICK_VELOCITY = 0.3;
+const PAGE_SWIPE_FLICK_DISTANCE = 20;
+
+// How fast, and which way, a finger was going sideways as it let go (px per
+// ms): over its last moves only, those in the last moment before its last one
+// (or just the one before that, if none is that recent), and not at all if it
+// was held still a moment before letting go -- a flick, not a drag that
+// happened to be quick somewhere along the way.
+function releaseVelocity(samples, releaseTime, span = 80) {
+  const last = samples.at(-1);
+  if (!last || samples.length < 2 || releaseTime - last.time > span) return 0;
+  let first = samples.at(-2);
+  for (let index = samples.length - 3; index >= 0; index -= 1) {
+    if (last.time - samples[index].time > span) break;
+    first = samples[index];
+  }
+  return (last.x - first.x) / Math.max(1, last.time - first.time);
+}
+
+// A sideways swipe across a lone panel's page, let go of: a page turned, the
+// way the swipe went -- to the left the next page, to the right the one before
+// -- if it went far enough or was flicked that way, more sideways than up or
+// down, without being taken well back from the furthest it went, and the
+// chevron for that way would turn one.
+function turnPageBySwipe(panelState, { deltaX, deltaY, furthestX, velocityX }) {
+  const distance = Math.abs(deltaX);
+  if (distance <= Math.abs(deltaY)) return;
+  const reach = Math.abs(furthestX);
+  if (reach - distance >= Math.max(20, reach * 0.3)) return;
+  const flicked = Math.sign(velocityX) === Math.sign(deltaX)
+    && Math.abs(velocityX) >= PAGE_SWIPE_FLICK_VELOCITY
+    && distance >= PAGE_SWIPE_FLICK_DISTANCE;
+  if (distance < PAGE_SWIPE_DISTANCE && !flicked) return;
+  const elements = panelElements.get(panelState.id);
+  if (!elements || !isPaging(panelState)) return;
+  const direction = deltaX < 0 ? 1 : -1;
+  if ((direction > 0 ? elements.next : elements.previous).disabled) return;
+  turnPage(panelState, direction);
+}
+
 // Horizontal touch drags on a panel pan the track by hand, following the
-// finger position directly with momentum on release.
-function setupPanelSwipe(panel) {
+// finger position directly with momentum on release. With the one panel only,
+// in page mode, they turn its pages instead (see turnPageBySwipe).
+function setupPanelSwipe(panel, panelState, content) {
   let gesture = null;
   let suppressClick = false;
   const findTouch = (touches, id) => {
@@ -5274,14 +5357,21 @@ function setupPanelSwipe(panel) {
     if (!mobileLayout.matches) return;
     if (shouldIgnoreSwipeStart(event.target)) return;
     const touch = event.touches[0];
+    const now = performance.now();
     gesture = {
       touchId: touch.identifier,
       startX: touch.clientX,
       startY: touch.clientY,
+      startTime: now,
       startScrollLeft: panelTrack.scrollLeft,
       startIndex: panelIndexAtViewportStart(),
       axis: null,
-      samples: [{ time: performance.now(), x: touch.clientX }],
+      samples: [{ time: now, x: touch.clientX }],
+      // With no other panel to swipe to, a swipe across the page itself turns
+      // it.
+      turnsPages: state.panels.length === 1 && isPaging(panelState) && content.contains(event.target),
+      leftmostX: 0,
+      rightmostX: 0,
     };
   }, { passive: true });
 
@@ -5315,11 +5405,18 @@ function setupPanelSwipe(panel) {
       gesture.axis = distanceX > distanceY ? "horizontal" : "vertical";
     }
     if (gesture.axis !== "horizontal") return;
-    if (state.panels.length < 2) return;
+    if (!gesture.turnsPages && state.panels.length < 2) return;
 
     event.preventDefault();
     document.body.classList.add("swiping-panels");
-    panelTrack.scrollLeft = gesture.startScrollLeft - deltaX;
+    // The page stays where it is under the finger; it turns, or not, as the
+    // finger lets go (see finish), by how far it went either way.
+    if (gesture.turnsPages) {
+      gesture.leftmostX = Math.min(gesture.leftmostX, deltaX);
+      gesture.rightmostX = Math.max(gesture.rightmostX, deltaX);
+    } else {
+      panelTrack.scrollLeft = gesture.startScrollLeft - deltaX;
+    }
     const now = performance.now();
     gesture.samples.push({ time: now, x: touch.clientX });
     while (gesture.samples.length > 8 || now - gesture.samples[0].time > 160) {
@@ -5339,7 +5436,19 @@ function setupPanelSwipe(panel) {
       const velocityX = first && last && last.time > first.time
         ? (last.x - first.x) / (last.time - first.time)
         : 0;
-      if (snapTouchPanelsAfterSwipe({
+      if (gesture.turnsPages) {
+        // Not a swipe that began by closing a popup over the page, which is
+        // all that press does (see shieldOutsidePress).
+        if (!cancelled && lastShieldedPressAt < gesture.startTime - 100) {
+          const deltaX = touch.clientX - gesture.startX;
+          turnPageBySwipe(panelState, {
+            deltaX,
+            deltaY: touch.clientY - gesture.startY,
+            furthestX: deltaX < 0 ? Math.min(gesture.leftmostX, deltaX) : Math.max(gesture.rightmostX, deltaX),
+            velocityX: releaseVelocity(samples, performance.now()),
+          });
+        }
+      } else if (snapTouchPanelsAfterSwipe({
         velocityX: cancelled ? 0 : velocityX,
         startIndex: gesture.startIndex,
         totalDeltaX: touch.clientX - gesture.startX,
@@ -5448,6 +5557,79 @@ function recordPanelHistory(panelState, passage = currentPassage(panelState), { 
   panelState.history.push(passage);
   if (panelState.history.length > 100) panelState.history.shift();
   panelState.historyIndex = panelState.history.length - 1;
+}
+
+// Where a book was last read on this device (state.lastRead, see
+// sanitizeState), which a book picked from a panel's book selector opens on:
+// the place a panel was last put in it (see goToPassage and syncPageHistory)
+// or the verse a reader last scrolled to in it (see scheduleReadingNote),
+// whichever came last -- in any panel. A book never read here opens at its
+// start.
+function lastReadPassage(book) {
+  const saved = state.lastRead?.[book];
+  return normalizePassage(book, saved?.chapter ?? 1, saved?.verse ?? 1);
+}
+
+// Notes the passage as where its book was last read; whether that changed
+// anything (to be saved).
+function noteLastRead(passage) {
+  if (!passage || !state.lastRead) return false;
+  const saved = state.lastRead[passage.book];
+  if (saved && saved.chapter === passage.chapter && saved.verse === passage.verse) return false;
+  state.lastRead[passage.book] = { chapter: passage.chapter, verse: passage.verse };
+  return true;
+}
+
+// The verse the reader has scrolled to in the panel's text, as a passage --
+// or null while the text is still where the panel put it, which the move that
+// put it there noted already (see goToPassage). A panel only just shown,
+// opened again or added as a copy of another one is there too: none of those
+// is a place anyone read. Null too for a page (a page turned is a move of its
+// own), a study tool's pane, a panel hidden away, or text still coming in.
+function scrolledReadingPassage(panelState) {
+  if (isPaging(panelState) || panelState.activeStudyTool) return null;
+  const content = panelElements.get(panelState.id)?.content;
+  if (!content || content.offsetParent === null || !content.clientHeight) return null;
+  if (isFlowing(panelState)) {
+    if (flowStillWherePut(panelState)) return null;
+    const top = flowTopRef(content);
+    return top ? normalizePassage(panelState.book, top.chapter, top.verse) : null;
+  }
+  if (!content.querySelector(".verse-group[data-verse]")) return null;
+  // Once scrolled away from it, a row the panel was put on doesn't count as
+  // put any more, even scrolled back to just where it was.
+  if (!panelState.scrolledFromPut) {
+    const put = panelState.lastTopAnchor;
+    const row = put && put.verse === panelState.verse
+      ? content.querySelector(`.verse-group[data-verse="${put.verse}"]`)
+      : null;
+    if (row && Math.abs(row.getBoundingClientRect().top - content.getBoundingClientRect().top - put.offset) <= 2) {
+      return null;
+    }
+    panelState.scrolledFromPut = true;
+  }
+  const verse = topVisibleVerse(panelState);
+  return verse == null ? null : normalizePassage(panelState.book, panelState.chapter, verse);
+}
+
+// How long the text has to be still after scrolling before the verse the
+// reader is at is noted as where its book was last read.
+const READING_NOTE_DELAY = 400;
+
+function scheduleReadingNote(panelState) {
+  clearTimeout(panelState.readingNoteTimer);
+  panelState.readingNoteTimer = setTimeout(() => takeReadingNote(panelState), READING_NOTE_DELAY);
+}
+
+// Takes a note still waiting (see scheduleReadingNote) at once -- as the panel
+// is about to be moved off the place it was scrolled to.
+function takeReadingNote(panelState) {
+  if (!panelState.readingNoteTimer) return;
+  clearTimeout(panelState.readingNoteTimer);
+  panelState.readingNoteTimer = 0;
+  // A panel closed (or the site reset) since.
+  if (!state.panels.includes(panelState)) return;
+  if (noteLastRead(scrolledReadingPassage(panelState))) saveState();
 }
 
 function maximumPanelWidth() {
@@ -5612,8 +5794,12 @@ function createPanelElement(panelState) {
     items: bookItems,
     selectedValue: panelState.book,
     matches: matchesBook,
+    // A book picked opens on the chapter and verse it was last read at on this
+    // device (see lastReadPassage) -- the book the panel is on included, the
+    // place just scrolled to in it noted first.
     onSelect: (book) => {
-      goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
+      takeReadingNote(panelState);
+      goToPassage(panelState, lastReadPassage(book), { record: true });
     },
   });
   const chapterCombo = setupCombobox({
@@ -5825,6 +6011,8 @@ function createPanelElement(panelState) {
     window.addEventListener("blur", release);
   });
   content.addEventListener("scroll", () => {
+    // Where the reader comes to rest is where the book was last read.
+    scheduleReadingNote(panelState);
     // Every member of a group being moved is put on the same position in the
     // same frame; none of their scroll events is a reader's own to pass on.
     if (isLinkedGlideActive(panelState)) {
@@ -5879,7 +6067,7 @@ function createPanelElement(panelState) {
   });
   setupPanelResize(panel, resizeHandle, panelState);
   setupPanelMoveReveal(panel, moveLeft, moveRight);
-  setupPanelSwipe(panel);
+  setupPanelSwipe(panel, panelState, content);
 
   panelElements.set(id, {
     panel,
@@ -7026,6 +7214,9 @@ function scrollVerseToTop(panelState, verse) {
   // few px below the content box's own top edge, not flush against it.
   const contentRect = content.getBoundingClientRect();
   panelState.lastTopAnchor = { verse, offset: group.getBoundingClientRect().top - contentRect.top };
+  // Where the panel put its text, until the reader scrolls on from there (see
+  // scrolledReadingPassage).
+  panelState.scrolledFromPut = false;
 }
 
 async function loadPanel(panelState, targetVerse = null) {
@@ -7075,6 +7266,10 @@ let syncingGroupNavigation = false;
 
 async function goToPassage(panelState, passage, { record = true, page = null } = {}) {
   const target = normalizePassage(passage.book, passage.chapter, passage.verse);
+  // The verse the reader scrolled to is where its book was last read, before
+  // the panel moves off it -- the scroll it came by may not have settled yet
+  // (see scheduleReadingNote).
+  takeReadingNote(panelState);
   const chapterChanged = panelState.book !== target.book || panelState.chapter !== target.chapter || !panelState.data;
   panelState.book = target.book;
   panelState.chapter = target.chapter;
@@ -7129,6 +7324,9 @@ async function goToPassage(panelState, passage, { record = true, page = null } =
   if (!loaded) return false;
   if (record && !page) recordPanelHistory(panelState, target);
   updatePanelControls(panelState);
+  // Where the panel now is is where its book was last read -- a page found
+  // backwards puts its own start in once it has settled (see syncPageHistory).
+  noteLastRead(currentPassage(panelState));
   saveState();
   // Linked panels always show the same passage (see linkGroupPartners) --
   // every navigation, however it got here (verse combo, chapter jump,
@@ -9401,7 +9599,12 @@ function renderPage(panelState, elements, enabled) {
 function syncPageHistory(panelState) {
   ensurePanelHistory(panelState);
   const passage = currentPassage(panelState);
-  if (samePassage(panelState.history[panelState.historyIndex], passage)) return;
+  // The page's start is where its book was last read, too (see lastReadPassage).
+  const noted = noteLastRead(passage);
+  if (samePassage(panelState.history[panelState.historyIndex], passage)) {
+    if (noted) saveState();
+    return;
+  }
   panelState.history[panelState.historyIndex] = passage;
   saveState();
 }
