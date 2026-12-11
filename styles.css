@@ -6707,6 +6707,7 @@ body * {
 
 .panel-reading-mode-toggle svg,
 .panel-page-mode-toggle svg,
+.panel-verse-selection-toggle svg,
 .panel-verse-division-toggle svg,
 .panel-numbering-toggle svg,
 .panel-link-mode-toggle svg,
@@ -6748,26 +6749,12 @@ body * {
 }
 
 /* The verse-selection icon (see toggleVerseSelection in app.js): the selection
-   bar's individual-pick icon (.selection-mode-individual -- three bars, the
-   middle one left empty) at the size of the popup's icons -- 15x16, about
-   the verse-division icon's, from 15x4 bars 2px apart (the bar's own are
-   18x5, 20x5 on touch) -- drawn in the button's color as the popup's other
-   icons are, so it lights up with them. */
-.panel-verse-selection-toggle .selection-bars {
-  width: 15px;
-  height: 16px;
-  gap: 2px;
-}
-
-.panel-verse-selection-toggle .selection-bars span {
-  width: 15px;
-  height: 4px;
-  border-color: currentColor;
-  background: currentColor;
-}
-
-.panel-verse-selection-toggle .selection-bars-gap span:nth-child(2) {
-  background: transparent;
+   bar's individual-pick icon (.selection-mode-individual) drawn with the
+   popup's own line, as its other icons are (the shared rule above) -- three
+   rounded bars, the middle one an outline and the top and bottom ones filled
+   in, the same line around them so all three are one size. */
+.panel-verse-selection-toggle svg .panel-verse-selection-fill {
+  fill: currentColor;
 }
 
 /* Verse selection off: a press on a verse does nothing (see the clicks in
