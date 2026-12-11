@@ -6670,13 +6670,15 @@ body * {
 
 /* Sized and bordered to match .translation-picker-toggle (the add-version
    "+" button) exactly -- same 32x32 box, border, radius and white/hover/
-   disabled treatment; only the .selected (page-mode-on/verse-division-on/
-   numbers-shown/link-mode-on/translation-names-shown) state departs from it,
+   disabled treatment; only the .selected (page-mode-on/verse-selection-on/
+   verse-division-on/numbers-shown/link-mode-on/translation-names-shown) state
+   departs from it,
    borrowing the picker-toggle's own open-state border/fill. Shared by this
    popup's own buttons and the copy dialog's verse-division toggle -- per
    explicit request, each must be exactly this size. */
 .panel-reading-mode-toggle,
 .panel-page-mode-toggle,
+.panel-verse-selection-toggle,
 .panel-verse-division-toggle,
 .panel-numbering-toggle,
 .panel-link-mode-toggle,
@@ -6694,6 +6696,7 @@ body * {
 
 .panel-reading-mode-toggle:hover,
 .panel-page-mode-toggle:hover,
+.panel-verse-selection-toggle:hover,
 .panel-verse-division-toggle:hover,
 .panel-numbering-toggle:hover,
 .panel-link-mode-toggle:hover,
@@ -6720,6 +6723,8 @@ body * {
 .panel-reading-mode-toggle.selected:hover,
 .panel-page-mode-toggle.selected,
 .panel-page-mode-toggle.selected:hover,
+.panel-verse-selection-toggle.selected,
+.panel-verse-selection-toggle.selected:hover,
 .panel-verse-division-toggle.selected,
 .panel-verse-division-toggle.selected:hover,
 .panel-numbering-toggle.selected,
@@ -6740,6 +6745,52 @@ body * {
 .panel-translation-name-toggle svg rect {
   fill: currentColor;
   stroke: none;
+}
+
+/* The verse-selection icon (see toggleVerseSelection in app.js): the selection
+   bar's individual-pick icon (.selection-mode-individual -- three bars, the
+   middle one left empty) at the size of the popup's icons -- 15x16, about
+   the verse-division icon's, from 15x4 bars 2px apart (the bar's own are
+   18x5, 20x5 on touch) -- drawn in the button's color as the popup's other
+   icons are, so it lights up with them. */
+.panel-verse-selection-toggle .selection-bars {
+  width: 15px;
+  height: 16px;
+  gap: 2px;
+}
+
+.panel-verse-selection-toggle .selection-bars span {
+  width: 15px;
+  height: 4px;
+  border-color: currentColor;
+  background: currentColor;
+}
+
+.panel-verse-selection-toggle .selection-bars-gap span:nth-child(2) {
+  background: transparent;
+}
+
+/* Verse selection off: a press on a verse does nothing (see the clicks in
+   buildVerseGroup and buildFlowContainer), so a verse no longer looks
+   pressable -- no hand over it, no tint under the mouse -- in rows, on pages
+   and in the prose. A bookmark's ribbon, a note's icon, a highlight and
+   HEB/GRK's words keep their own clicks, and their own hand. */
+.bible-panel.verse-selection-off .verse-group,
+.bible-panel.verse-selection-off .flow-verse {
+  cursor: default;
+}
+
+.bible-panel.verse-selection-off .verse-number--bookmarked {
+  cursor: pointer;
+}
+
+.bible-panel.verse-selection-off .verse-group:not(.selected):hover {
+  background: transparent;
+}
+
+.bible-panel.verse-selection-off .flow:not(.flow--interlinear) .flow-verse:hover:not(.selected) {
+  background: transparent;
+  box-shadow: none;
 }
 
 .panel-reading-mode-toggle:disabled,

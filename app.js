@@ -846,6 +846,7 @@ function freshState() {
       verseNumbers: true,
       dividedChips: null,
       pageMode: 0,
+      verseSelection: true,
       translationNamesShown: true,
       verseLayout: "stacked",
       history: [{ book: 0, chapter: 1, verse: 1 }],
@@ -1070,6 +1071,9 @@ function sanitizeState() {
       // verse division off and linking do (see pageModeEligible): a linked save
       // keeps its link.
       const pageMode = linkGroupId != null || !panel.pageMode ? 0 : panel.pageMode === 2 ? 2 : 1;
+      // Verses are selected by a press unless that was turned off (the
+      // selection icon); a save from before the icon existed has it on.
+      const verseSelection = panel.verseSelection !== false;
       // Defaults true (shown) for both a fresh panel and an older save from
       // before this toggle existed -- explicit false is the only way to
       // end up hidden, matching the toggle's own default-on state (see the
@@ -1096,6 +1100,7 @@ function sanitizeState() {
         verseNumbers,
         dividedChips,
         pageMode,
+        verseSelection,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1181,6 +1186,7 @@ function saveState() {
         verseNumbers,
         dividedChips,
         pageMode,
+        verseSelection,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1206,6 +1212,7 @@ function saveState() {
         // enterFlowChips), less the runtime-only snapshot a study tool keeps.
         dividedChips: dividedChips ? { ...dividedChips, preStudyToolDimmed: null } : null,
         pageMode,
+        verseSelection,
         translationNamesShown,
         verseLayout,
         linkGroupId,
@@ -1427,8 +1434,10 @@ function buildFlowContainer(panelState, translationId) {
   // A click on a verse -- its number, its text, its chapter's number before
   // it -- selects it, as a click on a verse's row does (see buildVerseGroup),
   // and points the TSK views at it the same way. A bookmark's ribbon, a note's
-  // icon, a highlight and HEB/GRK's words take their own clicks first.
+  // icon, a highlight and HEB/GRK's words take their own clicks first. With
+  // verse selection off (see toggleVerseSelection) it does nothing.
   flow.addEventListener("click", (event) => {
+    if (!verseSelectionOn(panelState)) return;
     const target = event.target instanceof Element ? event.target.closest(".flow-verse, .flow-chapter-head") : null;
     const element = target?.classList.contains("flow-chapter-head") ? target.nextElementSibling : target;
     if (!element?.classList.contains("flow-verse") || !flow.contains(element)) return;
@@ -5864,6 +5873,7 @@ function createPanelElement(panelState) {
   const pageModeChoiceEl = fragment.querySelector(".panel-page-mode-choice");
   const pageModeOneEl = fragment.querySelector(".panel-page-mode-one");
   const pageModeTwoEl = fragment.querySelector(".panel-page-mode-two");
+  const verseSelectionToggleEl = fragment.querySelector(".panel-verse-selection-toggle");
   const linkModeToggleEl = fragment.querySelector(".panel-link-mode-toggle");
   const translationNameToggleEl = fragment.querySelector(".panel-translation-name-toggle");
   const moreControlEl = fragment.querySelector(".panel-more-control");
@@ -6069,6 +6079,8 @@ function createPanelElement(panelState) {
   moreMenuEl.addEventListener("click", (event) => {
     if (!pageModeControlEl.contains(event.target)) cancelPageModeChoice(panelState);
   }, true);
+  // Verse selection on or off is this kind too: the popup stays open.
+  verseSelectionToggleEl.addEventListener("click", () => toggleVerseSelection(panelState));
   numberingToggle.addEventListener("click", () => toggleVerseNumbers(panelState));
   // Verse division leaves the popup open both ways. Going off, the version
   // picker may open on the chip row to choose the prose's version: picking one
@@ -6257,6 +6269,7 @@ function createPanelElement(panelState) {
     pageModeChoice: pageModeChoiceEl,
     pageModeOne: pageModeOneEl,
     pageModeTwo: pageModeTwoEl,
+    verseSelectionToggle: verseSelectionToggleEl,
     linkModeToggle: linkModeToggleEl,
     translationNameToggle: translationNameToggleEl,
     moreControl: moreControlEl,
@@ -6301,6 +6314,7 @@ function createPanelElement(panelState) {
   translationControl.render();
   updateVerseDivisionControls(panelState);
   updatePageModeControls(panelState);
+  updateVerseSelectionControls(panelState);
   updatePanelNumbers();
   updatePanelMoveButtons();
   updateRemoveButtons();
@@ -6405,6 +6419,9 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
     verseNumbers: source?.verseNumbers ?? true,
     dividedChips: null,
     pageMode: 0,
+    // Verses selected by a press, as every panel starts out (the selection
+    // icon), whatever the panel it copies has.
+    verseSelection: true,
     translationNamesShown: source?.translationNamesShown ?? true,
     verseLayout: source?.verseLayout === "columns" ? "columns" : "stacked",
   };
@@ -7258,6 +7275,34 @@ function clearPanelSelection(panelState) {
   panelState.selectionEnd = null;
   panelState.selectedVerses = new Set();
   updatePanelSelection(panelState);
+}
+
+// The settings popup's selection icon: a press on a verse selects it -- in
+// rows, on pages and in the prose -- or, turned off, does nothing at all (see
+// the clicks in buildVerseGroup and buildFlowContainer): no selection, no bar
+// of actions, the TSK views left on what they show. A bookmark's ribbon, a
+// note's icon, a highlight and HEB/GRK's words keep their own clicks. Kept per
+// panel, on unless turned off.
+function verseSelectionOn(panelState) {
+  return panelState.verseSelection !== false;
+}
+
+function updateVerseSelectionControls(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  const on = verseSelectionOn(panelState);
+  elements.verseSelectionToggle.classList.toggle("selected", on);
+  elements.verseSelectionToggle.setAttribute("aria-pressed", String(on));
+  elements.panel.classList.toggle("verse-selection-off", !on);
+}
+
+// Applied on the spot, so the settings popup stays open. Turned off, the
+// verses the panel has selected are let go.
+function toggleVerseSelection(panelState) {
+  panelState.verseSelection = !verseSelectionOn(panelState);
+  if (!panelState.verseSelection) clearPanelSelection(panelState);
+  saveState();
+  updateVerseSelectionControls(panelState);
 }
 
 function setPanelSelectionMode(panelState, mode) {
@@ -9077,6 +9122,9 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
   }
 
   group.addEventListener("click", () => {
+    // With verse selection off (see toggleVerseSelection) a press on the row
+    // does nothing -- no selection, and TSK left on what it shows.
+    if (!verseSelectionOn(panelState)) return;
     selectVerse(panelState, verseNumber, chapter);
     // Live: if TSK is enabled here (even dimmed, showing plain text
     // instead) or in a linked panel (see linkGroupPartners), it takes
@@ -13111,8 +13159,8 @@ function setPanelVerseLayout(panelState, layout) {
 // The settings popup (the gear at the panel's top right) replacing the
 // reading-mode/link-mode icons' old dedicated, count-gated header slots (see
 // the panel template) -- one small menu holding, left to right, the layout
-// pair, the page-mode icon, the verse-division and numbers icons, the
-// translation-name toggle and the link icon. Mirrors the translation-picker
+// pair, the page-mode icon, the verse-selection, verse-division and numbers
+// icons, the translation-name toggle and the link icon. Mirrors the translation-picker
 // menu's own open/close mechanics (outside-pointerdown/Escape-closes,
 // temporarily lifting .panel-translation-controls' own overflow: hidden --
 // see .panel-more-menu-open in styles.css and setupDialogTranslationControl's
