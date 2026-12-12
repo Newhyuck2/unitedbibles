@@ -6855,7 +6855,8 @@ body * {
    that fit, so the panel never scrolls -- clipped, not just hidden, so
    nothing can scroll it from script either (a focused field, a
    scrollIntoView). The text box keeps its bottom padding: a page ends above
-   the strip the page-turn chevrons and the verse-actions bar float in. ---- */
+   the strip the page-turn chevrons and the verse-actions bar float in (with
+   verse selection off, see below, the strip is the page's). ---- */
 .bible-panel.page-mode-active .panel-content {
   overflow: clip;
 }
@@ -6865,6 +6866,19 @@ body * {
 .bible-panel.page-mode-active.page-overflowing .panel-content {
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+/* Verse selection off, a page is turned by a press on its left or right third
+   (see pressTurnsPage in app.js): the chevrons go, and the page goes on down
+   through the strip they floated in, to a margin at the panel's foot. No verse
+   is selected to bring the verse-actions bar up; a HEB/GRK word's bar, while
+   it is up, stands over the page's last lines. */
+.bible-panel.page-mode-active.verse-selection-off .chapter-jump {
+  display: none;
+}
+
+.bible-panel.page-mode-active.verse-selection-off .panel-content {
+  padding-bottom: 18px;
 }
 
 /* A page following a finger across a lone panel (see dragPage in app.js) --

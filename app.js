@@ -5348,6 +5348,32 @@ function prefetchPanelTurn(panelState, direction) {
   }
 }
 
+// Page mode with verse selection off turns its pages by a press on the page
+// itself, as an e-reader does, in place of the chevrons, which go (see
+// .verse-selection-off in styles.css): on the panel's left third back, on its
+// right third on, the middle third nothing. Whatever takes a press of its own
+// -- a bookmark's ribbon, a note's icon, a highlight, a HEB/GRK word -- keeps
+// it (each stops its click going on to the text box); so does a control, and a
+// mouse drag that selected some text turns nothing. A lone panel's page swiped
+// across still turns as before (see setupPanelSwipe); its finger lifting makes
+// no click.
+function pressTurnsPage(panelState, event) {
+  if (!isPaging(panelState) || verseSelectionOn(panelState)) return;
+  // A click the keyboard or a script made is no press on the page.
+  if (event.detail === 0) return;
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select")) return;
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && elements.content.contains(selection.anchorNode)) return;
+  const box = elements.panel.getBoundingClientRect();
+  const x = event.clientX - box.left;
+  const direction = x < box.width / 3 ? -1 : x >= (box.width * 2) / 3 ? 1 : 0;
+  if (!direction || (direction > 0 ? elements.next : elements.previous).disabled) return;
+  settlePageSlide(panelState);
+  stepPanel(panelState, direction);
+}
+
 // A page swiped follows the finger (see setupPanelSwipe), and so does a lone
 // panel's scrolling text. Let go of, it slides on out the way it went, the
 // page (the chapter) turned to coming in right behind it, or back to its
@@ -6448,6 +6474,9 @@ function createPanelElement(panelState) {
   // mode, turn pages (see stepPanel).
   previous.addEventListener("click", () => stepPanel(panelState, -1));
   next.addEventListener("click", () => stepPanel(panelState, 1));
+  // ...or, on a page with verse selection off, a press on its left or right
+  // third (see pressTurnsPage).
+  content.addEventListener("click", (event) => pressTurnsPage(panelState, event));
   setupPanelResize(panel, resizeHandle, panelState);
   setupPanelMoveReveal(panel, moveLeft, moveRight);
   setupPanelSwipe(panel, panelState, content);
@@ -7517,9 +7546,10 @@ function clearPanelSelection(panelState) {
 // The settings popup's selection icon: a press on a verse selects it -- in
 // rows, on pages and in the prose -- or, turned off, does nothing at all (see
 // the clicks in buildVerseGroup and buildFlowContainer): no selection, no bar
-// of actions, the TSK views left on what they show. A bookmark's ribbon, a
-// note's icon, a highlight and HEB/GRK's words keep their own clicks. Kept per
-// panel, on unless turned off.
+// of actions, the TSK views left on what they show -- on a page, a press on its
+// left or right third turns it instead, the chevrons gone (see
+// pressTurnsPage). A bookmark's ribbon, a note's icon, a highlight and
+// HEB/GRK's words keep their own clicks. Kept per panel, on unless turned off.
 function verseSelectionOn(panelState) {
   return panelState.verseSelection !== false;
 }
@@ -7540,6 +7570,13 @@ function toggleVerseSelection(panelState) {
   if (!panelState.verseSelection) clearPanelSelection(panelState);
   saveState();
   updateVerseSelectionControls(panelState);
+  // A page takes the chevrons' strip too while verse selection is off, its
+  // sides turning it instead (see pressTurnsPage), so the page shown is laid
+  // out again from its first verse for the room it has now.
+  if (isPaging(panelState)) {
+    resetPageRun(panelState);
+    renderPanelBody(panelState);
+  }
 }
 
 function setPanelSelectionMode(panelState, mode) {
@@ -9389,7 +9426,9 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // The panel shows one page at a time instead of a scrolling chapter: as many
 // whole verses as fit its height at the current font size, starting from the
 // verse its selectors are on, and none past them -- the panel never scrolls.
-// The chevrons that step chapters (.chapter-jump) turn the page instead. A page
+// The chevrons that step chapters (.chapter-jump) turn the page instead -- or,
+// verse selection off, a press on the page's left or right third, the chevrons
+// gone and the page down where they were (see pressTurnsPage). A page
 // is one column, or two side by side (pageMode 1 or 2) -- the right one going
 // on from where the left one ends. A page runs on from one chapter into the
 // next; every chapter's first verse is headed by a row of its own with the
@@ -9718,7 +9757,8 @@ function buildPageChapterHeading(chapter) {
 
 // Where a page's text is measured from and down to: the top of the text box,
 // and its bottom less its bottom padding -- the strip the floating chevrons and
-// the verse-actions bar sit in, so a page never ends under them.
+// the verse-actions bar sit in, so a page never ends under them (with verse
+// selection off, neither shows, and the padding is only a margin).
 function pageMetrics(content) {
   const style = getComputedStyle(content);
   return {
