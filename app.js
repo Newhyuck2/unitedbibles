@@ -4516,9 +4516,10 @@ function pressOnlyDismisses(target) {
   return target.matches("dialog") || Boolean(target.closest(".panel-content"));
 }
 
-// When a press was last swallowed that way: a finger's swipe across a page that
-// began with it turns no page (see setupPanelSwipe). Its touch events come
-// separately from the pointer event swallowed here, and not always after it.
+// When a press was last swallowed that way: a finger's swipe across a lone
+// panel's text that began with it turns no page or chapter (see
+// setupPanelSwipe). Its touch events come separately from the pointer event
+// swallowed here, and not always after it.
 let lastShieldedPressAt = Number.NEGATIVE_INFINITY;
 
 function shieldOutsidePress(event, { onOpener = false } = {}) {
@@ -5297,11 +5298,11 @@ function releaseVelocity(samples, releaseTime, span = 80) {
   return (last.x - first.x) / Math.max(1, last.time - first.time);
 }
 
-// Which way a sideways swipe across a lone panel's page, let go of, turns it:
-// 1 to the next page (swiped to the left), -1 to the one before (to the
-// right), 0 not at all -- it turns if it went far enough or was flicked that
-// way, more sideways than up or down, without being taken well back from the
-// furthest it went.
+// Which way a sideways swipe across a lone panel's text, let go of, turns it:
+// 1 to the next page or chapter (swiped to the left), -1 to the one before (to
+// the right), 0 not at all -- it turns if it went far enough or was flicked
+// that way, more sideways than up or down, without being taken well back from
+// the furthest it went.
 function pageSwipeDirection({ deltaX, deltaY, furthestX, velocityX }) {
   const distance = Math.abs(deltaX);
   if (distance <= Math.abs(deltaY)) return 0;
@@ -5314,17 +5315,43 @@ function pageSwipeDirection({ deltaX, deltaY, furthestX, velocityX }) {
   return deltaX < 0 ? 1 : -1;
 }
 
-// Whether the page can be turned that way right now, as its chevron would:
-// there is a page there, and no turn is still under way.
-function canTurnPage(panelState, direction) {
+// Whether a swipe across the panel's text turns it as its chevrons do (see
+// stepPanel) -- the page in page mode, the chapter while scrolling (the
+// scrolling prose: the book) -- rather than moving the panel row: only with
+// the one panel, and not while a study tool's pane stands in for its text.
+function swipeTurnsPanel(panelState) {
+  return state.panels.length === 1 && !panelState.activeStudyTool;
+}
+
+// Whether the panel can be turned that way right now, as its chevron would:
+// there is a page (a chapter, a book) there, and no page turn is still under
+// way.
+function canTurnPanel(panelState, direction) {
   const elements = panelElements.get(panelState.id);
-  if (!elements || !isPaging(panelState) || panelState.pageTurning || panelState.pagePending) return false;
+  if (!elements || !swipeTurnsPanel(panelState)) return false;
+  if (isPaging(panelState) && (panelState.pageTurning || panelState.pagePending)) return false;
   return !(direction > 0 ? elements.next : elements.previous).disabled;
 }
 
-// A page swiped follows the finger (see setupPanelSwipe). Let go of, it slides
-// on out the way it went, the page turned to coming in right behind it, or
-// back to its place.
+// What a swipe across the lone panel is about to turn it to while scrolling
+// (see stepPanel), fetched as soon as the swipe heads that way, so that it is
+// in, as a rule, by the time the finger lets go and comes in right behind the
+// text leaving. Pages fetch ahead of themselves already (see
+// prefetchAroundPage).
+function prefetchPanelTurn(panelState, direction) {
+  if (isPaging(panelState) || !canTurnPanel(panelState, direction)) return;
+  const target = isFlowing(panelState)
+    ? { book: panelState.book + direction, chapter: 1 }
+    : adjacentChapter(panelState, direction);
+  if (target && target.book >= 0 && target.book < manifest.books.length) {
+    preparePageData(panelState, target.book, target.chapter, direction, 1);
+  }
+}
+
+// A page swiped follows the finger (see setupPanelSwipe), and so does a lone
+// panel's scrolling text. Let go of, it slides on out the way it went, the
+// page (the chapter) turned to coming in right behind it, or back to its
+// place.
 const PAGE_SLIDE_DURATION = 240;
 const PAGE_SLIDE_BACK_DURATION = 200;
 const PAGE_SLIDE_EASING = "cubic-bezier(.2,.75,.25,1)";
@@ -5387,11 +5414,198 @@ function pagePositionKey(panelState) {
   return `${panelState.book}:${panelState.chapter}:${panelState.verse}:${panelState.pageOffset ?? 0}`;
 }
 
+// A copy of the text box as it is, laid over it, for a swipe to slide out (see
+// slidePageTurn). A page is copied whole. Scrolling text -- a long chapter's
+// rows, the prose's whole book -- is copied only as far as it is on screen
+// (see scrollingSlideGhost): laid out again whole, it held a phone up for a
+// tenth of a second as the finger let go.
+function placeSlideGhost(panelState, content) {
+  const prepare = (ghost) => {
+    ghost.classList.add("page-slide-ghost");
+    ghost.removeAttribute("tabindex");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    ghost.style.removeProperty("transform");
+    content.after(ghost);
+    return ghost;
+  };
+  if (!isPaging(panelState)) {
+    const ghost = scrollingSlideGhost(content, prepare);
+    if (ghost) return ghost;
+  }
+  const ghost = prepare(content.cloneNode(true));
+  ghost.scrollTop = content.scrollTop;
+  return ghost;
+}
+
+// Where a box of `element` (its `index`th) is in `box`, the text box or its
+// copy -- the text box may still be off to one side, where the finger left it.
+function slideGhostPlace(element, index, box) {
+  const rect = element?.getClientRects()[index];
+  if (!rect) return null;
+  const outer = box.getBoundingClientRect();
+  return { top: rect.top - outer.top, left: rect.left - outer.left };
+}
+
+// The scrolling text box's copy (see placeSlideGhost), made of what is on
+// screen, its lines laid exactly over the text box's -- checked by one box
+// found in both, `probe` -- or null where it would not be: then the text box
+// is copied whole after all.
+function scrollingSlideGhost(content, prepare) {
+  const flow = content.querySelector(":scope > .flow");
+  const made = flow ? proseSlideGhost(content, flow, prepare) : rowsSlideGhost(content, prepare);
+  if (!made) return null;
+  const { ghost, probe } = made;
+  if (probe) {
+    const at = slideGhostPlace(probe.original, probe.index, content);
+    const now = slideGhostPlace(probe.copy, probe.index, ghost);
+    if (!at || !now || Math.abs(at.top - now.top) > 1 || Math.abs(at.left - now.left) > 1) {
+      ghost.remove();
+      return null;
+    }
+  }
+  return ghost;
+}
+
+// Verse rows: the rows on screen copied, every other row standing in as an
+// empty box of its own size (the same element emptied, so every rule that
+// counts rows still matches the same ones), and the copy scrolled as the text
+// box is.
+function rowsSlideGhost(content, prepare) {
+  const view = content.getBoundingClientRect();
+  const ghost = content.cloneNode(false);
+  let probe = null;
+  for (const row of content.children) {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom > view.top && rect.top < view.bottom) {
+      const copy = row.cloneNode(true);
+      ghost.append(copy);
+      probe ??= { original: row, copy, index: 0 };
+    } else {
+      const stand = row.cloneNode(false);
+      stand.style.boxSizing = "border-box";
+      stand.style.height = `${rect.height}px`;
+      stand.style.minHeight = "0";
+      stand.style.maxHeight = "none";
+      ghost.append(stand);
+    }
+  }
+  prepare(ghost);
+  ghost.scrollTop = content.scrollTop;
+  return { ghost, probe };
+}
+
+// The scrolling prose: the verses from the last one to start a third of a
+// screen above the screen to the first one to start a third of a screen below
+// it, in copies of their chapters -- the prose being one paragraph, the copy's
+// first line indented as far as that first verse started into its line, so
+// that every line after it breaks where the prose's own does -- and the copy
+// moved to lay its lines over the prose's. Null with no verse to go by.
+function proseSlideGhost(content, flow, prepare) {
+  const verses = flow.querySelectorAll(".flow-verse");
+  if (!verses.length) return null;
+  const view = content.getBoundingClientRect();
+  const style = getComputedStyle(flow);
+  // Lines to spare either side (HEB/GRK's word blocks make their lines far
+  // taller than the paragraph's own line height says).
+  const margin = view.height / 3;
+  // Where a verse starts: its first line's box (a verse with no box of its own
+  // taken as starting where the one before it does).
+  const startOf = (index) => {
+    for (let at = index; at >= 0; at -= 1) {
+      const rect = verses[at].getClientRects()[0];
+      if (rect) return rect;
+    }
+    return null;
+  };
+  // The verse found by halving: the last one that `before` holds for (-1:
+  // none), the verses starting further down the paragraph in turn.
+  const lastWhere = (before) => {
+    let low = 0;
+    let high = verses.length - 1;
+    let found = -1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const rect = startOf(middle);
+      if (rect && before(rect)) {
+        found = middle;
+        low = middle + 1;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return found;
+  };
+  // The last verse to start that far above the screen (-1: none, the prose
+  // starting about there), and the first to start that far below it
+  // (verses.length: none).
+  const first = lastWhere((rect) => rect.bottom <= view.top - margin);
+  const last = lastWhere((rect) => rect.top < view.bottom + margin) + 1;
+  const range = document.createRange();
+  if (first >= 0) range.setStartBefore(verses[first]);
+  else range.setStart(flow, 0);
+  if (last < verses.length) range.setEndAfter(verses[last]);
+  else range.setEnd(flow, flow.childNodes.length);
+  const slice = range.cloneContents();
+  const common = range.commonAncestorContainer;
+  const ghostFlow = flow.cloneNode(false);
+  if (common === flow) {
+    ghostFlow.append(slice);
+  } else {
+    // Within one chapter: the copy keeps its chapter around it.
+    const chapter = common.cloneNode(false);
+    chapter.append(slice);
+    ghostFlow.append(chapter);
+  }
+  const ghost = content.cloneNode(false);
+  ghost.append(ghostFlow);
+  // From the prose's own start, the copy is the prose so far, lined up by its
+  // first verse. Otherwise its first line starts where that first verse did on
+  // its line (the word blocks of HEB/GRK not taking the indent, see
+  // .page-slide-ghost in styles.css), and it is lined up by a line after that
+  // one -- every line from there on is the prose's own -- by the first box of
+  // a verse found on it.
+  let probe = { original: verses[0], position: 0, index: 0 };
+  if (first >= 0) {
+    const start = verses[first].getClientRects()[0];
+    const flowRect = flow.getBoundingClientRect();
+    const indent = style.direction === "rtl"
+      ? flowRect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight) - start.right
+      : start.left - flowRect.left - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft);
+    ghostFlow.style.textIndent = `${Math.max(0, indent)}px`;
+    probe = null;
+    for (let index = first; index <= Math.min(last, verses.length - 1) && !probe; index += 1) {
+      const rects = verses[index].getClientRects();
+      for (let at = 0; at < rects.length; at += 1) {
+        if (rects[at].top >= start.bottom) {
+          probe = { original: verses[index], position: index - first, index: at };
+          break;
+        }
+      }
+    }
+    if (!probe) return null;
+  }
+  prepare(ghost);
+  probe.copy = ghostFlow.querySelectorAll(".flow-verse")[probe.position];
+  const at = slideGhostPlace(probe.original, probe.index, content);
+  const now = slideGhostPlace(probe.copy, probe.index, ghost);
+  if (!at || !now) {
+    ghost.remove();
+    return null;
+  }
+  // Moved by a margin, not scrolled: a scroll goes by whole device pixels, and
+  // lines 26.6px apart (the prose's at the default size) would land on them a
+  // part of a pixel off, every other line drawn a pixel higher or lower.
+  ghostFlow.style.marginTop = `${at.top - now.top}px`;
+  return { ghost, probe };
+}
+
 // A page let go of turning: the text box turns the page (see turnPage) while a
 // copy of the page leaving, laid over it, slides on out the way it was going --
 // and the page turned to comes in right behind it, the two moving as one strip.
 // The text box is laid out unmoved and unseen meanwhile: a page is measured in
-// place.
+// place. A lone panel's scrolling text turns its chapter (its book, the
+// prose's) the same way, as its chevrons would (see stepPanel).
 async function slidePageTurn(panelState, direction, offset) {
   settlePageSlide(panelState);
   const elements = panelElements.get(panelState.id);
@@ -5399,14 +5613,7 @@ async function slidePageTurn(panelState, direction, offset) {
   const { content, panel } = elements;
   const width = content.offsetWidth;
   const timing = { duration: reducedMotion.matches ? 0 : PAGE_SLIDE_DURATION, easing: PAGE_SLIDE_EASING };
-  const ghost = content.cloneNode(true);
-  ghost.classList.add("page-slide-ghost");
-  ghost.removeAttribute("tabindex");
-  ghost.setAttribute("aria-hidden", "true");
-  ghost.inert = true;
-  ghost.style.removeProperty("transform");
-  content.after(ghost);
-  ghost.scrollTop = content.scrollTop;
+  const ghost = placeSlideGhost(panelState, content);
   panel.classList.add("page-sliding");
   const out = ghost.animate(
     [{ transform: `translateX(${offset}px)` }, { transform: `translateX(${-direction * width}px)` }],
@@ -5416,8 +5623,20 @@ async function slidePageTurn(panelState, direction, offset) {
   content.style.removeProperty("transform");
   content.style.opacity = "0";
   const before = pagePositionKey(panelState);
+  // Scrolling text whose chapter is still on its way as the copy goes shows
+  // its "Loading…" (see loadPanel) in its place meanwhile, and the chapter
+  // there as it comes in.
+  let turnDone = false;
+  let shownWaiting = false;
+  if (!isPaging(panelState)) {
+    out.finished.then(() => {
+      if (turnDone || panelState.pageSlide !== slide) return;
+      shownWaiting = true;
+      content.style.removeProperty("opacity");
+    }, () => {});
+  }
   try {
-    await turnPage(panelState, direction);
+    await stepPanel(panelState, direction);
     // A page still waiting for a chapter shows the one it left meanwhile (see
     // renderPage): it comes in once it is whole -- or as it is, after a while.
     const waitUntil = performance.now() + 3000;
@@ -5427,9 +5646,14 @@ async function slidePageTurn(panelState, direction, offset) {
   } catch {
     // Left as it is: the page comes back below.
   }
+  turnDone = true;
   // A new swipe, or anything else that settled the slide, has put the page in
   // its place already.
   if (panelState.pageSlide !== slide) return;
+  if (shownWaiting) {
+    settlePageSlide(panelState);
+    return;
+  }
   content.style.removeProperty("opacity");
   const turned = pagePositionKey(panelState) !== before;
   if (!turned) {
@@ -5451,8 +5675,8 @@ async function slidePageTurn(panelState, direction, offset) {
 
 // Horizontal touch drags on a panel pan the track by hand, following the
 // finger position directly with momentum on release. With the one panel only,
-// in page mode, they move its page instead, turning it as they let go (see
-// slidePageTurn).
+// they move its text instead, turning it as they let go as its chevrons would
+// -- the page in page mode, the chapter while scrolling (see slidePageTurn).
 function setupPanelSwipe(panel, panelState, content) {
   let gesture = null;
   let suppressClick = false;
@@ -5489,7 +5713,7 @@ function setupPanelSwipe(panel, panelState, content) {
   }, true);
 
   // A gesture given up on halfway (a second finger, a chip reorder taking
-  // over): a page it was moving goes back to its place.
+  // over): a page (the text) it was moving goes back to its place.
   const dropGesture = () => {
     if (gesture?.offset) slidePageBack(panelState, gesture.offset);
     gesture = null;
@@ -5506,13 +5730,14 @@ function setupPanelSwipe(panel, panelState, content) {
     if (shouldIgnoreSwipeStart(event.target)) return;
     const touch = event.touches[0];
     const now = performance.now();
-    // With no other panel to swipe to, a swipe across the page itself moves it,
-    // and turns it -- unless the press only closes a popup over the page (see
-    // shieldOutsidePress), whose pointer event usually comes first.
-    const turnsPages = state.panels.length === 1 && isPaging(panelState) && content.contains(event.target)
+    // With no other panel to swipe to, a swipe across the text itself moves
+    // it, and turns it (see swipeTurnsPanel) -- unless the press only closes a
+    // popup over the text (see shieldOutsidePress), whose pointer event
+    // usually comes first.
+    const turnsPanel = swipeTurnsPanel(panelState) && content.contains(event.target)
       && lastShieldedPressAt < now - 100;
     // A page still sliding from the swipe before comes to rest first.
-    if (turnsPages) settlePageSlide(panelState);
+    if (turnsPanel) settlePageSlide(panelState);
     gesture = {
       touchId: touch.identifier,
       startX: touch.clientX,
@@ -5522,12 +5747,15 @@ function setupPanelSwipe(panel, panelState, content) {
       startIndex: panelIndexAtViewportStart(),
       axis: null,
       samples: [{ time: now, x: touch.clientX }],
-      turnsPages,
+      turnsPanel,
       // Where the page has been moved to, and the furthest the finger went
       // either way.
       offset: 0,
       leftmostX: 0,
       rightmostX: 0,
+      // The ways the swipe has headed so far: what lies that way is fetched
+      // the first time it does (see prefetchPanelTurn).
+      headed: new Set(),
     };
   }, { passive: true });
 
@@ -5556,17 +5784,22 @@ function setupPanelSwipe(panel, panelState, content) {
       gesture.axis = distanceX > distanceY ? "horizontal" : "vertical";
     }
     if (gesture.axis !== "horizontal") return;
-    if (!gesture.turnsPages && state.panels.length < 2) return;
+    if (!gesture.turnsPanel && state.panels.length < 2) return;
 
     event.preventDefault();
     document.body.classList.add("swiping-panels");
-    // The page follows the finger -- reluctantly where there is no page to
-    // turn to that way -- and turns, or not, as the finger lets go (see
-    // finish), by how far it went either way.
-    if (gesture.turnsPages) {
+    // The page (the text) follows the finger -- reluctantly where there is
+    // nothing to turn to that way -- and turns, or not, as the finger lets go
+    // (see finish), by how far it went either way.
+    if (gesture.turnsPanel) {
+      const heading = deltaX < 0 ? 1 : -1;
+      if (!gesture.headed.has(heading)) {
+        gesture.headed.add(heading);
+        prefetchPanelTurn(panelState, heading);
+      }
       gesture.leftmostX = Math.min(gesture.leftmostX, deltaX);
       gesture.rightmostX = Math.max(gesture.rightmostX, deltaX);
-      gesture.offset = canTurnPage(panelState, deltaX < 0 ? 1 : -1) ? deltaX : deltaX / 3;
+      gesture.offset = canTurnPanel(panelState, heading) ? deltaX : deltaX / 3;
       dragPage(panelState, gesture.offset);
     } else {
       panelTrack.scrollLeft = gesture.startScrollLeft - deltaX;
@@ -5590,9 +5823,9 @@ function setupPanelSwipe(panel, panelState, content) {
       const velocityX = first && last && last.time > first.time
         ? (last.x - first.x) / (last.time - first.time)
         : 0;
-      if (gesture.turnsPages) {
+      if (gesture.turnsPanel) {
         const deltaX = touch.clientX - gesture.startX;
-        // Never a swipe that began by closing a popup over the page, should
+        // Never a swipe that began by closing a popup over the text, should
         // that press's pointer event have come only after its touch did.
         const direction = cancelled || lastShieldedPressAt >= gesture.startTime - 100
           ? 0
@@ -5602,7 +5835,7 @@ function setupPanelSwipe(panel, panelState, content) {
             furthestX: deltaX < 0 ? Math.min(gesture.leftmostX, deltaX) : Math.max(gesture.rightmostX, deltaX),
             velocityX: releaseVelocity(samples, performance.now()),
           });
-        if (direction && canTurnPage(panelState, direction)) slidePageTurn(panelState, direction, gesture.offset);
+        if (direction && canTurnPanel(panelState, direction)) slidePageTurn(panelState, direction, gesture.offset);
         else slidePageBack(panelState, gesture.offset);
       } else if (snapTouchPanelsAfterSwipe({
         velocityX: cancelled ? 0 : velocityX,
@@ -6211,19 +6444,10 @@ function createPanelElement(panelState) {
       syncGroupScroll(panelState, content.scrollTop);
     }
   });
-  // The chevrons step chapters -- books in the scrolling prose, which shows a
-  // whole book (see navigateBook) -- or, in page mode, turn pages (see
-  // turnPage).
-  previous.addEventListener("click", () => {
-    if (isPaging(panelState)) turnPage(panelState, -1);
-    else if (isFlowing(panelState)) navigateBook(panelState, -1);
-    else navigateChapter(panelState, -1);
-  });
-  next.addEventListener("click", () => {
-    if (isPaging(panelState)) turnPage(panelState, 1);
-    else if (isFlowing(panelState)) navigateBook(panelState, 1);
-    else navigateChapter(panelState, 1);
-  });
+  // The chevrons step chapters -- books in the scrolling prose -- or, in page
+  // mode, turn pages (see stepPanel).
+  previous.addEventListener("click", () => stepPanel(panelState, -1));
+  next.addEventListener("click", () => stepPanel(panelState, 1));
   setupPanelResize(panel, resizeHandle, panelState);
   setupPanelMoveReveal(panel, moveLeft, moveRight);
   setupPanelSwipe(panel, panelState, content);
@@ -6728,15 +6952,28 @@ function chapterPath(bookIndex, chapter) {
 // with cache: "no-store", which made every lookup download its files again --
 // including anything that had already fallen out of the small in-memory
 // caches below -- and left no repeat visit anything to reuse.
-async function getChapter(bookIndex, chapter) {
+// A chapter asked for again while it is still on its way -- one a swipe
+// fetched ahead (see prefetchPanelTurn) and then turned to, most often -- waits
+// for the same fetch.
+const chapterFetches = new Map();
+
+function getChapter(bookIndex, chapter) {
   const key = `${bookIndex}:${chapter}`;
-  if (chapterCache.has(key)) return chapterCache.get(key);
-  const response = await fetch(chapterPath(bookIndex, chapter));
-  if (!response.ok) throw new Error(`Could not load this chapter (${response.status})`);
-  const data = await response.json();
-  chapterCache.set(key, data);
-  if (chapterCache.size > 40) chapterCache.delete(chapterCache.keys().next().value);
-  return data;
+  if (chapterCache.has(key)) return Promise.resolve(chapterCache.get(key));
+  if (!chapterFetches.has(key)) {
+    const fetching = (async () => {
+      const response = await fetch(chapterPath(bookIndex, chapter));
+      if (!response.ok) throw new Error(`Could not load this chapter (${response.status})`);
+      const data = await response.json();
+      chapterCache.set(key, data);
+      if (chapterCache.size > 40) chapterCache.delete(chapterCache.keys().next().value);
+      return data;
+    })();
+    chapterFetches.set(key, fetching);
+    const done = () => chapterFetches.delete(key);
+    fetching.then(done, done);
+  }
+  return chapterFetches.get(key);
 }
 
 // langId picks which interlinear dataset a book/chapter is read from -- HEB
@@ -9375,10 +9612,13 @@ function pageOriginalLanguageIds(panelState) {
 // chip the page shows (HEB or GRK as that book's testament has it, see
 // syncOriginalLanguageForTestament) -- so the page lays out at once, all its
 // chapters together. Never rejects: whatever didn't come in is fetched again
-// when the page asks for it (see pageChapterSource).
-async function preparePageData(panelState, book, chapter, direction) {
+// when the page asks for it (see pageChapterSource). With a `count` of 1, just
+// that chapter: what a swipe while scrolling is about to turn to (see
+// prefetchPanelTurn).
+async function preparePageData(panelState, book, chapter, direction, count = 3) {
   const last = manifest.books[book].chapters;
-  const chapters = [0, 1, 2].map((step) => chapter + step * direction).filter((item) => item >= 1 && item <= last);
+  const chapters = Array.from({ length: count }, (_, step) => chapter + step * direction)
+    .filter((item) => item >= 1 && item <= last);
   const testamentOriginal = originalLanguageForTestament(testamentForBook(book));
   const ids = [...new Set(pageOriginalLanguageIds(panelState).map((id) => (
     EXCLUSIVE_ORIGINAL_LANGUAGE_IDS.includes(id) ? testamentOriginal : id
@@ -10214,25 +10454,44 @@ function updateChapterChevrons(panelState, elements) {
   elements.next.disabled = panelState.book === finalBook && panelState.chapter === manifest.books[finalBook].chapters;
 }
 
-function navigateChapter(panelState, direction) {
+// What the chevrons do, and a swipe across a lone panel's text (see
+// slidePageTurn): turn the page in page mode (see turnPage), step books in the
+// scrolling prose, which shows a whole book (see navigateBook), and chapters
+// otherwise. Done once the panel has got there.
+function stepPanel(panelState, direction) {
+  if (isPaging(panelState)) return turnPage(panelState, direction);
+  if (isFlowing(panelState)) return navigateBook(panelState, direction);
+  return navigateChapter(panelState, direction);
+}
+
+// The chapter before or after the panel's, in the book before or after past
+// either end of its own -- null past either end of the Bible.
+function adjacentChapter(panelState, direction) {
   let { book, chapter } = panelState;
   chapter += direction;
-  if (chapter < 1 && book > 0) {
+  if (chapter < 1) {
+    if (book === 0) return null;
     book -= 1;
     chapter = manifest.books[book].chapters;
-  } else if (chapter > manifest.books[book].chapters && book < manifest.books.length - 1) {
+  } else if (chapter > manifest.books[book].chapters) {
+    if (book === manifest.books.length - 1) return null;
     book += 1;
     chapter = 1;
   }
-  if (book === panelState.book && chapter === panelState.chapter) return;
-  goToPassage(panelState, { book, chapter, verse: 1 }, { record: true });
+  return { book, chapter };
+}
+
+async function navigateChapter(panelState, direction) {
+  const target = adjacentChapter(panelState, direction);
+  if (!target) return false;
+  return goToPassage(panelState, { ...target, verse: 1 }, { record: true });
 }
 
 // The scrolling prose's chevrons: the book before or after, from its start.
-function navigateBook(panelState, direction) {
+async function navigateBook(panelState, direction) {
   const book = panelState.book + direction;
-  if (book < 0 || book >= manifest.books.length) return;
-  goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
+  if (book < 0 || book >= manifest.books.length) return false;
+  return goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
 }
 
 // state.fontSize is the actual CSS pixel size (unchanged, so the rendered

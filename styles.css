@@ -6867,21 +6867,30 @@ body * {
   overflow-y: auto;
 }
 
-/* A page following a finger across a lone panel (see dragPage in app.js), and
+/* A page following a finger across a lone panel (see dragPage in app.js) --
+   or the panel's scrolling text, its chapter turned the same way -- and
    sliding on out or back as it is let go: the panel clips it at its edges
    while it moves. */
 .bible-panel.page-sliding {
   overflow: clip;
 }
 
-/* The copy of the page turned from, sliding out as the page turned to comes
-   in (see slidePageTurn): laid over the text box's own place -- the grid area
-   .panel-content takes, which an absolutely placed child of the panel's grid
-   is placed in -- and never in the way of a press. */
+/* The copy of the page (the chapter) turned from, sliding out as the one
+   turned to comes in (see slidePageTurn): laid over the text box's own place
+   -- the grid area .panel-content takes, which an absolutely placed child of
+   the panel's grid is placed in -- and never in the way of a press. */
 .panel-content.page-slide-ghost {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+/* A copy of scrolling prose starts at a verse partway along its line, its
+   first line indented to where that verse began (see proseSlideGhost in
+   app.js). The indent is the paragraph's alone: HEB/GRK's word blocks would
+   inherit it, each of their first lines pushed along as far. */
+.page-slide-ghost .flow * {
+  text-indent: 0;
 }
 
 /* A page's frame (see buildPageSpread): one column, or two side by side with
