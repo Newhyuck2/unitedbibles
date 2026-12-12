@@ -6839,17 +6839,10 @@ body * {
   padding-bottom: 0;
 }
 
-/* Set by updateActionBarScoping/renderPanelBody (app.js, see
-   panelHasNoTranslations) once there's no chip of any kind left showing --
-   there's no per-verse content to carry a verse number or row separator,
-   so both are hidden, leaving just a plain blank panel. */
-.bible-panel.panel-no-translations .verse-number {
-  display: none;
-}
-
-.bible-panel.panel-no-translations .verse-group {
-  border-top: 0;
-}
+/* .panel-no-translations: set by updateActionBarScoping/renderPanelBody
+   (app.js, see panelHasNoTranslations) once there's no chip of any kind left
+   showing. Such a panel's text box is left empty (see renderBlankPanel):
+   no verse rows, numbers or page -- only the chevrons. */
 
 /* ---- Page mode (see renderPage in app.js): a page holds only the verses
    that fit, so the panel never scrolls -- clipped, not just hidden, so
@@ -6977,8 +6970,7 @@ body * {
   background: #3a352c;
 }
 
-.page-chapter-heading:first-child,
-.bible-panel.panel-no-translations .page-chapter-heading {
+.page-chapter-heading:first-child {
   border-top: 0;
 }
 

@@ -6456,14 +6456,15 @@ function createPanelElement(panelState) {
     // swap, not a real scroll gesture. Broadcasting that 0 to the rest of
     // the group would yank every *other* linked panel's own plain-text
     // reading position back to the top of its chapter for no reason a
-    // reader asked for. Same for a panel the group's hide-linked-panels
+    // reader asked for. So for a panel showing no text at all, emptied (see
+    // renderBlankPanel). Same for a panel the group's hide-linked-panels
     // toggle is hiding or bringing back (see isLinkedPanelLeftOut): its text
     // reflows as its width shrinks or grows, and the scrolling that causes
     // isn't the reader's either -- passed on, it dragged every other panel
     // several verses away from where they were being read.
     if (
       panelState.linkGroupId != null
-      && !panelState.activeStudyTool
+      && panelShowsVerseText(panelState)
       && !isSuppressingGroupScrollSync(id)
       && !isLinkedPanelLeftOut(panelState)
     ) {
@@ -7325,7 +7326,9 @@ function updatePanelSelection(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
   const selected = new Set(selectedVerseRefs(panelState).map(verseRefKey));
-  const hasSelection = selected.size > 0;
+  // A panel showing no text has nothing to select, nor a bar of actions for a
+  // verse selected from elsewhere (see copyConcordanceResult).
+  const hasSelection = selected.size > 0 && !panelShowsNoText(panelState);
   elements.content.querySelectorAll(".verse-group").forEach((group) => {
     const verse = Number(group.dataset.verse);
     // A page's rows carry their chapter (see buildVerseGroup): verse 3 of the
@@ -7456,6 +7459,47 @@ function panelHasNoTranslations(panelState) {
     && !(panelState.originalLanguageHidden && EXCLUSIVE_ORIGINAL_LANGUAGE_IDS.includes(id))
     && !panelState.dimmedTranslations.includes(id)
   ));
+}
+
+// A panel with no version left showing -- every chip hidden, or none at all
+// (the prose: no chip, see flowTranslationOf) -- and no study tool's pane in
+// its place shows nothing whatever (see renderBlankPanel): no verse rows, thin
+// and empty, to divide or select, no numbers, no page; just its chevrons,
+// stepping its chapters (the scrolling prose's, its books), since without text
+// there are no pages to turn (see isPaging).
+function panelShowsNoText(panelState) {
+  if (panelState.activeStudyTool) return false;
+  return isFlowing(panelState) ? !flowTranslationOf(panelState) : panelHasNoTranslations(panelState);
+}
+
+// Whether the panel's text box holds verse text: not a study tool's pane, nor
+// nothing at all (see panelShowsNoText). Only such a panel scrolls along with
+// its linked group, its scrollTop saying where in the chapter it is.
+function panelShowsVerseText(panelState) {
+  return !panelState.activeStudyTool && !panelShowsNoText(panelState);
+}
+
+// What a panel showing no text (see panelShowsNoText) has in place of it:
+// nothing, and nothing selected -- so no bar of actions either. The verse the
+// reader was at in the scrolling chapter is what the panel stays on (a page's
+// first verse already is), to be at the top again once a version shows (see
+// showsBlank in renderPanelBody); a page then starts afresh from it. A linked
+// panel keeps the passage its group shows, and comes back where the group is.
+function renderBlankPanel(panelState, elements) {
+  if (panelState.linkGroupId == null && !isFlowing(panelState) && !panelState.pageMode
+    && elements.content.querySelector(".verse-group[data-verse]")) {
+    settleTopVerse(panelState);
+  }
+  elements.showsBlank = true;
+  elements.panel.classList.remove("str-nav-active", "no-plain-text-column", "study-tool-active", "page-overflowing");
+  elements.panel.classList.add("panel-no-translations");
+  clearWordLookup(panelState);
+  resetPageRun(panelState);
+  elements.content.replaceChildren();
+  elements.content.scrollTop = 0;
+  clearPanelSelection(panelState);
+  updatePanelControls(panelState);
+  if (panelState.linkGroupId != null) scheduleGroupRowHeightSync(panelState.linkGroupId);
 }
 
 function updateActionBarScoping(panelState) {
@@ -7700,7 +7744,8 @@ async function loadPanel(panelState, targetVerse = null) {
   const flowBook = !paging && isFlowing(panelState) && flowShowsWholeBook(panelState, elements.content)
     ? panelState.flowBook
     : null;
-  if (!flowBook && (!paging || !elements.content.querySelector(".verse-group, .flow-verse"))) {
+  // A panel showing no text (see panelShowsNoText) stays blank meanwhile.
+  if (!flowBook && !panelShowsNoText(panelState) && (!paging || !elements.content.querySelector(".verse-group, .flow-verse"))) {
     elements.content.innerHTML = '<div class="panel-message">Loading…</div>';
   }
   updatePanelControls(panelState);
@@ -9467,10 +9512,12 @@ function pageModeEligible(panelState) {
 }
 
 // Whether the panel is showing pages right now: page mode on, and text to show
-// (a study tool's pane replaces it) -- verse rows, or prose with verse
-// division off (see renderFlowPage).
+// (a study tool's pane replaces it, and a panel with no version showing has
+// none, see panelShowsNoText) -- verse rows, or prose with verse division off
+// (see renderFlowPage).
 function isPaging(panelState) {
-  return Boolean(panelState.pageMode) && pageModeEligible(panelState) && !panelState.activeStudyTool;
+  return Boolean(panelState.pageMode) && pageModeEligible(panelState) && !panelState.activeStudyTool
+    && !panelShowsNoText(panelState);
 }
 
 function twoPageColumnsFit(panelState) {
@@ -10254,6 +10301,28 @@ function renderPanelBody(panelState) {
   elements.panel.classList.toggle("page-mode-active", paging);
   elements.panel.classList.toggle("page-columns-two", paging && pageColumnsOf(panelState) === 2);
   if (!paging) elements.panel.classList.remove("page-overflowing");
+  // No version showing: nothing at all, but the chevrons (see panelShowsNoText).
+  if (panelShowsNoText(panelState)) {
+    renderBlankPanel(panelState, elements);
+    restoreScrollLeft();
+    return;
+  }
+  // Back from showing nothing: the verse the panel is on -- which its
+  // selectors may have moved within the chapter meanwhile -- at the top; a
+  // linked panel, wherever its group has been scrolled to meanwhile (see
+  // alignGroupScroll), once its rows are evened out with the group's.
+  if (elements.showsBlank) {
+    elements.showsBlank = false;
+    const partner = panelState.linkGroupId == null
+      ? null
+      : linkGroupPartners(panelState).find((other) => panelShowsVerseText(other) && !isLinkedPanelLeftOut(other));
+    if (partner) {
+      panelState.scrollTargetVerse = null;
+      pendingGroupScrollAlignment.set(panelState.linkGroupId, partner.id);
+    } else {
+      panelState.scrollTargetVerse = panelState.verse;
+    }
+  }
   // Verse division off: the one version as prose (see renderFlow), scrolling
   // or in pages -- no verse rows and no study tool's pane, its verses selected
   // as rows are (see syncFlowSelection).
@@ -12122,8 +12191,8 @@ function syncGroupScroll(sourcePanelState, scrollTop) {
     // the scroll position onto .panel-content anyway slid the pane up under
     // the header whenever the pane happened to overrun its box, and, with
     // nothing left to scroll, never produced the scroll event that clears the
-    // echo target set just below.
-    if (partner.activeStudyTool) continue;
+    // echo target set just below. Nor has a partner showing no text at all.
+    if (!panelShowsVerseText(partner)) continue;
     groupScrollSyncTarget.set(partner.id, scrollTop);
     elements.content.scrollTop = scrollTop;
   }
@@ -12256,14 +12325,14 @@ function wheelGlideDuration(distance) {
 }
 
 // The panels of panelState's group a motion moves, panelState included: the
-// ones showing their verse text. A member on STR/TSK has no verse text to
-// scroll (see syncGroupScroll), and one the hide-linked-panels toggle has
-// hidden, or is still bringing back, has no place to keep (see
-// isLinkedPanelLeftOut).
+// ones showing their verse text. A member on STR/TSK, or showing no text at
+// all, has no verse text to scroll (see syncGroupScroll, panelShowsVerseText),
+// and one the hide-linked-panels toggle has hidden, or is still bringing back,
+// has no place to keep (see isLinkedPanelLeftOut).
 function linkedGlideMembers(groupId) {
   return state.panels.filter((panel) => (
     panel.linkGroupId === groupId
-    && !panel.activeStudyTool
+    && panelShowsVerseText(panel)
     && !isLinkedPanelLeftOut(panel)
     && panelElements.has(panel.id)
   ));
@@ -12275,7 +12344,7 @@ function linkedGlideMembers(groupId) {
 // starts follows this -- the stand-in scrollbar, and the touch-action that
 // hands a finger's drag to the page (see refreshLinkedScrollTakeover).
 function linkedScrollTakeover(panelState) {
-  if (panelState.linkGroupId == null || panelState.activeStudyTool) return false;
+  if (panelState.linkGroupId == null || !panelShowsVerseText(panelState)) return false;
   if (isLinkedPanelLeftOut(panelState)) return false;
   return linkedGlideMembers(panelState.linkGroupId).length > 1;
 }
@@ -13339,7 +13408,7 @@ const pendingGroupScrollAlignment = new Map();
 // verse in every member.
 function alignGroupScroll(groupId, preferredPanelId) {
   const candidates = state.panels.filter((panel) => (
-    panel.linkGroupId === groupId && !panel.activeStudyTool && !isLinkedPanelLeftOut(panel)
+    panel.linkGroupId === groupId && panelShowsVerseText(panel) && !isLinkedPanelLeftOut(panel)
   ));
   const source = candidates.find((panel) => panel.id === preferredPanelId) ?? candidates[0];
   const content = source ? panelElements.get(source.id)?.content : null;
