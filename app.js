@@ -5404,7 +5404,8 @@ document.addEventListener("keydown", (event) => {
 // down from the top, the selectors and chips down into the panel and the
 // chevrons up into it -- the screen then as one panel to the screen has it --
 // or, they being there, sends them away again (see pressTurnsPanel and
-// moveFullscreenChrome). The settings popup's selection icon turns verse
+// moveFullscreenChrome), as a few seconds with nothing done also do (see
+// restartFullscreenIdle). The settings popup's selection icon turns verse
 // selection back on there, for as long as full screen lasts: a verse pressed is
 // then selected, and brings all of that in as the middle third does, the
 // selection's bar of actions coming up from the panel's foot with the
@@ -5485,6 +5486,8 @@ function exitPanelFullscreen() {
   window.clearTimeout(fullscreenMoveTimer);
   cancelAnimationFrame(fullscreenMoveFrame);
   fullscreenMoving = false;
+  window.clearTimeout(fullscreenIdleTimer);
+  fullscreenIdleTimer = 0;
   fullscreenHeaderObserver.disconnect();
   closePopupsLeftBehind();
   document.body.classList.remove("panel-fullscreen-active", "panel-fullscreen-chrome");
@@ -5552,7 +5555,9 @@ function toggleFullscreenChrome() {
 // pressed again, the bar's X, or what it was made for done -- a copy, a
 // highlight, a note, a bookmark (see letGoOfSelection). A page or chapter
 // turned takes the selection along but leaves the chrome where it is: its
-// chevrons may be what turned it; only the bar goes back down.
+// chevrons may be what turned it; only the bar goes back down, the chrome
+// going too after a few seconds with nothing done (see restartFullscreenIdle).
+// While a selection lasts, the chrome stays in, however long nothing is done.
 function showFullscreenChromeFor(panelState) {
   if (!isPanelFullscreen(panelState) || fullscreenLeaveTimer || !panelShowsVerseText(panelState)) return;
   if (!document.body.classList.contains("panel-fullscreen-chrome")) moveFullscreenChrome(true);
@@ -5589,6 +5594,9 @@ function moveFullscreenChrome(shown) {
     () => settleFullscreenMove(panelState, elements, shown),
     reducedMotion.matches ? 0 : FULLSCREEN_MOVE_MS,
   );
+  // In with nothing selected, they go away again by themselves (see
+  // restartFullscreenIdle).
+  restartFullscreenIdle();
 }
 
 // The move over -- its last step drawn, which can come a frame after the
@@ -5635,6 +5643,82 @@ function pageLostSelection(panelState, end) {
   const shownUntil = (pageEnd) => (compareFlowPositions(pageEnd, after) < 0 ? pageEnd : after);
   return compareFlowPositions(shownUntil(now), shownUntil(end)) < 0;
 }
+
+// The chrome in with nothing selected -- brought by a press on the middle
+// third, or left in by a page turned that took a selection along -- goes away
+// by itself after FULLSCREEN_CHROME_IDLE_MS with nothing done: no press, no
+// pointer moved, no wheel turned, no key pressed (see noteFullscreenActivity),
+// the text alone on the screen again as the middle third pressed would leave
+// it. A selection keeps it in for as long as it lasts (see
+// showFullscreenChromeFor); so, for the while, does something still being done
+// with it -- a popup, a list or a dialog open, a press held down, a control the
+// keyboard's Tab has brought focus to -- the count starting again from there.
+const FULLSCREEN_CHROME_IDLE_MS = 3000;
+let fullscreenIdleTimer = 0;
+// The presses held down (a pointer's id each), and where a pointer last moved.
+const pointersDown = new Set();
+let lastPointerPoint = "";
+
+function fullscreenChromeIdles() {
+  const panelState = state.panels.find((panel) => panel.id === fullscreenPanelId);
+  return Boolean(panelState) && !fullscreenLeaveTimer
+    && document.body.classList.contains("panel-fullscreen-chrome") && !hasVerseSelection(panelState);
+}
+
+// The count from its start -- or, `fresh` false (from updatePanelSelection, a
+// page laid out again doing nothing new), only started if not counting yet.
+function restartFullscreenIdle(fresh = true) {
+  if (!fullscreenChromeIdles()) {
+    window.clearTimeout(fullscreenIdleTimer);
+    fullscreenIdleTimer = 0;
+    return;
+  }
+  if (fullscreenIdleTimer && !fresh) return;
+  window.clearTimeout(fullscreenIdleTimer);
+  fullscreenIdleTimer = window.setTimeout(fullscreenIdleOver, FULLSCREEN_CHROME_IDLE_MS);
+}
+
+function fullscreenIdleOver() {
+  fullscreenIdleTimer = 0;
+  if (!fullscreenChromeIdles()) return;
+  if (fullscreenChromeInUse()) restartFullscreenIdle();
+  else moveFullscreenChrome(false);
+}
+
+function fullscreenChromeInUse() {
+  if (pointersDown.size || escapeHasOtherWork()) return true;
+  if ([highlightManagePopup, highlightColorPopup, bookmarkManagePopup, noteViewPopup, chipModePopup, chipColorPopup]
+    .some((popup) => !popup.hidden)) return true;
+  const elements = panelElements.get(fullscreenPanelId);
+  return lastKeyWasTab && Boolean(elements)
+    && [appHeader, elements.header, elements.previous, elements.next].some((part) => part.contains(document.activeElement));
+}
+
+function noteFullscreenActivity() {
+  if (fullscreenIdleTimer) restartFullscreenIdle();
+}
+
+window.addEventListener("pointerdown", (event) => {
+  pointersDown.add(event.pointerId);
+  noteFullscreenActivity();
+}, true);
+for (const type of ["pointerup", "pointercancel"]) {
+  window.addEventListener(type, (event) => {
+    pointersDown.delete(event.pointerId);
+    noteFullscreenActivity();
+  }, true);
+}
+// A pointer moved -- not the page moved under one standing still.
+window.addEventListener("pointermove", (event) => {
+  const point = `${event.clientX},${event.clientY}`;
+  if (point === lastPointerPoint) return;
+  lastPointerPoint = point;
+  noteFullscreenActivity();
+}, { capture: true, passive: true });
+for (const type of ["wheel", "touchmove", "keydown"]) {
+  window.addEventListener(type, noteFullscreenActivity, { capture: true, passive: true });
+}
+window.addEventListener("blur", () => pointersDown.clear());
 
 function updateFullscreenControls(panelState) {
   const elements = panelElements.get(panelState.id);
@@ -7712,6 +7796,9 @@ function updatePanelSelection(panelState) {
   // in styles.css) -- which a selection brings (see showFullscreenChromeFor).
   elements.verseActions.hidden = !hasSelection && !isPanelFullscreen(panelState);
   if (hasSelection) showFullscreenChromeFor(panelState);
+  // Full screen, a selection keeps the chrome in; with none, it counts down to
+  // going away (see restartFullscreenIdle).
+  if (isPanelFullscreen(panelState)) restartFullscreenIdle(false);
   // Any selection change (a different verse, a cleared selection) closes a
   // still-open options popup rather than leaving it floating over whatever
   // verse-actions bar shows up next -- reopening it is one click away.
