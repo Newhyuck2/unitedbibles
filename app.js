@@ -12056,7 +12056,9 @@ function buildVerseNoteIcon(book, chapter, verse, text) {
 // wrapped to two-plus lines, or a linked partner's own row-height
 // equalization padded this row taller than its own single line needs -- see
 // equalizeGroupRowHeights), it goes below instead, same as the 2+
-// translation case.
+// translation case. Versions side by side go as a solo one does: their first
+// lines are all the number's line. Below, it never runs past the verse's foot
+// over the next verse's divider; a row too short for it takes it inline.
 function finalizeVerseNoteIconPlacement(icon) {
   // Re-run (see refinalizeGroupNoteIcons) on an icon already placed by an
   // earlier pass -- strip whatever that pass decided so only this pass's
@@ -12098,11 +12100,32 @@ function finalizeVerseNoteIconPlacement(icon) {
 
   const field = group.querySelector(".translation-text, .translation-note-field");
   const shownCount = group.querySelectorAll(":scope > .translation-line").length;
+  // Side by side, every version's first line is the number's own line, as a
+  // lone version's is, so the icon goes there on the same terms: a verse of one
+  // line has no room under the number for it.
+  const sideBySide = group.closest(".bible-panel")?.dataset.verseLayout === "columns";
   let placeInline = false;
-  if (shownCount === 1 && field) {
+  if ((shownCount === 1 || sideBySide) && field) {
     const lineHeight = Number.parseFloat(getComputedStyle(field).lineHeight) || 20;
     const gapBelowNumber = group.clientHeight - numberBottom;
     placeInline = gapBelowNumber < lineHeight * 0.9;
+  }
+
+  // 4px under the number, 2px under a bookmark's ribbon, which reaches further
+  // down (see .verse-number--bookmarked's max-height): on a verse of two lines
+  // the icon still ends over the next verse's divider.
+  const gap = number.classList.contains("verse-number--bookmarked") ? 2 : 4;
+  if (!placeInline) {
+    icon.classList.add("verse-note-icon--below");
+    group.append(icon);
+    // Never past the verse's foot, over the next one's divider: a row too short
+    // for it there (a version's line shorter than a line of text -- HEB/GRK with
+    // no words for the verse) takes it at the start of the text instead.
+    if (field && numberBottom + gap + icon.offsetHeight > group.clientHeight + 0.5) {
+      icon.remove();
+      icon.classList.remove("verse-note-icon--below");
+      placeInline = true;
+    }
   }
 
   if (placeInline) {
@@ -12116,9 +12139,6 @@ function finalizeVerseNoteIconPlacement(icon) {
     return;
   }
 
-  icon.classList.add("verse-note-icon--below");
-  group.append(icon);
-  const gap = 4;
   icon.style.left = `${number.offsetLeft}px`;
   icon.style.width = `${number.offsetWidth}px`;
   icon.style.top = `${numberBottom + gap}px`;

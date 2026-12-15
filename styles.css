@@ -4771,15 +4771,17 @@ body * {
      from it. */
   left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
   width: min(calc(var(--verse-number-width) * 1.2), calc(var(--verse-number-width) + 6px));
-  /* Down from the divider as far as the ribbon reaches -- 32.5px at the
+  /* Down from the divider as far as the ribbon reaches -- 28.8px at the
      default text size: the digits' line (1.3 times their size, see
-     .verse-number) where it stands, then 13.1px more at the default size,
-     growing with the number's -- or only to the row's foot: a
+     .verse-number) where it stands, then 9.4px more, the notch's 6.4 of it,
+     growing with the number's size. Short enough for a note's icon under it
+     (see finalizeVerseNoteIconPlacement in app.js) to end over the next
+     verse's divider on a verse of two lines. Or only to the row's foot: a
      one-line verse's row is a line high (see .verse-group's padding), and the
      ribbon never runs on into the verse under it. */
   bottom: 0;
   height: auto;
-  max-height: calc(var(--verse-number-top) + var(--verse-number-size) * 1.6467 + 9.29px);
+  max-height: calc(var(--verse-number-top) + var(--verse-number-size) * 1.6467 + 5.587px);
   padding-top: var(--verse-number-top);
   background: var(--accent);
   color: white;
