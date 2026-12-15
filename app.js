@@ -5647,17 +5647,17 @@ function pageLostSelection(panelState, end) {
 // The chrome in with nothing selected -- brought by a press on the middle
 // third, or left in by a page turned that took a selection along -- goes away
 // by itself after FULLSCREEN_CHROME_IDLE_MS with nothing done: no press, no
-// pointer moved, no wheel turned, no key pressed (see noteFullscreenActivity),
-// the text alone on the screen again as the middle third pressed would leave
-// it. A selection keeps it in for as long as it lasts (see
+// finger moved on the screen, no wheel turned, no key pressed (see
+// noteFullscreenActivity) -- the mouse moved, and nothing more, counts for
+// nothing -- the text alone on the screen again as the middle third pressed
+// would leave it. A selection keeps it in for as long as it lasts (see
 // showFullscreenChromeFor); so, for the while, does something still being done
 // with it -- a popup, a list or a dialog open, a press held down, a control the
 // keyboard's Tab has brought focus to -- the count starting again from there.
 const FULLSCREEN_CHROME_IDLE_MS = 3000;
 let fullscreenIdleTimer = 0;
-// The presses held down (a pointer's id each), and where a pointer last moved.
+// The presses held down, a pointer's id each.
 const pointersDown = new Set();
-let lastPointerPoint = "";
 
 function fullscreenChromeIdles() {
   const panelState = state.panels.find((panel) => panel.id === fullscreenPanelId);
@@ -5708,13 +5708,9 @@ for (const type of ["pointerup", "pointercancel"]) {
     noteFullscreenActivity();
   }, true);
 }
-// A pointer moved -- not the page moved under one standing still.
-window.addEventListener("pointermove", (event) => {
-  const point = `${event.clientX},${event.clientY}`;
-  if (point === lastPointerPoint) return;
-  lastPointerPoint = point;
-  noteFullscreenActivity();
-}, { capture: true, passive: true });
+// A finger moved on the screen -- scrolling the text, say, after its press.
+// A mouse moved isn't heard: on its own it does nothing, and a press held down
+// to drag with it keeps the chrome in anyway.
 for (const type of ["wheel", "touchmove", "keydown"]) {
   window.addEventListener(type, noteFullscreenActivity, { capture: true, passive: true });
 }
