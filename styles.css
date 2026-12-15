@@ -1237,7 +1237,10 @@ input:focus {
 .verse-group {
   position: relative;
   padding: 19px 0 20px 44px;
-  border-top: 1px solid var(--hairline);
+  /* The divider over a verse is drawn in the top pixel of its first line,
+     taking no room of its own, so lines keep the same pitch from one verse
+     to the next (see the row's padding further down). */
+  box-shadow: inset 0 1px 0 var(--hairline);
   scroll-margin-top: 12px;
   /* Clearance above the floating copy/cancel buttons when a tapped verse
      near the bottom edge is scrolled into view. */
@@ -4430,7 +4433,7 @@ mark {
 }
 
 .verse-group:first-child {
-  border-top: 0;
+  box-shadow: none;
 }
 
 .verse-number {
@@ -4448,8 +4451,10 @@ mark {
   gap: 6px;
 }
 
+/* A verse's versions follow one another a line apart, as a version's own
+   lines do (see .verse-group's padding further down). */
 .translation-line + .translation-line {
-  margin-top: 3px;
+  margin-top: 0;
 }
 
 .translation-label {
@@ -4730,30 +4735,22 @@ body * {
    start (see .verse-group's own padding-left comment, 31px), never
    overlapping it.
    Vertically, this needs to satisfy two things at once: its own flat top
-   edge sits flush with the verse's own top divider line (border-box
-   frame, not the padding-box frame plain "top" values are normally
-   measured from -- top:-1px lands exactly on that 1px border, see
-   .verse-group's border-top), while the digits inside stay put at the
-   exact same spot they render at unbookmarked. That spot is padding-frame
-   y=6, not the 11px this rule's own comment used to assume -- a *later*
-   .verse-number rule (.verse-group's own "2px lower" comment, further
-   down this file) re-sets top:6px on top of it, and that's the value that
-   actually reaches the screen. box-sizing:border-box + padding-top:7px is
-   what reconciles the two asks above -- 7 is "how far that effective
-   top:6 sits past this badge's own top:-1" -- so the first line of text
-   still starts at the same y no matter how much taller the box below it
-   grows; height is just tall enough past that for one line of text plus
-   a little room for the notch to read as a ribbon tail, not padded out
-   further. Font size/weight are left untouched -- same digits, just
-   recolored to read against the fill and reflowed onto a green tag
-   instead of bare gutter space.
+   edge sits on the verse's divider line (top:0 -- the divider is drawn in
+   the row's top pixel, see .verse-group's box-shadow), while the digits
+   inside stay put at the exact same spot they render at unbookmarked: y=3,
+   the top a *later* .verse-number rule (further down this file) gives every
+   number. box-sizing:border-box + padding-top:3px is what reconciles the
+   two, so the digits stay where they are however tall the box below them
+   is. Font size/weight are left untouched -- same digits, just recolored
+   to read against the fill and reflowed onto a green tag instead of bare
+   gutter space.
    Compound selector (not just .verse-number--bookmarked alone) so this
    reliably outranks every plain .verse-number rule regardless of source
    order -- including that later top:6px rule, a same-specificity single
    class selector that would otherwise win by simply appearing later. */
 .verse-number.verse-number--bookmarked {
   box-sizing: border-box;
-  top: -1px;
+  top: 0;
   /* 1px in and 24px wide at the default text size, centered on the number's
      column as it widens with the text (see --verse-number-width) -- 1.2
      times as wide as it, until that would cross the panel's left edge, then
@@ -4761,19 +4758,27 @@ body * {
      from it. */
   left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
   width: min(calc(var(--verse-number-width) * 1.2), calc(var(--verse-number-width) + 6px));
-  /* Only this (and the notch room it buys below the text) grows -- top
-     and padding-top are what keep the flat top edge on the divider line
-     and the digits at their fixed spot (see this rule's own comment
-     above), so neither can move to make room for a longer tail. 40px at
-     the default text size; it grows with the number's line (1.3 times its
-     size, see .verse-number) so the notch (60% down) keeps the same 2.7px
-     clear of the digits at any size -- and a one-line verse's row, growing
-     with the text too, still holds the whole ribbon. */
-  height: calc(var(--verse-number-size) * 2.1667 + 16.17px);
-  padding-top: 7px;
+  /* Down from the divider as far as the ribbon reaches -- 30.4px at the
+     default text size, growing with the number's line (1.3 times its size,
+     see .verse-number) -- or only to the row's foot: a one-line verse's row
+     is a line high (see .verse-group's padding), and the ribbon never runs on
+     into the verse under it. */
+  bottom: 0;
+  height: auto;
+  max-height: calc(var(--verse-number-size) * 1.6467 + 12.29px);
+  padding-top: 3px;
   background: var(--accent);
   color: white;
-  clip-path: polygon(0% 0%, 100% 0%, 100% 76%, 50% 60%, 0% 76%);
+  /* The notch in its foot: 6.4px deep at the default text size, growing with
+     it -- or shallower on a shorter ribbon, its point kept under the digits'
+     line. */
+  clip-path: polygon(
+    0% 0%,
+    100% 0%,
+    100% 100%,
+    50% max(calc(100% - var(--verse-number-size) * 0.3467 - 2.587px), calc(3px + var(--verse-number-size) * 1.3)),
+    0% 100%
+  );
 }
 
 .translation-line {
@@ -5259,12 +5264,10 @@ body * {
   }
 
   .verse-group {
-    /* Left padding widened from 30px to 39px so the gap after the verse
-       number (7px left offset + 20px width = 27px) matches the desktop
-       gap exactly (12px) instead of the 3px it left before -- 39px at the
-       default text size, the number's column widening with the text (see
-       --verse-number-width). */
-    --verse-lead: calc(var(--verse-number-width) + 19px);
+    /* The verse number, the version names and the text stand as far apart
+       as on a computer: the names start where --verse-lead has them there
+       (8px past the number's column, see the unconditional .verse-group
+       rule), and their column is as wide (see .translation-line). */
     padding: 9px 6px 10px var(--verse-lead);
     scroll-margin-top: 6px;
     scroll-margin-bottom: 68px;
@@ -5276,7 +5279,6 @@ body * {
   }
 
   .translation-line {
-    grid-template-columns: 40px minmax(0, 1fr);
     gap: 4px;
   }
 
@@ -6942,12 +6944,6 @@ body * {
   padding: 0 6px 0 calc(var(--verse-number-width) + 11px);
 }
 
-@media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
-  .panel-column-header-page {
-    padding-left: calc(var(--verse-number-width) + 19px);
-  }
-}
-
 /* A chapter's first verse on a page shows the chapter's number in place of
    its own (see buildVerseGroup in app.js), in the prose's chapter-number type
    (see .flow-chapter-number): bold, 4px over the text size, in the text's ink.
@@ -6960,12 +6956,12 @@ body * {
    4px. They stand in the middle of the text's first line, as far over its
    capitals as under its baseline (standing on the baseline, bigger than the
    text, they rose above it): the cell is set as that line is -- the same
-   top (the row's 3px padding, see .verse-group), the text's size, weight and
+   top (the row's own, see .verse-group), the text's size, weight and
    line-height (see .translation-text) -- so its baseline is the text's, and
    the digits (.verse-number-chapter-digits) go down from it by the
    difference in size times 0.35, half a capital's or a digit's height. */
 .verse-number.verse-number--chapter {
-  top: 3px;
+  top: 0;
   left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
   box-sizing: border-box;
   width: auto;
@@ -6975,6 +6971,15 @@ body * {
   font-weight: 400;
   line-height: 1.48;
   white-space: nowrap;
+  /* The digits' size (see .verse-number-chapter-digits), which a bookmark's
+     ribbon round them keeps its notch under too. */
+  --chapter-digits-size: min(
+    calc(var(--verse-font-size) + 4px),
+    calc(
+      (var(--verse-lead, calc(var(--verse-number-width) + 11px)) - 5px - max(0px, calc(3px - var(--verse-number-width) * 0.1)))
+      / (var(--chapter-digits, 1) * 0.62)
+    )
+  );
 }
 
 @media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
@@ -6984,13 +6989,7 @@ body * {
 }
 
 .verse-number-chapter-digits {
-  font-size: min(
-    calc(var(--verse-font-size) + 4px),
-    calc(
-      (var(--verse-lead, calc(var(--verse-number-width) + 11px)) - 5px - max(0px, calc(3px - var(--verse-number-width) * 0.1)))
-      / (var(--chapter-digits, 1) * 0.62)
-    )
-  );
+  font-size: var(--chapter-digits-size);
   font-weight: 700;
   /* No line of its own (the cell's is the text's), and lowered from the
      cell's baseline so its middle meets the capitals'. */
@@ -7001,13 +7000,24 @@ body * {
 /* Bookmarked, its ribbon reaches a px past its digits on either side once
    they are wider than the ribbon -- still 4px short of the version names --
    its flat top on the row's divider as every ribbon's is, and its digits
-   still on the text's first line: 4px of padding down to that line's top. */
+   still on the text's first line, which starts there too. Its notch keeps a
+   px under the digits, bigger than a verse number's: their middle on the
+   middle of that line (taken as 0.75 of the text's size, the line 1.48 or
+   1.5 of it), their foot 0.42 of their size under it -- shallower than a
+   verse number's ribbon on a verse of one line, which has no more room. */
 .verse-number.verse-number--chapter.verse-number--bookmarked {
-  top: -1px;
-  padding-top: 4px;
+  top: 0;
+  padding-top: 0;
   padding-right: 1px;
   padding-left: 1px;
   color: white;
+  clip-path: polygon(
+    0% 0%,
+    100% 0%,
+    100% 100%,
+    50% max(calc(100% - var(--verse-number-size) * 0.3467 - 2.587px), calc(var(--verse-font-size) * 0.75 + var(--chapter-digits-size) * 0.42 + 1px)),
+    0% 100%
+  );
 }
 /* A study tool's own DOM (see createEmbeddedTskTool/StrongsTool in app.js)
    nests the *same* shell markup and classes the equivalent modal dialog
@@ -8088,15 +8098,28 @@ body * {
   z-index: 5;
 }
 
+/* Lines keep one pitch all down the text: a verse's first line starts right
+   under the line before it, its divider drawn in that line's top pixel (see
+   the box-shadow on .verse-group), and its last line ends right over the next
+   verse's -- the room over and under the text there (3px and 4px, the divider
+   a pixel of its own between) taken down by the same 4px each. */
 .verse-group {
-  padding-top: 3px;
-  padding-bottom: 4px;
+  padding-top: 0;
+  padding-bottom: 0;
   border-radius: 0;
 }
 
+/* A line of text is a line high even when it is the verse's only one (the
+   1.72em before was a taller line-height's, leaving a one-line verse 3.4px
+   more room under it), or empty, a verse the version leaves out. */
+.verse-group .translation-text {
+  min-height: 1.48em;
+  min-height: 1lh;
+}
+
 .verse-number {
-  /* 2px lower than the 4px this already had. */
-  top: 6px;
+  /* Centered on the text's first line, 3px under its top as it always was. */
+  top: 3px;
   border-radius: 0;
 }
 
@@ -8305,15 +8328,6 @@ body * {
    nothing in it. */
 .bible-panel[data-verse-layout="columns"] .panel-column-header.panel-column-header--names-hidden {
   display: none;
-}
-
-/* Matches .verse-group's own padding-left at this breakpoint (39px, not
-   the wider layout's 31px, at the default text size) -- see the shared
-   comment above. */
-@media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
-  .bible-panel[data-verse-layout="columns"] .panel-column-header {
-    padding-left: calc(var(--verse-number-width) + 19px);
-  }
 }
 
 /* .translation-label itself (see renderPanelBody, which sets this class

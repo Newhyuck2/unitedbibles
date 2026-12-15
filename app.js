@@ -11915,14 +11915,9 @@ function finalizeVerseNoteIconPlacement(icon) {
   // then; either branch below puts it back (in the text, or in the group).
   icon.remove();
 
-  // .verse-number--bookmarked's own box is taller than the ribbon shape
-  // actually painted inside it (see its clip-path in styles.css, which
-  // stops at 76% of the box's own height, notch and all) -- measuring
-  // against the full box would leave a gap of visibly empty space between
-  // the ribbon's real bottom point and whatever sits just below it.
-  const numberBottom = number.classList.contains("verse-number--bookmarked")
-    ? number.offsetTop + number.offsetHeight * 0.76
-    : number.offsetTop + number.offsetHeight;
+  // A bookmark's ribbon is its box, notch and all (see
+  // .verse-number--bookmarked's clip-path in styles.css).
+  const numberBottom = number.offsetTop + number.offsetHeight;
 
   const field = group.querySelector(".translation-text, .translation-note-field");
   const shownCount = group.querySelectorAll(":scope > .translation-line").length;
