@@ -2583,11 +2583,15 @@ function updatePanelCountControls() {
   // would be misleading. Only read it at all once a coarse (touch) pointer
   // confirms this really is that kind of layout.
   const touchLike = desktop ? false : coarsePointer.matches;
-  const oneSelected = desktop ? state.desktopPanelMode === 1 : touchLike && state.touchPanelCount === 1;
+  // A panel full screen is one panel to the screen, whatever the row under it
+  // is set to (see enterPanelFullscreen); either icon pressed puts it back
+  // among the others first.
+  const fullscreen = fullscreenPanelId != null;
+  const oneSelected = fullscreen || (desktop ? state.desktopPanelMode === 1 : touchLike && state.touchPanelCount === 1);
   // "Two" now means "the fit-count preset is active," whatever its own
   // selector last chose (see panelFitCount) -- 2 up to MAX_PANEL_FIT_COUNT --
   // not literally just the number 2 anymore.
-  const twoSelected = desktop ? isPanelFitCount(state.desktopPanelMode) : touchLike && state.touchPanelCount !== 1;
+  const twoSelected = !fullscreen && (desktop ? isPanelFitCount(state.desktopPanelMode) : touchLike && state.touchPanelCount !== 1);
   panelCountOneButton.classList.toggle("selected", oneSelected);
   panelCountTwoButton.classList.toggle("selected", twoSelected);
   panelCountOneButton.setAttribute("aria-pressed", String(oneSelected));
@@ -2844,6 +2848,7 @@ function schedulePanelLayoutAlignment() {
 // back to a single panel specifically, not a wipe of its own content or
 // every preference along with it.
 function resetSite() {
+  exitPanelFullscreen();
   if (searchDialog.open) closeSearch();
   if (copyDialog.open) closeCopyDialog();
   if (strongsDialog.open) closeStrongsDialog();
@@ -5319,9 +5324,10 @@ function pageSwipeDirection({ deltaX, deltaY, furthestX, velocityX }) {
 // Whether a swipe across the panel's text turns it as its chevrons do (see
 // stepPanel) -- the page in page mode, the chapter while scrolling (the
 // scrolling prose: the book) -- rather than moving the panel row: only with
-// the one panel, and not while a study tool's pane stands in for its text.
+// the one panel, or the one full screen (see enterPanelFullscreen), and not
+// while a study tool's pane stands in for its text.
 function swipeTurnsPanel(panelState) {
-  return state.panels.length === 1 && !panelState.activeStudyTool;
+  return (state.panels.length === 1 || isPanelFullscreen(panelState)) && !panelState.activeStudyTool;
 }
 
 // Whether the panel can be turned that way right now, as its chevron would:
@@ -5361,9 +5367,14 @@ function prefetchPanelTurn(panelState, direction) {
 // pane, or a panel with no text showing, takes no such press (see
 // panelShowsVerseText). A lone panel's text swiped across still turns as
 // before (see setupPanelSwipe); its finger lifting makes no click, nor does a
-// finger that scrolled the text.
+// finger that scrolled the text. Full screen (see enterPanelFullscreen), where
+// verse selection is always off, the middle third brings the page's header,
+// the panel's selectors and chips and its chevrons in, or sends them away --
+// a study tool's pane, or a panel with no text, too, though its sides step
+// nothing.
 function pressTurnsPanel(panelState, event) {
-  if (verseSelectionOn(panelState) || !panelShowsVerseText(panelState)) return;
+  const fullscreen = isPanelFullscreen(panelState);
+  if (verseSelectionOn(panelState) || (!fullscreen && !panelShowsVerseText(panelState))) return;
   // A click the keyboard or a script made is no press on the text.
   if (event.detail === 0) return;
   const elements = panelElements.get(panelState.id);
@@ -5377,7 +5388,11 @@ function pressTurnsPanel(panelState, event) {
   const box = elements.panel.getBoundingClientRect();
   const x = event.clientX - box.left;
   const direction = x < box.width / 3 ? -1 : x >= (box.width * 2) / 3 ? 1 : 0;
-  if (!direction || (direction > 0 ? elements.next : elements.previous).disabled) return;
+  if (!direction) {
+    if (fullscreen) toggleFullscreenChrome();
+    return;
+  }
+  if (!panelShowsVerseText(panelState) || (direction > 0 ? elements.next : elements.previous).disabled) return;
   settlePageSlide(panelState);
   stepPanel(panelState, direction);
 }
@@ -5410,6 +5425,145 @@ document.addEventListener("keydown", (event) => {
   settlePageSlide(panelState);
   stepPanel(panelState, direction);
 });
+
+// Full screen: the settings popup's last icon, four corners of a square. The
+// panel fills the window, its border along the window's edges, showing nothing
+// but its text -- as its settings have it (page mode, verse division, numbers,
+// names, the version columns' names row too, see .panel-column-header). The
+// page's header, the panel's selectors and chips and its chevrons go; verse
+// selection is off while it lasts (the panel keeps its own setting for after,
+// see verseSelectionOn), so a press on the text's left or right third steps the
+// panel, and one on its middle third brings the header, the selectors and the
+// chips down from the top and the chevrons up from the bottom, over the text --
+// or, they being there, sends them away again (see pressTurnsPanel). On a
+// phone a swipe turns it, as a lone panel's does (see swipeTurnsPanel); the
+// arrow keys press its chevrons. The other panels stay as they are under it,
+// hidden. The icon pressed again (the selectors brought down) puts the panel
+// back in its place among them; so does Escape on a computer (once it has
+// closed a list, the settings popup or a dialog, if one was open), and so does
+// what needs the other panels: the header's panel-count icons, adding,
+// removing or resetting panels. Never saved: a reload comes back to the
+// panels.
+let fullscreenPanelId = null;
+// Where the panel row was scrolled to, for the way back.
+let fullscreenTrackScrollLeft = 0;
+const appHeader = document.querySelector(".app-header");
+
+function isPanelFullscreen(panelState) {
+  return fullscreenPanelId != null && panelState?.id === fullscreenPanelId;
+}
+
+function togglePanelFullscreen(panelState) {
+  if (isPanelFullscreen(panelState)) exitPanelFullscreen();
+  else enterPanelFullscreen(panelState);
+}
+
+function enterPanelFullscreen(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  if (fullscreenPanelId != null) exitPanelFullscreen();
+  closePanelMoreMenu();
+  closePopupsLeftBehind();
+  fullscreenTrackScrollLeft = panelTrack.scrollLeft;
+  fullscreenPanelId = panelState.id;
+  syncAppHeaderHeight();
+  // Verse selection goes off, and with it what was selected.
+  clearPanelSelection(panelState);
+  // The version columns' names row (see renderPanelBody) stays with the text:
+  // out of the header, which goes, into the panel over the text box.
+  elements.content.before(elements.columnHeader);
+  elements.panel.classList.add("panel-fullscreen");
+  document.body.classList.add("panel-fullscreen-active");
+  document.body.classList.remove("panel-fullscreen-chrome");
+  setActivePanel(panelState.id);
+  updateFullscreenControls(panelState);
+  // The keys that scroll the text scroll it.
+  elements.content.focus({ preventScroll: true });
+}
+
+function exitPanelFullscreen() {
+  if (fullscreenPanelId == null) return;
+  const panelState = state.panels.find((panel) => panel.id === fullscreenPanelId);
+  const elements = panelState && panelElements.get(panelState.id);
+  fullscreenPanelId = null;
+  closePopupsLeftBehind();
+  document.body.classList.remove("panel-fullscreen-active", "panel-fullscreen-chrome");
+  if (elements) {
+    elements.panel.classList.remove("panel-fullscreen");
+    elements.header.append(elements.columnHeader);
+  }
+  panelTrack.scrollLeft = fullscreenTrackScrollLeft;
+  if (panelState) updateFullscreenControls(panelState);
+  else updatePanelCountControls();
+}
+
+// Popups pointing at a verse or a chip, which would be left pointing at
+// nothing as the panel goes full screen or back.
+function closePopupsLeftBehind() {
+  if (!highlightManagePopup.hidden) hideHighlightManagePopup();
+  if (!bookmarkManagePopup.hidden) hideBookmarkManagePopup();
+  if (!noteViewPopup.hidden) hideNoteViewPopup();
+  if (!chipModePopup.hidden) hideChipModePopup();
+}
+
+// The page's header, the panel's selectors and chips and its chevrons, in or
+// away (see the panel-fullscreen-chrome rules in styles.css).
+function toggleFullscreenChrome() {
+  if (fullscreenPanelId == null) return;
+  const shown = document.body.classList.toggle("panel-fullscreen-chrome");
+  if (!shown && appHeader.contains(document.activeElement)) document.activeElement.blur();
+  if (!shown) {
+    const elements = panelElements.get(fullscreenPanelId);
+    if (elements?.header.contains(document.activeElement)) elements.content.focus({ preventScroll: true });
+  }
+}
+
+function updateFullscreenControls(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (elements) {
+    const on = isPanelFullscreen(panelState);
+    elements.fullscreenToggle.classList.toggle("selected", on);
+    elements.fullscreenToggle.setAttribute("aria-pressed", String(on));
+  }
+  updateVerseSelectionControls(panelState);
+  updateLinkModeControls(panelState);
+  updatePanelCountControls();
+}
+
+// How tall the page's header is: the panel's selectors come down right under it.
+function syncAppHeaderHeight() {
+  document.documentElement.style.setProperty("--app-header-height", `${appHeader.offsetHeight}px`);
+}
+new ResizeObserver(syncAppHeaderHeight).observe(appHeader);
+
+// Escape leaves full screen -- unless it has something else to close or let
+// go of first, as it does outside full screen: a dialog, a list open under a
+// selector or chip, the settings popup, a panel being picked. A popup with no
+// Escape of its own (a highlight's, a bookmark's, a note's, a chip's) closes
+// with full screen, and a field being typed in keeps nothing from leaving.
+// Judged before any of those has heard it (window, capturing), acted on after
+// all of them (window, bubbling).
+let escapeLeavesFullscreen = false;
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  escapeLeavesFullscreen = fullscreenPanelId != null && !escapeHasOtherWork();
+}, true);
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !escapeLeavesFullscreen) return;
+  escapeLeavesFullscreen = false;
+  if (!event.defaultPrevented) exitPanelFullscreen();
+});
+
+function escapeHasOtherWork() {
+  // The lists Escape closes say so on their openers (a book/chapter/verse
+  // box, a chip row's "+", the Strong's language picker) or are up under a
+  // Strong's field; an opener whose popup has no Escape (a colour swatch) and
+  // a disclosure (the STR/TSK fold bar, a trash's confirm) do not count.
+  if (document.querySelector(
+    "dialog[open], [aria-haspopup='listbox'][aria-expanded='true'], [role='combobox'][aria-expanded='true'], .strongs-nav-suggestions:not([hidden])",
+  )) return true;
+  return openPanelMoreMenuId != null || Boolean(pendingMoveReference) || Boolean(pendingLinkSource);
+}
 
 // A page swiped follows the finger (see setupPanelSwipe), and so does a lone
 // panel's scrolling text. Let go of, it slides on out the way it went, the
@@ -5847,7 +6001,9 @@ function setupPanelSwipe(panel, panelState, content) {
       gesture.axis = distanceX > distanceY ? "horizontal" : "vertical";
     }
     if (gesture.axis !== "horizontal") return;
-    if (!gesture.turnsPanel && state.panels.length < 2) return;
+    // A panel full screen covers the row: a swipe that doesn't turn it moves
+    // nothing.
+    if (!gesture.turnsPanel && (state.panels.length < 2 || fullscreenPanelId != null)) return;
 
     event.preventDefault();
     document.body.classList.add("swiping-panels");
@@ -5900,6 +6056,8 @@ function setupPanelSwipe(panel, panelState, content) {
           });
         if (direction && canTurnPanel(panelState, direction)) slidePageTurn(panelState, direction, gesture.offset);
         else slidePageBack(panelState, gesture.offset);
+      } else if (fullscreenPanelId != null) {
+        // The row under a full-screen panel stays where it is.
       } else if (snapTouchPanelsAfterSwipe({
         velocityX: cancelled ? 0 : velocityX,
         startIndex: gesture.startIndex,
@@ -6171,6 +6329,7 @@ function createPanelElement(panelState) {
   const pageModeTwoEl = fragment.querySelector(".panel-page-mode-two");
   const verseSelectionToggleEl = fragment.querySelector(".panel-verse-selection-toggle");
   const linkModeToggleEl = fragment.querySelector(".panel-link-mode-toggle");
+  const fullscreenToggleEl = fragment.querySelector(".panel-fullscreen-toggle");
   const translationNameToggleEl = fragment.querySelector(".panel-translation-name-toggle");
   const moreControlEl = fragment.querySelector(".panel-more-control");
   const moreToggleEl = fragment.querySelector(".panel-more-toggle");
@@ -6387,6 +6546,12 @@ function createPanelElement(panelState) {
     closePanelMoreMenu();
     toggleLinkMode(panelState);
   });
+  // Full screen changes the whole screen, as the link icon's picking does: the
+  // popup closes either way (see togglePanelFullscreen).
+  fullscreenToggleEl.addEventListener("click", () => {
+    closePanelMoreMenu();
+    togglePanelFullscreen(panelState);
+  });
   translationNameToggleEl.addEventListener("click", () => toggleTranslationNamesShown(panelState));
   moreToggleEl.addEventListener("click", () => togglePanelMoreMenu(panelState));
   linkVisibilityToggleEl.addEventListener("click", () => toggleLinkedPartnersVisibility(panelState));
@@ -6563,6 +6728,7 @@ function createPanelElement(panelState) {
     pageModeTwo: pageModeTwoEl,
     verseSelectionToggle: verseSelectionToggleEl,
     linkModeToggle: linkModeToggleEl,
+    fullscreenToggle: fullscreenToggleEl,
     translationNameToggle: translationNameToggleEl,
     moreControl: moreControlEl,
     moreToggle: moreToggleEl,
@@ -6790,6 +6956,8 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
 
 function removePanel(id) {
   if (state.panels.length === 1 || panelMutationInProgress) return;
+  // Any panel removed from the row: the row comes back into sight first.
+  exitPanelFullscreen();
   const index = state.panels.findIndex((panel) => panel.id === id);
   if (index < 0) return;
   panelMutationInProgress = true;
@@ -7613,9 +7781,11 @@ function clearPanelSelection(panelState) {
 // of actions, the TSK views left on what they show -- a press on the text's
 // left or right third steps the panel instead, as its chevrons, which stay, do
 // (see pressTurnsPanel). A bookmark's ribbon, a note's icon, a highlight and
-// HEB/GRK's words keep their own clicks. Kept per panel, on unless turned off.
+// HEB/GRK's words keep their own clicks. Kept per panel, on unless turned off --
+// and off, whatever the panel keeps, while it is full screen (see
+// enterPanelFullscreen), its icon shown off and not to be pressed.
 function verseSelectionOn(panelState) {
-  return panelState.verseSelection !== false;
+  return panelState.verseSelection !== false && !isPanelFullscreen(panelState);
 }
 
 function updateVerseSelectionControls(panelState) {
@@ -7624,6 +7794,7 @@ function updateVerseSelectionControls(panelState) {
   const on = verseSelectionOn(panelState);
   elements.verseSelectionToggle.classList.toggle("selected", on);
   elements.verseSelectionToggle.setAttribute("aria-pressed", String(on));
+  elements.verseSelectionToggle.disabled = isPanelFullscreen(panelState);
   elements.panel.classList.toggle("verse-selection-off", !on);
 }
 
@@ -13435,8 +13606,10 @@ function updateLinkModeControls(panelState) {
   // link-picking with only one panel open still works, since the add-panel
   // button itself becomes "add a new panel and link with it" the moment
   // picking starts (see linkToNewPanel).
+  // Full screen, there is no other panel in sight to pick (see
+  // enterPanelFullscreen).
   elements.linkModeToggle.disabled = phonePortraitLayout.matches
-    || (!active && (isFlowing(panelState) || panelState.pageMode));
+    || (!active && (isFlowing(panelState) || panelState.pageMode || isPanelFullscreen(panelState)));
   elements.linkVisibilityControl.hidden = !active;
   // No longer linked -- there's no group left for this panel's own toggle
   // to be hiding, and if it still had that flag set (or partners still
@@ -17557,6 +17730,7 @@ async function init() {
       isDisabled: (item) => exactPanelFitWidth(item.value) < MIN_PANEL_WIDTH,
       onSelect: (n) => {
         state.panelFitCount = n;
+        exitPanelFullscreen();
         // Off the desktop layouts (a narrow mouse window; a phone held upright
         // shows no such control) two is the only split there is.
         if (desktopLikePanels()) setDesktopPanelMode(n);
@@ -17579,17 +17753,23 @@ siteBrand.addEventListener("keydown", (event) => {
   resetSite();
 });
 addPanelButton.addEventListener("click", () => {
+  // A panel added is a panel to see: out of full screen first.
+  exitPanelFullscreen();
   if (pendingMoveReference) moveToNewPanel();
   else if (pendingLinkSource) linkToNewPanel();
   else addPanel();
 });
 cancelMovePickingButton.addEventListener("click", exitMovePicking);
 cancelLinkPickingButton.addEventListener("click", exitLinkPicking);
+// Either panel-count icon lays out the row of panels -- a panel full screen
+// goes back into it first.
 panelCountOneButton.addEventListener("click", () => {
+  exitPanelFullscreen();
   if (desktopLikePanels()) setDesktopPanelMode(1);
   else setTouchPanelCount(1);
 });
 panelCountTwoButton.addEventListener("click", () => {
+  exitPanelFullscreen();
   if (desktopLikePanels()) setDesktopPanelMode(state.panelFitCount);
   else setTouchPanelCount(2);
 });

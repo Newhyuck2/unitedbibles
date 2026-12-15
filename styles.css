@@ -6685,6 +6685,7 @@ body * {
 .panel-verse-division-toggle,
 .panel-numbering-toggle,
 .panel-link-mode-toggle,
+.panel-fullscreen-toggle,
 .panel-translation-name-toggle {
   display: grid;
   width: 32px;
@@ -6703,6 +6704,7 @@ body * {
 .panel-verse-division-toggle:hover,
 .panel-numbering-toggle:hover,
 .panel-link-mode-toggle:hover,
+.panel-fullscreen-toggle:hover,
 .panel-translation-name-toggle:hover {
   border-color: var(--line-strong);
   background: var(--hover-bg);
@@ -6714,6 +6716,7 @@ body * {
 .panel-verse-division-toggle svg,
 .panel-numbering-toggle svg,
 .panel-link-mode-toggle svg,
+.panel-fullscreen-toggle svg,
 .panel-translation-name-toggle svg {
   width: 20px;
   height: 20px;
@@ -6735,6 +6738,8 @@ body * {
 .panel-numbering-toggle.selected:hover,
 .panel-link-mode-toggle.selected,
 .panel-link-mode-toggle.selected:hover,
+.panel-fullscreen-toggle.selected,
+.panel-fullscreen-toggle.selected:hover,
 .panel-translation-name-toggle.selected,
 .panel-translation-name-toggle.selected:hover {
   border-color: var(--accent-border-light);
@@ -6785,6 +6790,7 @@ body * {
 
 .panel-reading-mode-toggle:disabled,
 .panel-page-mode-toggle:disabled,
+.panel-verse-selection-toggle:disabled,
 .panel-verse-division-toggle:disabled,
 .panel-link-mode-toggle:disabled,
 .panel-translation-name-toggle:disabled {
@@ -9598,3 +9604,115 @@ body * {
   }
 }
 
+
+/* ---- Full screen (see enterPanelFullscreen in app.js): one panel over the
+   whole window, its border along the window's edges, nothing in it but its
+   text. The other panels stay where they are under it, hidden. The page's
+   header, the panel's selectors and chips (.panel-header) and its chevrons go
+   out of sight -- up past the top edge, down past the bottom one -- and, with
+   .panel-fullscreen-chrome on the body (a press on the text's middle third),
+   come back over the text: the header at the top, the selectors and chips
+   right under it, the chevrons where they float at the panel's foot. The text
+   is not laid out again either way: a page stays the very same page. ---- */
+.bible-panel.panel-fullscreen {
+  position: fixed;
+  inset: 0;
+  /* Under the popups a press on its text or chips brings up (a highlight's,
+     a bookmark's, a note's at 20, a chip's and the colours at 30, all on the
+     body) and the page's header (40); nothing else is left to cover, the
+     other panels being hidden. */
+  z-index: 19;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 100%;
+  max-width: 100%;
+  height: auto;
+  min-height: 100%;
+  max-height: 100%;
+  margin: 0;
+  /* The text kept off the window's top edge, as it is off its foot (see the
+     text box's padding below). */
+  padding-top: 10px;
+}
+
+body.panel-fullscreen-active .bible-panel:not(.panel-fullscreen) {
+  visibility: hidden;
+}
+
+/* Out of sight: slid away, then hidden, so nothing in them takes a press or
+   the keyboard's focus. */
+body.panel-fullscreen-active .app-header,
+.bible-panel.panel-fullscreen .panel-header,
+.bible-panel.panel-fullscreen .chapter-jump {
+  visibility: hidden;
+  transition: transform 220ms ease, visibility 0s linear 220ms;
+}
+
+/* Opaque over the text, as it looks over the page (its own background a
+   veil over the page's). */
+body.panel-fullscreen-active .app-header {
+  background: linear-gradient(rgba(255, 253, 248, 0.92), rgba(255, 253, 248, 0.92)), var(--bg);
+  transform: translateY(-100%);
+}
+
+[data-theme="dark"] body.panel-fullscreen-active .app-header {
+  background: linear-gradient(rgba(28, 26, 23, 0.92), rgba(28, 26, 23, 0.92)), var(--bg);
+}
+
+/* Over the text, right under the page's header (--app-header-height, kept by
+   syncAppHeaderHeight), and as opaque as its look is on the panel. */
+.bible-panel.panel-fullscreen .panel-header {
+  position: absolute;
+  top: calc(var(--app-header-height, 52px) - 1px);
+  right: 0;
+  left: 0;
+  border-radius: 0;
+  background: linear-gradient(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.78)), var(--surface);
+  transform: translateY(calc(-100% - var(--app-header-height, 52px)));
+}
+
+[data-theme="dark"] .bible-panel.panel-fullscreen .panel-header {
+  background: linear-gradient(rgba(42, 38, 34, 0.78), rgba(42, 38, 34, 0.78)), var(--surface);
+}
+
+.bible-panel.panel-fullscreen .chapter-jump {
+  transform: translateY(calc(100% + 24px));
+}
+
+body.panel-fullscreen-chrome .app-header,
+body.panel-fullscreen-chrome .bible-panel.panel-fullscreen .panel-header,
+body.panel-fullscreen-chrome .bible-panel.panel-fullscreen .chapter-jump {
+  visibility: visible;
+  transform: none;
+  transition: transform 220ms ease, visibility 0s;
+}
+
+/* The text runs on down through the strip the chevrons float in, to a margin
+   at the window's foot -- a page holding what fits there. */
+.bible-panel.panel-fullscreen .panel-content {
+  padding-bottom: 18px;
+  border-radius: calc(var(--radius) - 1px);
+}
+
+/* The version columns' names row, moved out of the header to stay with the
+   text (see enterPanelFullscreen), over the text box. */
+.bible-panel.panel-fullscreen > .panel-column-header {
+  grid-row: 1;
+  margin: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.bible-panel.panel-fullscreen .panel-resize-handle,
+.bible-panel.panel-fullscreen .panel-move-left,
+.bible-panel.panel-fullscreen .panel-move-right {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.panel-fullscreen-active .app-header,
+  .bible-panel.panel-fullscreen .panel-header,
+  .bible-panel.panel-fullscreen .chapter-jump {
+    transition: none !important;
+  }
+}
