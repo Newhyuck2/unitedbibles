@@ -5334,10 +5334,11 @@ function prefetchPanelTurn(panelState, direction) {
 // panelShowsVerseText). A lone panel's text swiped across still turns as
 // before (see setupPanelSwipe); its finger lifting makes no click, nor does a
 // finger that scrolled the text. Full screen (see enterPanelFullscreen), where
-// verse selection is always off, the middle third brings the page's header,
-// the panel's selectors and chips and its chevrons in, or sends them away --
-// a study tool's pane, or a panel with no text, too, though its sides step
-// nothing.
+// verse selection starts off, the middle third brings the page's header, the
+// panel's selectors and chips and its chevrons in, or sends them away -- a
+// study tool's pane, or a panel with no text, too, though its sides step
+// nothing. With verse selection turned back on there, a press selects, as
+// anywhere, and the selection brings them (see showFullscreenChromeFor).
 function pressTurnsPanel(panelState, event) {
   const fullscreen = isPanelFullscreen(panelState);
   if (verseSelectionOn(panelState) || (!fullscreen && !panelShowsVerseText(panelState))) return;
@@ -5397,13 +5398,18 @@ document.addEventListener("keydown", (event) => {
 // showing nothing but its text -- as its settings have it (page mode, verse
 // division, numbers, names, the version columns' names row over it too). The
 // page's header, the panel's selectors and chips and its chevrons go; verse
-// selection is off while it lasts (the panel keeps its own setting for after,
+// selection goes off as it starts (the panel keeps its own setting for after,
 // see verseSelectionOn), so a press on the text's left or right third steps the
 // panel, and one on its middle third brings the header and the panel's top edge
 // down from the top, the selectors and chips down into the panel and the
 // chevrons up into it -- the screen then as one panel to the screen has it --
 // or, they being there, sends them away again (see pressTurnsPanel and
-// moveFullscreenChrome). On a phone a swipe turns it, as a lone panel's does
+// moveFullscreenChrome). The settings popup's selection icon turns verse
+// selection back on there, for as long as full screen lasts: a verse pressed is
+// then selected, and brings all of that in as the middle third does, the
+// selection's bar of actions coming up from the panel's foot with the
+// chevrons; the selection let go of sends it all away again (see
+// showFullscreenChromeFor). On a phone a swipe turns it, as a lone panel's does
 // (see swipeTurnsPanel); the arrow keys press its chevrons. The other panels
 // stay as they are under it, hidden. The icon pressed again (the selectors
 // brought down) puts the panel back in its place among them; so does Escape on
@@ -5413,6 +5419,9 @@ document.addEventListener("keydown", (event) => {
 // adding, removing or resetting panels. Never saved: a reload comes back to the
 // panels.
 let fullscreenPanelId = null;
+// Verse selection while full screen: off as it starts, on once the settings
+// popup's icon turns it on (see toggleVerseSelection). Never saved.
+let fullscreenVerseSelection = false;
 // Where the panel row was scrolled to, for the way back.
 let fullscreenTrackScrollLeft = 0;
 const appHeader = document.querySelector(".app-header");
@@ -5424,6 +5433,7 @@ const FULLSCREEN_MOVE_MS = 300;
 // createPanelElement).
 let fullscreenMoving = false;
 let fullscreenMoveTimer = 0;
+let fullscreenMoveFrame = 0;
 // Escape bringing the chrome back on its way out (see leavePanelFullscreen).
 let fullscreenLeaveTimer = 0;
 
@@ -5447,6 +5457,7 @@ function enterPanelFullscreen(panelState) {
   syncAppHeaderHeight();
   syncFullscreenInsets();
   // Verse selection goes off, and with it what was selected.
+  fullscreenVerseSelection = false;
   clearPanelSelection(panelState);
   // First as one panel to the screen stands, the chrome all in its place --
   // from there it moves away.
@@ -5468,9 +5479,11 @@ function exitPanelFullscreen() {
   const panelState = state.panels.find((panel) => panel.id === fullscreenPanelId);
   const elements = panelState && panelElements.get(panelState.id);
   fullscreenPanelId = null;
+  fullscreenVerseSelection = false;
   window.clearTimeout(fullscreenLeaveTimer);
   fullscreenLeaveTimer = 0;
   window.clearTimeout(fullscreenMoveTimer);
+  cancelAnimationFrame(fullscreenMoveFrame);
   fullscreenMoving = false;
   fullscreenHeaderObserver.disconnect();
   closePopupsLeftBehind();
@@ -5488,6 +5501,12 @@ function exitPanelFullscreen() {
       resetPageRun(panelState);
       schedulePageRender(panelState);
     }
+  }
+  // Verses selected full screen stay selected where the panel's own setting
+  // has verse selection on, their bar back in its place; otherwise they go.
+  if (panelState) {
+    if (verseSelectionOn(panelState)) updatePanelSelection(panelState);
+    else clearPanelSelection(panelState);
   }
   panelTrack.scrollLeft = fullscreenTrackScrollLeft;
   if (panelState) updateFullscreenControls(panelState);
@@ -5524,27 +5543,97 @@ function toggleFullscreenChrome() {
   moveFullscreenChrome(!document.body.classList.contains("panel-fullscreen-chrome"));
 }
 
+// With verse selection turned on full screen (see toggleVerseSelection), a
+// verse selected brings the chrome in, as a press on the middle third does with
+// it off, the selection's bar of actions coming up from the panel's foot with
+// the chevrons (see .panel-fullscreen .verse-actions in styles.css) -- from
+// updatePanelSelection, whatever selected it. The selection let go of sends the
+// chrome away again, the text alone on the screen as before: its verses
+// pressed again, the bar's X, or what it was made for done -- a copy, a
+// highlight, a note, a bookmark (see letGoOfSelection). A page or chapter
+// turned takes the selection along but leaves the chrome where it is: its
+// chevrons may be what turned it; only the bar goes back down.
+function showFullscreenChromeFor(panelState) {
+  if (!isPanelFullscreen(panelState) || fullscreenLeaveTimer || !panelShowsVerseText(panelState)) return;
+  if (!document.body.classList.contains("panel-fullscreen-chrome")) moveFullscreenChrome(true);
+}
+
+function hideFullscreenChromeFor(panelState) {
+  if (!isPanelFullscreen(panelState) || fullscreenLeaveTimer) return;
+  if (document.body.classList.contains("panel-fullscreen-chrome")) moveFullscreenChrome(false);
+}
+
+function letGoOfSelection(panelState) {
+  clearPanelSelection(panelState);
+  hideFullscreenChromeFor(panelState);
+}
+
 // Moves them (see the panel-fullscreen-chrome rules in styles.css): every part
 // together, the text box growing or shrinking at its top and foot as they go.
 // A page is laid out again for its new room when they have arrived -- once,
-// not at every step on the way.
+// not at every step on the way (see settleFullscreenMove).
 function moveFullscreenChrome(shown) {
   const panelState = state.panels.find((panel) => panel.id === fullscreenPanelId);
   const elements = panelState && panelElements.get(panelState.id);
   if (!elements) return;
   document.body.classList.toggle("panel-fullscreen-chrome", shown);
-  if (!shown && (appHeader.contains(document.activeElement) || elements.header.contains(document.activeElement))) {
+  // What held the keyboard's focus and goes out of sight hands it to the text.
+  if (!shown && [appHeader, elements.header, elements.verseActions, elements.previous, elements.next]
+    .some((part) => part.contains(document.activeElement))) {
     elements.content.focus({ preventScroll: true });
   }
   fullscreenMoving = true;
   window.clearTimeout(fullscreenMoveTimer);
-  fullscreenMoveTimer = window.setTimeout(() => {
-    fullscreenMoving = false;
-    if (isPaging(panelState) && panelState.pageRenderedSize !== pageBoxSize(elements.content)) {
-      resetPageRun(panelState);
-      schedulePageRender(panelState);
-    }
-  }, reducedMotion.matches ? 0 : FULLSCREEN_MOVE_MS);
+  cancelAnimationFrame(fullscreenMoveFrame);
+  fullscreenMoveTimer = window.setTimeout(
+    () => settleFullscreenMove(panelState, elements, shown),
+    reducedMotion.matches ? 0 : FULLSCREEN_MOVE_MS,
+  );
+}
+
+// The move over -- its last step drawn, which can come a frame after the
+// timer: whatever moves the text box's edges, the panel's top, the selectors'
+// row and the text box's foot, done moving -- a page is laid out once for its
+// new room, from where it starts. A page a verse selected brought the chrome in
+// over would hold less at its foot that way, and a selected verse there could go
+// on to the next page, out of sight, which a page turned would then let go of:
+// if it loses any of the last selected verse it showed, the page ends where it
+// ended before instead, as one turned back to does (see findPageTopBackward,
+// findFlowPageTop), starting further on.
+function settleFullscreenMove(panelState, elements, shown, frames = 0) {
+  const moving = [elements.panel, elements.header, elements.content].some((part) => (
+    (part.getAnimations?.() ?? []).some((animation) => "transitionProperty" in animation && animation.playState === "running")
+  ));
+  if (moving && frames < 30) {
+    fullscreenMoveFrame = requestAnimationFrame(() => settleFullscreenMove(panelState, elements, shown, frames + 1));
+    return;
+  }
+  fullscreenMoving = false;
+  if (!isPaging(panelState) || panelState.pageRenderedSize === pageBoxSize(elements.content)) return;
+  const end = panelState.pageInfo?.end;
+  resetPageRun(panelState);
+  if (!shown || !end || !hasVerseSelection(panelState)) {
+    schedulePageRender(panelState);
+    return;
+  }
+  renderPanelBody(panelState);
+  if (panelState.pagePending || !pageLostSelection(panelState, end)) return;
+  panelState.pageEnd = end;
+  panelState.pageBackward = true;
+  renderPanelBody(panelState);
+}
+
+// Whether the page, laid out again for less room, shows less of its last
+// selected verse than the page before it did, which ended at `end` -- its
+// start, and so the first selected verse, being where they were.
+function pageLostSelection(panelState, end) {
+  const last = selectedVerseRefs(panelState).at(-1);
+  const now = panelState.pageInfo?.end;
+  if (!last || !now) return false;
+  // Right after the verse: the next one's start.
+  const after = flowPosition(panelState.book, last.chapter, last.verse + 1);
+  const shownUntil = (pageEnd) => (compareFlowPositions(pageEnd, after) < 0 ? pageEnd : after);
+  return compareFlowPositions(shownUntil(now), shownUntil(end)) < 0;
 }
 
 function updateFullscreenControls(panelState) {
@@ -6633,7 +6722,7 @@ function createPanelElement(panelState) {
   verseActionsNote.addEventListener("click", () => openNoteDialog(panelState));
   selectionModeRange.addEventListener("click", () => setPanelSelectionMode(panelState, "range"));
   selectionModeIndividual.addEventListener("click", () => setPanelSelectionMode(panelState, "individual"));
-  cancelSelection.addEventListener("click", () => clearPanelSelection(panelState));
+  cancelSelection.addEventListener("click", () => letGoOfSelection(panelState));
   wordDictionary.addEventListener("click", () => openStrongsDialog(panelState));
   wordCopy.addEventListener("click", () => copySelectedWord(panelState));
   wordCancel.addEventListener("click", () => clearWordLookup(panelState));
@@ -7618,7 +7707,11 @@ function updatePanelSelection(panelState) {
   const flow = elements.content.querySelector(".flow");
   if (flow) syncFlowSelection(flow, selected);
   elements.panel.classList.toggle("selection-active", hasSelection);
-  elements.verseActions.hidden = !hasSelection;
+  // Full screen the bar is never hidden: it waits under the panel's foot, out
+  // of sight, to come up with the chevrons (see .panel-fullscreen .verse-actions
+  // in styles.css) -- which a selection brings (see showFullscreenChromeFor).
+  elements.verseActions.hidden = !hasSelection && !isPanelFullscreen(panelState);
+  if (hasSelection) showFullscreenChromeFor(panelState);
   // Any selection change (a different verse, a cleared selection) closes a
   // still-open options popup rather than leaving it floating over whatever
   // verse-actions bar shows up next -- reopening it is one click away.
@@ -7807,6 +7900,13 @@ function revealVerseAboveActions(panelState, verse, chapter = panelState.chapter
     ? elements?.content.querySelector(`.flow-verse[data-chapter="${chapter}"][data-verse="${verse}"]`)
     : elements?.content.querySelector(`.verse-group[data-verse="${verse}"]`);
   if (!group) return;
+  // Full screen, the selection bringing the chrome in: the text box shrinks at
+  // its top as the selectors come down, the text going down with it, and the
+  // bar rises at its foot -- the verse is kept clear of it all the way.
+  if (fullscreenMoving && isPanelFullscreen(panelState)) {
+    holdVerseAboveActions(panelState, group);
+    return;
+  }
   const contentRect = elements.content.getBoundingClientRect();
   const groupRect = group.getBoundingClientRect();
   const clearance = Number.parseFloat(getComputedStyle(group).scrollMarginBottom) || 0;
@@ -7841,6 +7941,36 @@ function revealVerseAboveActions(panelState, verse, chapter = panelState.chapter
   });
 }
 
+// revealVerseAboveActions's nudge for while full screen's chrome comes in: the
+// text scrolled, before each frame is drawn, just far enough to keep `target`
+// above the bar -- above the line it keeps clear of, rising with the bar as
+// that comes up from the panel's foot -- or its start in view if it is taller
+// than the box, until the move is over.
+function holdVerseAboveActions(panelState, target) {
+  const elements = panelElements.get(panelState.id);
+  const { content, verseActions } = elements;
+  beginSuppressingGroupScrollSync(panelState.id);
+  const step = () => {
+    if (target.isConnected) {
+      const contentRect = content.getBoundingClientRect();
+      const rect = target.getBoundingClientRect();
+      const clearance = Number.parseFloat(getComputedStyle(target).scrollMarginBottom) || 0;
+      // How far the bar still is below where it comes to rest.
+      const below = new DOMMatrixReadOnly(getComputedStyle(verseActions).transform).m42;
+      const overlap = rect.bottom - (contentRect.bottom - clearance + below);
+      const maxUpward = Math.max(0, rect.top - contentRect.top - 8);
+      if (overlap > 0.5 && maxUpward > 0) content.scrollTop += Math.min(overlap, maxUpward);
+    }
+    if (fullscreenMoving && isPanelFullscreen(panelState) && target.isConnected) {
+      requestAnimationFrame(step);
+      return;
+    }
+    // The last scroll's own event comes a frame later.
+    requestAnimationFrame(() => requestAnimationFrame(() => endSuppressingGroupScrollSync(panelState.id)));
+  };
+  step();
+}
+
 function clearPanelSelection(panelState) {
   panelState.selectionAnchor = null;
   panelState.selectionEnd = null;
@@ -7854,11 +7984,12 @@ function clearPanelSelection(panelState) {
 // of actions, the TSK views left on what they show -- a press on the text's
 // left or right third steps the panel instead, as its chevrons, which stay, do
 // (see pressTurnsPanel). A bookmark's ribbon, a note's icon, a highlight and
-// HEB/GRK's words keep their own clicks. Kept per panel, on unless turned off --
-// and off, whatever the panel keeps, while it is full screen (see
-// enterPanelFullscreen), its icon shown off and not to be pressed.
+// HEB/GRK's words keep their own clicks. Kept per panel, on unless turned off.
+// Full screen has a setting of its own instead, whatever the panel keeps: off
+// as it starts (see enterPanelFullscreen), the icon turning it on and off there
+// as anywhere, for as long as full screen lasts (see fullscreenVerseSelection).
 function verseSelectionOn(panelState) {
-  return panelState.verseSelection !== false && !isPanelFullscreen(panelState);
+  return isPanelFullscreen(panelState) ? fullscreenVerseSelection : panelState.verseSelection !== false;
 }
 
 function updateVerseSelectionControls(panelState) {
@@ -7867,16 +7998,21 @@ function updateVerseSelectionControls(panelState) {
   const on = verseSelectionOn(panelState);
   elements.verseSelectionToggle.classList.toggle("selected", on);
   elements.verseSelectionToggle.setAttribute("aria-pressed", String(on));
-  elements.verseSelectionToggle.disabled = isPanelFullscreen(panelState);
   elements.panel.classList.toggle("verse-selection-off", !on);
 }
 
 // Applied on the spot, so the settings popup stays open. Turned off, the
-// verses the panel has selected are let go.
+// verses the panel has selected are let go. Full screen, only full screen's
+// own setting changes, never saved; the panel's is what it comes back to.
 function toggleVerseSelection(panelState) {
-  panelState.verseSelection = !verseSelectionOn(panelState);
-  if (!panelState.verseSelection) clearPanelSelection(panelState);
-  saveState();
+  const on = !verseSelectionOn(panelState);
+  if (isPanelFullscreen(panelState)) {
+    fullscreenVerseSelection = on;
+  } else {
+    panelState.verseSelection = on;
+    saveState();
+  }
+  if (!on) clearPanelSelection(panelState);
   updateVerseSelectionControls(panelState);
 }
 
@@ -7920,7 +8056,10 @@ function selectVerse(panelState, verse, chapter = panelState.chapter) {
     panelState.selectionAnchor = refs[0] ?? null;
     panelState.selectionEnd = refs.at(-1) ?? null;
     updatePanelSelection(panelState);
+    // The last verse pressed again, nothing is left selected: full screen,
+    // the chrome the selection brought goes (see showFullscreenChromeFor).
     if (hasVerseSelection(panelState)) revealVerseAboveActions(panelState, verse, chapter);
+    else hideFullscreenChromeFor(panelState);
     return;
   }
   const bounds = selectionBounds(panelState);
@@ -7941,6 +8080,7 @@ function selectVerse(panelState, verse, chapter = panelState.chapter) {
   syncSelectedVersesFromRange(panelState);
   updatePanelSelection(panelState);
   if (hasVerseSelection(panelState)) revealVerseAboveActions(panelState, verse, chapter);
+  else hideFullscreenChromeFor(panelState);
 }
 
 function scrollVerseToTop(panelState, verse) {
@@ -8355,7 +8495,7 @@ function toggleBookmarkForSelection(panelState) {
   }
   saveState();
   renderPanelsShowing(book, refs.map((ref) => ref.chapter));
-  clearPanelSelection(panelState);
+  letGoOfSelection(panelState);
 }
 
 // Shared key format for state.highlights (see freshState) -- one entry
@@ -11484,7 +11624,7 @@ async function applyHighlight() {
   saveState();
   renderPanelsShowing(book, refs.map((ref) => ref.chapter));
   const highlightedPanelState = highlightPanelState;
-  if (highlightedPanelState) clearPanelSelection(highlightedPanelState);
+  if (highlightedPanelState) letGoOfSelection(highlightedPanelState);
   closeHighlightDialog();
 }
 
@@ -11528,7 +11668,7 @@ async function applyNote() {
   saveState();
   renderPanelsShowing(book, refs.map((ref) => ref.chapter));
   const notedPanelState = notePanelState;
-  if (notedPanelState) clearPanelSelection(notedPanelState);
+  if (notedPanelState) letGoOfSelection(notedPanelState);
   closeNoteDialog();
 }
 
@@ -14396,7 +14536,7 @@ async function copySelectedVerses() {
     await writeClipboard(text);
     copyStatus.textContent = "Copied";
     const copiedPanelState = copyPanelState;
-    if (copiedPanelState) clearPanelSelection(copiedPanelState);
+    if (copiedPanelState) letGoOfSelection(copiedPanelState);
     window.setTimeout(closeCopyDialog, 450);
   } catch (error) {
     copyStatus.textContent = error.message;

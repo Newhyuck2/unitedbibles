@@ -9820,6 +9820,24 @@ body:not(.panel-fullscreen-chrome) .bible-panel.panel-fullscreen:not(.study-tool
   padding-bottom: 18px;
 }
 
+/* The bar of actions a selection brings (copy, the options' "...", the X --
+   see updatePanelSelection in app.js): never hidden full screen, it waits
+   under the panel's foot with the chevrons, out of sight, and comes up with
+   them when a verse is selected -- the selection bringing the chrome in, see
+   showFullscreenChromeFor -- going back down with them when the selection is
+   let go of, or by itself when a page turned takes the selection along. */
+.bible-panel.panel-fullscreen .verse-actions {
+  visibility: hidden;
+  transform: translate(-50%, calc(100% + 14px));
+  transition: transform var(--fs-move), visibility 0s linear var(--fs-move-duration);
+}
+
+body.panel-fullscreen-chrome .bible-panel.panel-fullscreen.selection-active .verse-actions {
+  visibility: visible;
+  transform: translateX(-50%);
+  transition: transform var(--fs-move), visibility 0s;
+}
+
 .bible-panel.panel-fullscreen .panel-resize-handle,
 .bible-panel.panel-fullscreen .panel-move-left,
 .bible-panel.panel-fullscreen .panel-move-right {
