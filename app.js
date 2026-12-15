@@ -5427,27 +5427,39 @@ document.addEventListener("keydown", (event) => {
 });
 
 // Full screen: the settings popup's last icon, four corners of a square. The
-// panel fills the window, its border along the window's edges, showing nothing
-// but its text -- as its settings have it (page mode, verse division, numbers,
-// names, the version columns' names row too, see .panel-column-header). The
+// panel fills the window but for the margins the row of panels keeps there,
+// showing nothing but its text -- as its settings have it (page mode, verse
+// division, numbers, names, the version columns' names row over it too). The
 // page's header, the panel's selectors and chips and its chevrons go; verse
 // selection is off while it lasts (the panel keeps its own setting for after,
 // see verseSelectionOn), so a press on the text's left or right third steps the
-// panel, and one on its middle third brings the header, the selectors and the
-// chips down from the top and the chevrons up from the bottom, over the text --
-// or, they being there, sends them away again (see pressTurnsPanel). On a
-// phone a swipe turns it, as a lone panel's does (see swipeTurnsPanel); the
-// arrow keys press its chevrons. The other panels stay as they are under it,
-// hidden. The icon pressed again (the selectors brought down) puts the panel
-// back in its place among them; so does Escape on a computer (once it has
-// closed a list, the settings popup or a dialog, if one was open), and so does
-// what needs the other panels: the header's panel-count icons, adding,
-// removing or resetting panels. Never saved: a reload comes back to the
+// panel, and one on its middle third brings the header and the panel's top edge
+// down from the top, the selectors and chips down into the panel and the
+// chevrons up into it -- the screen then as one panel to the screen has it --
+// or, they being there, sends them away again (see pressTurnsPanel and
+// moveFullscreenChrome). On a phone a swipe turns it, as a lone panel's does
+// (see swipeTurnsPanel); the arrow keys press its chevrons. The other panels
+// stay as they are under it, hidden. The icon pressed again (the selectors
+// brought down) puts the panel back in its place among them; so does Escape on
+// a computer (once it has closed a list, the settings popup or a dialog, if one
+// was open; the chrome first coming back if away, see leavePanelFullscreen),
+// and so does what needs the other panels: the header's panel-count icons,
+// adding, removing or resetting panels. Never saved: a reload comes back to the
 // panels.
 let fullscreenPanelId = null;
 // Where the panel row was scrolled to, for the way back.
 let fullscreenTrackScrollLeft = 0;
 const appHeader = document.querySelector(".app-header");
+const workspaceEl = document.querySelector(".workspace");
+// How long the chrome takes to come or go: --fs-move-duration in styles.css.
+const FULLSCREEN_MOVE_MS = 300;
+// While it moves, the text box changes size at every step: a page waits till
+// the end to be laid out again (see the page ResizeObserver in
+// createPanelElement).
+let fullscreenMoving = false;
+let fullscreenMoveTimer = 0;
+// Escape bringing the chrome back on its way out (see leavePanelFullscreen).
+let fullscreenLeaveTimer = 0;
 
 function isPanelFullscreen(panelState) {
   return fullscreenPanelId != null && panelState?.id === fullscreenPanelId;
@@ -5467,16 +5479,20 @@ function enterPanelFullscreen(panelState) {
   fullscreenTrackScrollLeft = panelTrack.scrollLeft;
   fullscreenPanelId = panelState.id;
   syncAppHeaderHeight();
+  syncFullscreenInsets();
   // Verse selection goes off, and with it what was selected.
   clearPanelSelection(panelState);
-  // The version columns' names row (see renderPanelBody) stays with the text:
-  // out of the header, which goes, into the panel over the text box.
-  elements.content.before(elements.columnHeader);
+  // First as one panel to the screen stands, the chrome all in its place --
+  // from there it moves away.
   elements.panel.classList.add("panel-fullscreen");
-  document.body.classList.add("panel-fullscreen-active");
-  document.body.classList.remove("panel-fullscreen-chrome");
+  document.body.classList.add("panel-fullscreen-active", "panel-fullscreen-chrome");
+  syncFullscreenHeader();
+  fullscreenHeaderObserver.observe(elements.header);
+  // Its styles taken as they stand now, so the move has a place to start from.
+  void getComputedStyle(elements.panel).top;
   setActivePanel(panelState.id);
   updateFullscreenControls(panelState);
+  moveFullscreenChrome(false);
   // The keys that scroll the text scroll it.
   elements.content.focus({ preventScroll: true });
 }
@@ -5486,15 +5502,42 @@ function exitPanelFullscreen() {
   const panelState = state.panels.find((panel) => panel.id === fullscreenPanelId);
   const elements = panelState && panelElements.get(panelState.id);
   fullscreenPanelId = null;
+  window.clearTimeout(fullscreenLeaveTimer);
+  fullscreenLeaveTimer = 0;
+  window.clearTimeout(fullscreenMoveTimer);
+  fullscreenMoving = false;
+  fullscreenHeaderObserver.disconnect();
   closePopupsLeftBehind();
   document.body.classList.remove("panel-fullscreen-active", "panel-fullscreen-chrome");
   if (elements) {
     elements.panel.classList.remove("panel-fullscreen");
-    elements.header.append(elements.columnHeader);
+    elements.panel.style.removeProperty("--fs-header-height");
+    elements.panel.style.removeProperty("--fs-names-height");
+    // A page laid out for room the panel no longer has -- the chrome's move cut
+    // short, or one panel to the screen standing just where the chrome brought
+    // it -- is laid out again for where it stands now.
+    if (isPaging(panelState) && panelState.pageRenderedSize !== pageBoxSize(elements.content)) {
+      resetPageRun(panelState);
+      schedulePageRender(panelState);
+    }
   }
   panelTrack.scrollLeft = fullscreenTrackScrollLeft;
   if (panelState) updateFullscreenControls(panelState);
   else updatePanelCountControls();
+}
+
+// Escape's way out: the chrome, if away, comes back first, and the panel goes
+// back among the others once it is in -- one panel to the screen then changing
+// nothing more. Without motion, or the chrome already in, straight out.
+function leavePanelFullscreen() {
+  if (fullscreenPanelId == null || fullscreenLeaveTimer) return;
+  closePopupsLeftBehind();
+  if (reducedMotion.matches || document.body.classList.contains("panel-fullscreen-chrome")) {
+    exitPanelFullscreen();
+    return;
+  }
+  moveFullscreenChrome(true);
+  fullscreenLeaveTimer = window.setTimeout(exitPanelFullscreen, FULLSCREEN_MOVE_MS);
 }
 
 // Popups pointing at a verse or a chip, which would be left pointing at
@@ -5507,15 +5550,33 @@ function closePopupsLeftBehind() {
 }
 
 // The page's header, the panel's selectors and chips and its chevrons, in or
-// away (see the panel-fullscreen-chrome rules in styles.css).
+// away (a press on the text's middle third).
 function toggleFullscreenChrome() {
-  if (fullscreenPanelId == null) return;
-  const shown = document.body.classList.toggle("panel-fullscreen-chrome");
-  if (!shown && appHeader.contains(document.activeElement)) document.activeElement.blur();
-  if (!shown) {
-    const elements = panelElements.get(fullscreenPanelId);
-    if (elements?.header.contains(document.activeElement)) elements.content.focus({ preventScroll: true });
+  if (fullscreenPanelId == null || fullscreenLeaveTimer) return;
+  moveFullscreenChrome(!document.body.classList.contains("panel-fullscreen-chrome"));
+}
+
+// Moves them (see the panel-fullscreen-chrome rules in styles.css): every part
+// together, the text box growing or shrinking at its top and foot as they go.
+// A page is laid out again for its new room when they have arrived -- once,
+// not at every step on the way.
+function moveFullscreenChrome(shown) {
+  const panelState = state.panels.find((panel) => panel.id === fullscreenPanelId);
+  const elements = panelState && panelElements.get(panelState.id);
+  if (!elements) return;
+  document.body.classList.toggle("panel-fullscreen-chrome", shown);
+  if (!shown && (appHeader.contains(document.activeElement) || elements.header.contains(document.activeElement))) {
+    elements.content.focus({ preventScroll: true });
   }
+  fullscreenMoving = true;
+  window.clearTimeout(fullscreenMoveTimer);
+  fullscreenMoveTimer = window.setTimeout(() => {
+    fullscreenMoving = false;
+    if (isPaging(panelState) && panelState.pageRenderedSize !== pageBoxSize(elements.content)) {
+      resetPageRun(panelState);
+      schedulePageRender(panelState);
+    }
+  }, reducedMotion.matches ? 0 : FULLSCREEN_MOVE_MS);
 }
 
 function updateFullscreenControls(panelState) {
@@ -5530,11 +5591,45 @@ function updateFullscreenControls(panelState) {
   updatePanelCountControls();
 }
 
-// How tall the page's header is: the panel's selectors come down right under it.
+// How tall the page's header is: the panel comes down right under it.
 function syncAppHeaderHeight() {
   document.documentElement.style.setProperty("--app-header-height", `${appHeader.offsetHeight}px`);
 }
 new ResizeObserver(syncAppHeaderHeight).observe(appHeader);
+
+// The margins the row of panels keeps from the window's edges -- the page's
+// header's foot standing for the top edge -- which a panel full screen keeps
+// from them too (--fs-top/-right/-bottom/-left, see .panel-fullscreen).
+function syncFullscreenInsets() {
+  const workspace = getComputedStyle(workspaceEl);
+  const track = getComputedStyle(panelTrack);
+  const root = document.documentElement.style;
+  root.setProperty("--fs-top", `${parseFloat(workspace.paddingTop) + parseFloat(track.paddingTop)}px`);
+  root.setProperty("--fs-bottom", `${parseFloat(workspace.paddingBottom) + parseFloat(track.paddingBottom)}px`);
+  root.setProperty("--fs-left", track.paddingLeft);
+  root.setProperty("--fs-right", track.paddingRight);
+}
+window.addEventListener("resize", () => {
+  if (fullscreenPanelId != null) syncFullscreenInsets();
+});
+
+// How far the selectors and chips go up out of the panel: their whole height
+// (--fs-header-height), less the versions' names row at their foot, which stays
+// over the text (--fs-names-height: from under its own top line to the
+// header's foot; nothing without the columns layout).
+function syncFullscreenHeader() {
+  const elements = fullscreenPanelId != null && panelElements.get(fullscreenPanelId);
+  if (!elements) return;
+  const header = elements.header.getBoundingClientRect();
+  let kept = 0;
+  if (elements.columnHeader.getClientRects().length) {
+    const names = elements.columnHeader.getBoundingClientRect();
+    kept = header.bottom - names.top - (parseFloat(getComputedStyle(elements.columnHeader).borderTopWidth) || 0);
+  }
+  elements.panel.style.setProperty("--fs-header-height", `${header.height}px`);
+  elements.panel.style.setProperty("--fs-names-height", `${Math.max(0, kept)}px`);
+}
+const fullscreenHeaderObserver = new ResizeObserver(syncFullscreenHeader);
 
 // Escape leaves full screen -- unless it has something else to close or let
 // go of first, as it does outside full screen: a dialog, a list open under a
@@ -5551,7 +5646,7 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || !escapeLeavesFullscreen) return;
   escapeLeavesFullscreen = false;
-  if (!event.defaultPrevented) exitPanelFullscreen();
+  if (!event.defaultPrevented) leavePanelFullscreen();
 });
 
 function escapeHasOtherWork() {
@@ -6762,6 +6857,9 @@ function createPanelElement(panelState) {
   // or losing a row of chips -- lays the page out again from its first verse.
   const pageResizeObserver = new ResizeObserver(() => {
     if (!isPaging(panelState)) return;
+    // Full screen's chrome on the move: laid out once it has arrived (see
+    // moveFullscreenChrome).
+    if (fullscreenMoving && isPanelFullscreen(panelState)) return;
     if (panelState.pageRenderedSize === pageBoxSize(content)) return;
     resetPageRun(panelState);
     schedulePageRender(panelState);
