@@ -6946,17 +6946,33 @@ body * {
    must for its digits (--chapter-digits, a digit taken as 0.62 of the size,
    a little over a UI font's) to stay 5px clear of where the version names
    start (--verse-lead, see .verse-group) -- a bookmark's ribbon round them,
-   4px. Its line is shortened by as much as the bigger digits would lower
-   their baseline (0.414 of the difference in size, Segoe UI's ascent less
-   descent, halved, on either side), so they stand on the text's first line,
-   a px under the verse numbers' baseline -- the box's top staying where
-   theirs is, as a ribbon's flat top must. */
+   4px. They stand in the middle of the text's first line, as far over its
+   capitals as under its baseline (standing on the baseline, bigger than the
+   text, they rose above it): the cell is set as that line is -- the same
+   top (the row's 3px padding, see .verse-group), the text's size, weight and
+   line-height (see .translation-text) -- so its baseline is the text's, and
+   the digits (.verse-number-chapter-digits) go down from it by the
+   difference in size times 0.35, half a capital's or a digit's height. */
 .verse-number.verse-number--chapter {
+  top: 3px;
   left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
   box-sizing: border-box;
   width: auto;
   min-width: min(calc(var(--verse-number-width) * 1.2), calc(var(--verse-number-width) + 6px));
   color: var(--ink);
+  font-size: var(--verse-font-size);
+  font-weight: 400;
+  line-height: 1.48;
+  white-space: nowrap;
+}
+
+@media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
+  .verse-number.verse-number--chapter {
+    line-height: 1.5;
+  }
+}
+
+.verse-number-chapter-digits {
   font-size: min(
     calc(var(--verse-font-size) + 4px),
     calc(
@@ -6964,13 +6980,20 @@ body * {
       / (var(--chapter-digits, 1) * 0.62)
     )
   );
-  line-height: calc(var(--verse-number-size) * 1.3 + 2px - (1em - var(--verse-number-size)) * 0.828);
-  white-space: nowrap;
+  font-weight: 700;
+  /* No line of its own (the cell's is the text's), and lowered from the
+     cell's baseline so its middle meets the capitals'. */
+  line-height: 0;
+  vertical-align: calc((var(--verse-font-size) - 1em) * 0.3516);
 }
 
 /* Bookmarked, its ribbon reaches a px past its digits on either side once
-   they are wider than the ribbon -- still 4px short of the version names. */
+   they are wider than the ribbon -- still 4px short of the version names --
+   its flat top on the row's divider as every ribbon's is, and its digits
+   still on the text's first line: 4px of padding down to that line's top. */
 .verse-number.verse-number--chapter.verse-number--bookmarked {
+  top: -1px;
+  padding-top: 4px;
   padding-right: 1px;
   padding-left: 1px;
   color: white;

@@ -9434,7 +9434,12 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
   if (source.paged && Number(source.data.v[0]?.[0]) === Number(verseNumber)) {
     number.classList.add("verse-number--chapter");
     number.style.setProperty("--chapter-digits", String(String(chapter).length));
-    number.textContent = String(chapter);
+    // The digits in a span of their own: the cell keeps the text's size and
+    // line, so the digits can be set in the middle of that line exactly.
+    const digits = document.createElement("span");
+    digits.className = "verse-number-chapter-digits";
+    digits.textContent = String(chapter);
+    number.append(digits);
   } else {
     number.textContent = String(verseNumber);
   }
