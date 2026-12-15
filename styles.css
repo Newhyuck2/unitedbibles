@@ -5643,6 +5643,14 @@ body * {
   .panel-page-mode-two {
     display: none !important;
   }
+
+  /* One panel at a time (see forcePhonePortraitOnePanel in app.js) leaves no
+     panel beside it to link with, so the settings popup leaves the link icon
+     out altogether instead of showing it faded (see updateLinkModeControls,
+     which still disables it here). */
+  .panel-link-mode-toggle {
+    display: none !important;
+  }
 }
 
 /* Phones in landscape and tablets run the exact desktop panel mechanism:

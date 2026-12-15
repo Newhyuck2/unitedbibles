@@ -13903,8 +13903,9 @@ function updateLinkModeControls(panelState) {
   elements.linkModeToggle.setAttribute("aria-pressed", String(active));
   // Phone portrait only ever shows one panel at a time (see
   // forcePhonePortraitOnePanel) -- linking two side-by-side panels means
-  // nothing there even with several open in state, same blanket rule the
-  // old dedicated header slot's own CSS media-query gate used to enforce.
+  // nothing there even with several open in state, so the settings popup
+  // doesn't show the icon there at all (see the phone-portrait media query in
+  // styles.css); it's disabled there as well.
   // Otherwise: already linked always stays clickable (that's how unlinking
   // happens -- see toggleLinkMode); not yet linked just can't be showing
   // prose (verse division off) or pages at the same time (see
