@@ -1037,7 +1037,12 @@ input:focus {
   caret-color: transparent;
 }
 
-.panel-content:focus-visible {
+/* The text box's focus ring, only when the Tab key brought focus here
+   (tab-focused, see createPanelElement in app.js): not when a press or the
+   app put it there and a key was pressed after, as :focus-visible would have
+   it -- Escape leaving full screen, an arrow key pressing the chevrons -- and
+   never in full screen, where the box is all the panel shows. */
+.bible-panel:not(.panel-fullscreen) .panel-content.tab-focused:focus {
   box-shadow: inset 0 0 0 2px rgba(40, 79, 67, 0.3);
 }
 

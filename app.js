@@ -478,6 +478,16 @@ const portraitLayout = window.matchMedia("(orientation: portrait)");
 // session's last-saved default -- see updatePanelCountControls).
 const coarsePointer = window.matchMedia("(any-pointer: coarse)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+// Whether the last key pressed was Tab, the key that moves focus from control
+// to control: a panel's text box shows its focus ring only when Tab brought
+// focus there (see tab-focused in createPanelElement).
+let lastKeyWasTab = false;
+window.addEventListener("keydown", (event) => {
+  lastKeyWasTab = event.key === "Tab";
+}, true);
+window.addEventListener("pointerdown", () => {
+  lastKeyWasTab = false;
+}, true);
 
 const panelTrack = document.querySelector("#panel-track");
 const panelTemplate = document.querySelector("#panel-template");
@@ -5513,6 +5523,8 @@ function exitPanelFullscreen() {
     elements.panel.classList.remove("panel-fullscreen");
     elements.panel.style.removeProperty("--fs-header-height");
     elements.panel.style.removeProperty("--fs-names-height");
+    // Nor does the text box's focus ring come along out of full screen.
+    elements.content.classList.remove("tab-focused");
     // A page laid out for room the panel no longer has -- the chrome's move cut
     // short, or one panel to the screen standing just where the chrome brought
     // it -- is laid out again for where it stands now.
@@ -6487,6 +6499,13 @@ function createPanelElement(panelState) {
   }
   panel.addEventListener("pointerdown", () => setActivePanel(id));
   panel.addEventListener("focusin", () => setActivePanel(id));
+  // The text box's focus ring is for the Tab key's way in: not for a press or
+  // the app putting focus there and a key pressed after, as :focus-visible
+  // would have it -- Escape leaving full screen, an arrow key pressing the
+  // chevrons.
+  content.addEventListener("focus", () => content.classList.toggle("tab-focused", lastKeyWasTab));
+  content.addEventListener("blur", () => content.classList.remove("tab-focused"));
+  content.addEventListener("pointerdown", () => content.classList.remove("tab-focused"));
 
   const bookItems = manifest.books.map((book, index) => ({
     value: index,
