@@ -2134,11 +2134,14 @@ function prefillFlowWords(panelState) {
 // The previous page is found by trying how far back it can start and still end
 // right where this one starts (see findFlowPageTop). It runs on from chapter to
 // chapter like a page of verse rows, never past the end of a book, so every
-// book starts a page of its own.
+// book starts a page of its own. Pages of verse rows are held and turned the
+// same way (see turnPage), by positions inside their verses too.
 
-// A position in the prose: a verse of a book, and how far into it -- a
-// character of a version's text, or a word of HEB/GRK's. A book's end stands
-// after all of its chapters.
+// A position in the text: a verse of a book, and how far into it -- in the
+// prose, a character of a version's text, or a word of HEB/GRK's; on a page of
+// verse rows, px down the verse's row from its top, with what the row was laid
+// out as then (`basis`, see pageRowStart). A book's end stands after all of
+// its chapters.
 function flowPosition(book, chapter, verse, offset = 0) {
   return { book, chapter, verse, offset };
 }
@@ -2147,17 +2150,22 @@ function flowBookEnd(book) {
   return flowPosition(book, Number.POSITIVE_INFINITY, 0, 0);
 }
 
+// Offsets under half a px apart are the same place (a row's are px, measured).
 function compareFlowPositions(a, b) {
   if (a.chapter !== b.chapter) return a.chapter < b.chapter ? -1 : 1;
-  return a.verse - b.verse || a.offset - b.offset;
+  const offset = a.offset - b.offset;
+  return a.verse - b.verse || (Math.abs(offset) < 0.5 ? 0 : offset);
 }
 
 function sameFlowPosition(a, b) {
   return Boolean(a && b) && a.book === b.book && compareFlowPositions(a, b) === 0;
 }
 
+// Where the panel's page starts (see pageOffset).
 function flowPageTop(panelState) {
-  return flowPosition(panelState.book, panelState.chapter, panelState.verse, panelState.pageOffset || 0);
+  const top = flowPosition(panelState.book, panelState.chapter, panelState.verse, panelState.pageOffset || 0);
+  if (top.offset && panelState.pageOffsetBasis) top.basis = panelState.pageOffsetBasis;
+  return top;
 }
 
 // A page's box, put into the text box in place of whatever was there: as tall
@@ -2444,18 +2452,6 @@ function findFlowPageTop(panelState, content, metrics, columnCount, translationI
   return flowPosition(book, partial.chapter, partial.verse, offsets.at(-1) ?? 0);
 }
 
-// Makes `top` the page's first position once a page found backwards has
-// settled where it starts (as settlePageTop does for a page of verse rows).
-function settleFlowPageTop(panelState, top) {
-  panelState.chapter = top.chapter;
-  panelState.verse = top.verse;
-  panelState.pageOffset = top.offset;
-  panelState.data = panelState.pageSources.get(`${panelState.book}:${top.chapter}`)?.data ?? panelState.data;
-  panelState.pageBackward = false;
-  saveState();
-  syncPageHistory(panelState);
-}
-
 // Builds a page of prose into the text box: from its first position -- or,
 // right after turning back, from where the page ending at pageEnd starts. All
 // of it is built and measured within the one task, and shown only whole, as
@@ -2473,7 +2469,7 @@ function renderFlowPage(panelState, elements, translationId) {
   const backFrom = (target) => {
     const top = findFlowPageTop(panelState, content, metrics, columnCount, translationId, target);
     if (!top) return { pending: true };
-    settleFlowPageTop(panelState, top);
+    settlePageTop(panelState, top);
     return buildFlowPage(panelState, content, metrics, columnCount, translationId, target);
   };
   let result;
@@ -2482,7 +2478,7 @@ function renderFlowPage(panelState, elements, translationId) {
   } else {
     const cap = end && compareFlowPositions(end, flowPageTop(panelState)) > 0 ? end : null;
     result = buildFlowPage(panelState, content, metrics, columnCount, translationId, cap);
-    // A page turned back to from memory (see turnFlowPage) has to hold all of
+    // A page turned back to from memory (see turnPage) has to hold all of
     // the text up to the page it was left for; if it no longer does (its
     // words' lines switched back on since, say), the page is found back from
     // there instead.
@@ -2513,46 +2509,6 @@ function renderFlowPage(panelState, elements, translationId) {
   panelState.pageRenderedSize = pageBoxSize(content);
   panelState.pageSourcesBefore = null;
   prefetchAroundPage(panelState);
-}
-
-// The chevrons on a page of prose (turnPage hands them here). Forward, the next
-// page starts where this one's text stopped; back, the previous page ends right
-// where this one starts -- the very page shown there before, if this run of
-// pages came through it, and otherwise as much as fits back from there (see
-// findFlowPageTop). The trail is turnPage's, its pages kept as where each one
-// starts and ends.
-async function turnFlowPage(panelState, direction) {
-  const trail = pageTrailOf(panelState);
-  const top = flowPageTop(panelState);
-  const leaving = panelState.pageInfo?.end ? { top, end: panelState.pageInfo.end } : null;
-  if (direction > 0) {
-    const next = panelState.pageInfo?.next;
-    if (!next) return;
-    const remembered = trail.forward.at(-1);
-    const known = Boolean(remembered && sameFlowPosition(remembered.top, next));
-    if (known) trail.forward.pop();
-    else trail.forward = [];
-    if (leaving) trail.back.push(leaving);
-    await goToPassage(panelState, next, { record: true, page: { offset: next.offset, end: known ? remembered.end : null } });
-    return;
-  }
-  const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
-  const bookStart = top.chapter === 1 && top.offset === 0 && top.verse <= opens;
-  if (bookStart && top.book === 0) return;
-  const end = bookStart ? flowBookEnd(top.book - 1) : top;
-  const remembered = trail.back.at(-1);
-  const known = Boolean(remembered && sameFlowPosition(remembered.end, end));
-  if (known) trail.back.pop();
-  else trail.back = [];
-  if (leaving) trail.forward.push(leaving);
-  if (known) {
-    await goToPassage(panelState, remembered.top, { record: true, page: { offset: remembered.top.offset, end, mustReach: true } });
-    return;
-  }
-  // Found back from `end` once the chapter it ends in is in (see renderFlowPage).
-  const chapter = Number.isFinite(end.chapter) ? end.chapter : manifest.books[end.book].chapters;
-  const verse = Number.isFinite(end.chapter) ? end.verse : 1;
-  await goToPassage(panelState, { book: end.book, chapter, verse }, { record: true, page: { end, backward: true } });
 }
 
 // Shared by buildReadingStyleCopyText below (the copy dialog's reading-mode
@@ -8098,8 +8054,10 @@ async function goToPassage(panelState, passage, { record = true, page = null } =
   panelState.pageEnd = page?.end ?? null;
   panelState.pageBackward = Boolean(page?.end && page.backward);
   panelState.pageMustReach = Boolean(page?.end && page.mustReach);
-  // How far into its first verse a page of prose starts (see flowPageTop).
+  // How far into its first verse the page starts (see flowPageTop) -- on verse
+  // rows, with what the row was laid out as then (see pageRowStart).
   panelState.pageOffset = page?.offset ?? 0;
+  panelState.pageOffsetBasis = page?.basis ?? null;
   if (!page) panelState.pageTrail = null;
   panelState.pageFetchFailed = null;
   panelState.flowBook?.failed.clear();
@@ -9785,9 +9743,12 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 }
 
 // ---- Page mode (the settings popup's open-book icon) ------------------------
-// The panel shows one page at a time instead of a scrolling chapter: as many
-// whole verses as fit its height at the current font size, starting from the
-// verse its selectors are on, and none past them -- the panel never scrolls.
+// The panel shows one page at a time instead of a scrolling chapter: its text
+// down to the last line that fits its height at the current font size,
+// starting from the verse its selectors are on -- the panel never scrolls. A
+// verse that runs past a column's foot is cut there between two of its lines
+// (see verseRowCuts), and the rest of it goes on at the top of the next
+// column, or of the next page, without its number again.
 // The chevrons that step chapters (.chapter-jump) turn the page instead -- and,
 // verse selection off, so does a press on the page's left or right third (see
 // pressTurnsPanel), the chevrons staying; so do the arrow keys. A page is one
@@ -9797,13 +9758,15 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // prose's chapter-number type (see buildVerseGroup) -- gone with the verse
 // numbers while the numbers icon has them hidden. A page never runs past the
 // end of a book, so every book starts a page of its own at 1:1. A page is held
-// by its first verse -- panelState.chapter/verse, which the selectors show --
-// and, once it was turned to backwards, by its last one too (pageEnd), so
-// turning back and then forward lands on the very same page. A page is only
-// ever shown whole: one still missing a chapter it reaches into (or that
-// chapter's original-language words) leaves the page before it on screen
-// until everything has come in (see renderPage), and the chapters a page is
-// likely to need are fetched before it is laid out (see preparePageData).
+// by where it starts -- panelState.chapter/verse, which the selectors show, and
+// how far down that verse's row (pageOffset, see flowPageTop) -- and, once it
+// was turned to backwards, by where it ends too (pageEnd: the position right
+// after it), so turning back and then forward lands on the very same page. A
+// page is only ever shown whole: one still missing a chapter it reaches into
+// (or that chapter's original-language words) leaves the page before it on
+// screen until everything has come in (see renderPage), and the chapters a
+// page is likely to need are fetched before it is laid out (see
+// preparePageData).
 // Turning a page is a move of the panel like any other: the selectors show the
 // new page's first verse, the TSK view's own passage is let go of, and the page
 // goes into the history as a stop of its own, so back and forward step through
@@ -9944,8 +9907,8 @@ async function setPageMode(panelState, mode) {
   const turningOn = !wasOn && mode > 0;
   const turningOff = wasOn && mode === 0;
   if (turningOn && !panelState.activeStudyTool) settleTopVerse(panelState);
-  // A page of prose can start inside a verse (see flowPageTop); one opened
-  // here starts at the verse's start.
+  // A page can start inside a verse (see flowPageTop); one opened here starts
+  // at the verse's start.
   if (turningOn) panelState.pageOffset = 0;
   panelState.pageMode = mode;
   resetPageRun(panelState);
@@ -10147,51 +10110,205 @@ function passageAfterChapter(book, chapter) {
   return null;
 }
 
+// Where a verse row may be cut at a column's foot, the rest of it going on at
+// the top of the next column or page: between two of its lines -- of a
+// version's text, or of HEB/GRK's word blocks -- and never through one, nor
+// through a version's name or the note icon under the number. The number
+// stands on the first line, and a bookmark's ribbon is cut with the row; a
+// note icon the cut comes above goes on with the rest of the verse, beside
+// its first lines there. Offsets from the row's top, in order, its top (0)
+// and its foot included. A version's lines are as tall as its line-height
+// each (see .translation-text), so they are found from it rather than from
+// the glyphs.
+function verseRowCuts(row) {
+  const box = row.getBoundingClientRect();
+  const spans = [];
+  const add = (top, bottom) => {
+    if (bottom - top > 0.01) spans.push([top - box.top, bottom - box.top]);
+  };
+  for (const text of row.querySelectorAll(".translation-text")) {
+    const rect = text.getBoundingClientRect();
+    if (!rect.height) continue;
+    const style = getComputedStyle(text);
+    const top = rect.top + (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.paddingTop) || 0);
+    const bottom = rect.bottom - (Number.parseFloat(style.borderBottomWidth) || 0) - (Number.parseFloat(style.paddingBottom) || 0);
+    const lineHeight = Number.parseFloat(style.lineHeight);
+    const lines = lineHeight > 0 ? Math.max(1, Math.round((bottom - top) / lineHeight)) : 1;
+    const step = (bottom - top) / lines;
+    for (let line = 0; line < lines; line += 1) add(top + line * step, top + (line + 1) * step);
+  }
+  // A row of word blocks wraps as a flex row does: each of its lines is the
+  // blocks sharing a top.
+  for (const words of row.querySelectorAll(".interlinear-word-row")) {
+    const lines = [];
+    for (const word of words.children) {
+      const rect = word.getBoundingClientRect();
+      if (!rect.height) continue;
+      const line = lines.find((item) => Math.abs(item.top - rect.top) < 1);
+      if (line) line.bottom = Math.max(line.bottom, rect.bottom);
+      else lines.push({ top: rect.top, bottom: rect.bottom });
+    }
+    for (const line of lines) add(line.top, line.bottom);
+  }
+  for (const label of row.querySelectorAll(".translation-label")) {
+    const rect = label.getBoundingClientRect();
+    add(rect.top, rect.bottom);
+  }
+  const icon = row.querySelector(":scope > .verse-note-icon--below")?.getBoundingClientRect();
+  if (icon) add(icon.top, icon.bottom);
+  const marks = new Set([0, box.height]);
+  for (const [top, bottom] of spans) marks.add(top).add(bottom);
+  return [...marks]
+    .filter((y) => y >= 0 && y <= box.height + 0.01 && !spans.some(([top, bottom]) => y > top + 0.5 && y < bottom - 0.5))
+    .sort((a, b) => a - b);
+}
+
+// What a verse row was laid out as when a place inside it was taken (see
+// pageRowStart): its width and height, which a new text size, another column
+// width or a version shown or hidden since all change.
+function verseRowBasis(row) {
+  const rect = row.getBoundingClientRect();
+  return `${Math.round(rect.width * 64)}x${Math.round(rect.height * 64)}`;
+}
+
+// The place in a verse row nearest `offset` px down it that a page can start
+// or end at (see verseRowCuts): the start of the line found there.
+function snapRowOffset(row, offset) {
+  if (!(offset > 0)) return 0;
+  const height = row.getBoundingClientRect().height;
+  return verseRowCuts(row).filter((cut) => cut <= offset + 0.5 && cut < height - 0.5).at(-1) ?? 0;
+}
+
+// How far into its first verse a page starts, once that verse's row is laid
+// out: as far as the panel's page was set to start (pageOffset), if the row is
+// still as it was when that was taken (pageOffsetBasis) -- otherwise, its
+// lines having moved, at the verse's start, so nothing of it goes unseen.
+function pageRowStart(row, offset, basis) {
+  if (!(offset > 0) || verseRowBasis(row) !== basis) return 0;
+  return snapRowOffset(row, offset);
+}
+
+// A verse row going on from the column or page before shows from `from` px
+// down: its lines above that are pulled up out of sight past the column's top
+// (see .page-column), and its number and ribbon, shown with its first line,
+// aren't shown again (see .verse-group--continued).
+function showPageRowFrom(piece) {
+  piece.el.classList.toggle("verse-group--continued", piece.from > 0);
+  piece.el.style.marginTop = piece.from > 0 ? `${-piece.from}px` : "";
+}
+
+// Where a piece of a page starts, as a position (see flowPosition) -- inside
+// its verse, with what its row was laid out as then (see verseRowBasis).
+function pagePiecePosition(layout, piece) {
+  const position = flowPosition(layout.book, piece.chapter, piece.verse, piece.from);
+  if (piece.from > 0) position.basis = piece.basis;
+  return position;
+}
+
 // Puts a batch of pieces (verse rows, in reading order) at the end of the page:
-// into the column being filled, and whatever runs past its bottom on into the
-// next column. Returns the first piece the page has no room left for (it and
-// all after it are left off), or null when everything fit. The page's very
-// first verse stays even when it alone is taller than a column; the page then
-// scrolls (see .page-overflowing).
+// into the column being filled, and on into the next column once it is full --
+// the row reaching past its foot cut after its last line that fits (see
+// verseRowCuts), the column ending there, and the rest of the row going on at
+// the top of the next column, or of the next page. Returns where the next page
+// starts once this one has no room left, or null while there's room. A piece
+// may end before its row does (`to`), the page set to end there (see
+// pageEnd). A line taller than the whole page still starts it, the page then
+// scrolling (see .page-overflowing).
 function placePageBatch(layout, batch) {
   let moving = batch;
   for (;;) {
+    if (layout.index >= layout.columns.length) return pagePiecePosition(layout, moving[0]);
     const column = layout.columns[layout.index];
     const placed = layout.placed[layout.index];
+    for (const piece of moving) piece.el ??= piece.build();
     column.append(...moving.map((piece) => piece.el));
     placed.push(...moving);
     placePendingNoteIcons(column);
-    let cut = placed.findIndex((piece) => piece.el.getBoundingClientRect().bottom - layout.metrics.top > layout.metrics.limit + 0.5);
-    if (cut < 0) return null;
-    if (cut === 0 && layout.index === 0) {
-      cut = 1;
-      layout.overflowing = true;
-      if (cut >= placed.length) return null;
+    for (const piece of moving) {
+      // The page's first verse: from where the page was set to start in it.
+      if (piece.claim) {
+        piece.from = pageRowStart(piece.el, piece.claim.offset, piece.claim.basis);
+        piece.basis = piece.from > 0 ? verseRowBasis(piece.el) : null;
+        piece.claim = null;
+        layout.top = { offset: piece.from, basis: piece.basis };
+      }
+      if (piece.to != null) piece.to = snapRowOffset(piece.el, piece.to);
+      showPageRowFrom(piece);
     }
-    const left = placed.splice(cut);
-    for (const piece of left) piece.el.remove();
-    if (layout.index >= layout.columns.length - 1) return left[0];
+    const columnTop = column.getBoundingClientRect().top;
+    const foot = columnTop + layout.metrics.limit;
+    const shownEnd = (piece, rect) => (piece.to != null ? Math.min(piece.to, rect.height) : rect.height);
+    let at = -1;
+    let rect = null;
+    for (let index = 0; index < placed.length; index += 1) {
+      rect = placed[index].el.getBoundingClientRect();
+      if (rect.top + shownEnd(placed[index], rect) > foot + 0.5) {
+        at = index;
+        break;
+      }
+    }
+    if (at < 0) {
+      // Everything fit -- a page set to end inside its last verse ends there.
+      const last = placed.at(-1);
+      if (last?.to != null) {
+        const box = last.el.getBoundingClientRect();
+        if (last.to < box.height - 0.5) column.style.height = `${box.top + last.to - columnTop}px`;
+      }
+      return null;
+    }
+    const piece = placed[at];
+    const end = shownEnd(piece, rect);
+    const cuts = verseRowCuts(piece.el).filter((cut) => cut > piece.from + 0.5 && cut < end - 0.5);
+    let cut = cuts.filter((y) => rect.top + y <= foot + 0.5).at(-1);
+    if (cut == null && at === 0 && layout.index === 0) {
+      cut = cuts[0] ?? end;
+      layout.overflowing = true;
+    }
+    let left;
+    if (cut == null) {
+      // Not one more line of it fits: the row goes on whole.
+      left = placed.splice(at);
+    } else {
+      column.style.height = `${rect.top + cut - columnTop}px`;
+      left = placed.splice(at + 1);
+      if (cut < end - 0.5) {
+        left.unshift({
+          el: null, build: piece.build, chapter: piece.chapter, verse: piece.verse,
+          from: cut, to: piece.to, basis: verseRowBasis(piece.el),
+        });
+      }
+    }
+    for (const item of left) item.el?.remove();
+    // The column is full; what's left goes on at the top of the next one.
     layout.index += 1;
+    if (!left.length) return null;
     moving = left;
   }
 }
 
-// A page from its first verse down: chapter after chapter of the book, a few
-// verses at a time, column after column, until the next verse doesn't fit, the
-// page's last verse (pageEnd) is passed, or the book ends.
+// A page from where it starts down: chapter after chapter of the book, a few
+// verses at a time, column after column, until it is full, it reaches where it
+// was set to end (pageEnd), or the book ends. Returns the pieces placed, where
+// the next page starts, and how far into its first verse this one really
+// starts (see pageRowStart).
 function buildPageForward(panelState, content, enabled, metrics, columnCount) {
   const { book } = panelState;
   const lastChapter = manifest.books[book].chapters;
-  let chapter = panelState.chapter;
-  let fromVerse = panelState.verse;
-  // A last verse before the first can't be meant (nothing sets one, but a
-  // page with no verses on it would have nowhere to turn to).
+  const top = flowPageTop(panelState);
+  let chapter = top.chapter;
+  let fromVerse = top.verse;
+  // An end at or before the start can't be meant (nothing sets one, but a
+  // page with nothing on it would have nowhere to turn to).
   const end = panelState.pageEnd;
-  const cap = end && (end.chapter > chapter || (end.chapter === chapter && end.verse >= fromVerse)) ? end : null;
+  const cap = end && compareFlowPositions(end, top) > 0 ? end : null;
   const columns = buildPageSpread(content, columnCount, metrics);
-  const layout = { columns, index: 0, placed: columns.map(() => []), metrics, overflowing: false };
+  const layout = {
+    book, columns, index: 0, placed: columns.map(() => []), metrics, overflowing: false,
+    top: { offset: 0, basis: null },
+  };
   let pending = false;
   let next = null;
+  let first = true;
   for (;;) {
     const source = pageChapterSource(panelState, chapter);
     if (!source) {
@@ -10199,7 +10316,7 @@ function buildPageForward(panelState, content, enabled, metrics, columnCount) {
       break;
     }
     if (source.unavailable) {
-      next = { book, chapter, verse: 1 };
+      next = flowPosition(book, chapter, 1);
       break;
     }
     keepPageSource(panelState, source);
@@ -10209,44 +10326,81 @@ function buildPageForward(panelState, content, enabled, metrics, columnCount) {
     let done = false;
     while (!done && index < verses.length) {
       const batch = [];
+      let capped = false;
       for (let count = 0; count < PAGE_BUILD_BATCH && index < verses.length; count += 1, index += 1) {
         const [verseNumber, texts] = verses[index];
         const verse = Number(verseNumber);
-        if (cap && (chapter > cap.chapter || (chapter === cap.chapter && verse > cap.verse))) {
-          next = { book, chapter, verse };
+        const position = flowPosition(book, chapter, verse);
+        if (cap && compareFlowPositions(position, cap) >= 0) {
+          capped = true;
+          break;
+        }
+        // The page is full: the next one starts with this verse.
+        if (layout.index >= columns.length) {
+          next = position;
           done = true;
           break;
         }
-        batch.push({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse });
+        const piece = {
+          el: null, build: () => buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse, from: 0, to: null,
+        };
+        if (first && chapter === top.chapter && verse === top.verse && top.offset > 0) {
+          piece.claim = { offset: top.offset, basis: top.basis };
+        }
+        first = false;
+        // The page is set to end inside this verse.
+        if (cap && cap.chapter === chapter && cap.verse === verse) {
+          piece.to = cap.offset;
+          capped = true;
+        }
+        batch.push(piece);
+        if (capped) break;
       }
+      if (done) break;
       const dropped = batch.length ? placePageBatch(layout, batch) : null;
       if (dropped) {
-        next = { book, chapter: dropped.chapter, verse: dropped.verse };
+        next = dropped;
+        done = true;
+      } else if (capped) {
+        next = cap;
         done = true;
       }
     }
     if (done) break;
-    // The whole rest of the chapter fit: the page ends with it if that was
-    // the page's last verse or the book's last chapter, and runs on otherwise.
-    if ((cap && chapter >= cap.chapter) || chapter >= lastChapter) {
-      next = passageAfterChapter(book, chapter);
+    // The whole rest of the chapter fit: the page ends with the book, with the
+    // chapter if that is where it was set to end or it is full, and runs on
+    // into the next chapter otherwise.
+    if (chapter >= lastChapter) {
+      const after = passageAfterChapter(book, chapter);
+      next = after && flowPosition(after.book, after.chapter, after.verse);
+      break;
+    }
+    const following = flowPosition(book, chapter + 1, 1);
+    if (cap && compareFlowPositions(cap, following) <= 0) {
+      next = cap;
+      break;
+    }
+    if (layout.index >= columns.length) {
+      next = following;
       break;
     }
     chapter += 1;
     fromVerse = 0;
   }
-  return { pieces: layout.placed.flat(), next, overflowing: layout.overflowing, pending };
+  return { pieces: layout.placed.flat(), next, overflowing: layout.overflowing, pending, top: layout.top };
 }
 
 // Where the page that ends at pageEnd (set by turning back -- see turnPage)
-// starts, holding as many verses before it as fit: the verses back from there,
+// starts, holding as much before it as fits: the verses back from there,
 // chapter by chapter toward the book's start, are laid out a few at a time in
 // one column of the page's width until there's more than the page holds; then
-// the columns are filled from the last one back to the first, each taking as
-// many as fit, and the first column's first piece is where the page starts.
-// The page itself is then laid out forward from there (see renderPage), which
-// fits all of it -- filling columns forward takes in at least as much. Returns
-// { pending } while a chapter it needs is still on its way.
+// the columns are filled from the last one back to the first, each starting
+// as high up as it can and still end where the one after it starts -- at a
+// verse's start or between two of its lines (see verseRowCuts) -- and the
+// first column's start is where the page starts. The page itself is then laid
+// out forward from there (see renderPage), which fits all of it -- filling
+// columns forward takes in at least as much. Returns { pending } while a
+// chapter it needs is still on its way.
 function findPageTopBackward(panelState, content, enabled, metrics, columnCount) {
   const { book } = panelState;
   const end = panelState.pageEnd;
@@ -10255,9 +10409,14 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
   const [column] = buildPageSpread(content, columnCount, metrics);
   const capacity = metrics.limit * columnCount;
   let pieces = [];
-  let chapter = end.chapter;
+  let chapter = Number.isFinite(end.chapter) ? end.chapter : manifest.books[book].chapters;
   let full = false;
-  const height = () => pieces.at(-1).el.getBoundingClientRect().bottom - pieces[0].el.getBoundingClientRect().top;
+  // How far into the last verse measured the page ends, when it ends inside it.
+  let endOffset = null;
+  const foot = () => {
+    const last = pieces.at(-1).el.getBoundingClientRect();
+    return endOffset != null ? last.top + endOffset : last.bottom;
+  };
   while (!full) {
     const source = pageChapterSource(panelState, chapter);
     if (!source) return { pending: true };
@@ -10266,7 +10425,11 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
     const verses = source.data.v;
     let index = verses.length - 1;
     if (chapter === end.chapter) {
-      while (index >= 0 && Number(verses[index][0]) > end.verse) index -= 1;
+      while (index >= 0) {
+        const verse = Number(verses[index][0]);
+        if (verse < end.verse || (verse === end.verse && end.offset > 0)) break;
+        index -= 1;
+      }
     }
     while (index >= 0) {
       const batch = [];
@@ -10277,8 +10440,12 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
       }
       column.prepend(...batch.map((piece) => piece.el));
       placePendingNoteIcons(column);
+      if (!pieces.length) {
+        const last = batch.at(-1);
+        if (chapter === end.chapter && last.verse === end.verse && end.offset > 0) endOffset = snapRowOffset(last.el, end.offset);
+      }
       pieces = [...batch, ...pieces];
-      if (height() > capacity + 0.5) {
+      if (foot() - pieces[0].el.getBoundingClientRect().top > capacity + 0.5) {
         full = true;
         break;
       }
@@ -10286,50 +10453,80 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
     if (full || chapter <= 1) break;
     chapter -= 1;
   }
-  if (!pieces.length) return { top: { chapter: end.chapter, verse: end.verse } };
-  // A run of pieces as one column holds them: from the top of its first to the
-  // bottom of its last, less the first one's top border, which goes once it is
-  // a column's first row (see the first-child rules in styles.css).
-  const fits = (from, to) => {
-    const border = from > 0 ? Number.parseFloat(getComputedStyle(pieces[from].el).borderTopWidth) || 0 : 0;
-    return pieces[to].el.getBoundingClientRect().bottom - pieces[from].el.getBoundingClientRect().top - border <= metrics.limit + 0.5;
-  };
-  let to = pieces.length - 1;
-  let start = to;
-  for (let filled = 0; filled < columnCount && to >= 0; filled += 1) {
-    // The earliest verse that still fits starts the column. A last verse too
-    // tall for a column on its own takes a column by itself.
-    let from = -1;
-    for (let index = 0; index <= to; index += 1) {
-      if (fits(index, to)) {
-        from = index;
-        break;
-      }
-    }
-    if (from < 0) from = to;
-    start = from;
-    to = from - 1;
+  if (!pieces.length) {
+    return { top: Number.isFinite(end.chapter) ? end : flowPosition(book, manifest.books[book].chapters, 1) };
   }
-  const first = pieces[start];
-  return { top: { chapter: first.chapter, verse: first.verse } };
+  const columnTop = column.getBoundingClientRect().top;
+  const rows = pieces.map((piece) => {
+    const rect = piece.el.getBoundingClientRect();
+    return { piece, top: rect.top - columnTop, bottom: rect.bottom - columnTop, cuts: null };
+  });
+  // The places a column can start at in a row (see verseRowCuts), from the
+  // column's top.
+  const cutsOf = (row) => {
+    row.cuts ??= verseRowCuts(row.piece.el).map((cut) => row.top + cut);
+    return row.cuts;
+  };
+  const first = rows[0].top;
+  let columnEnd = foot() - columnTop;
+  let top = first;
+  for (let filled = 0; filled < columnCount; filled += 1) {
+    const want = columnEnd - metrics.limit;
+    // All that's left fits this column.
+    if (want <= first + 0.5) {
+      top = first;
+      break;
+    }
+    let start = null;
+    for (const row of rows) {
+      if (row.bottom < want - 0.5) continue;
+      if (row.top >= columnEnd - 0.5) break;
+      start = cutsOf(row).find((y) => y >= want - 0.5 && y < columnEnd - 0.5) ?? null;
+      if (start != null) break;
+    }
+    // Not one line fits a column here: the line right before where the column
+    // ends takes a column by itself (the page then scrolls, see placePageBatch).
+    if (start == null) {
+      for (let index = rows.length - 1; index >= 0 && start == null; index -= 1) {
+        if (rows[index].top >= columnEnd - 0.5) continue;
+        start = cutsOf(rows[index]).filter((y) => y < columnEnd - 0.5).at(-1) ?? null;
+      }
+      start ??= first;
+    }
+    top = start;
+    columnEnd = start;
+  }
+  // The verse the page starts in, and how far into it.
+  const row = rows.find((item) => top < item.bottom - 0.5) ?? rows.at(-1);
+  const position = flowPosition(book, row.piece.chapter, row.piece.verse);
+  if (top - row.top >= 0.5) {
+    position.offset = top - row.top;
+    position.basis = verseRowBasis(row.piece.el);
+  }
+  return { top: position };
 }
 
-// The last verse row of a page's pieces, or null.
-function lastPageVerse(pieces) {
-  return pieces.at(-1) ?? null;
-}
-
-// Makes `top` the page's first verse -- the panel's passage, which the
-// selectors (and the history entry, see syncPageHistory) show -- once a page
-// found backwards has settled where it starts; it is held by both ends now
-// (see turnPage).
+// Makes `top` the page's start -- the panel's passage, which the selectors (and
+// the history entry, see syncPageHistory) show, and how far into that verse
+// the page starts (see flowPageTop) -- once a page found backwards has settled
+// where it starts; it is held by both ends now (see turnPage).
 function settlePageTop(panelState, top) {
   panelState.chapter = top.chapter;
   panelState.verse = top.verse;
+  panelState.pageOffset = top.offset;
+  panelState.pageOffsetBasis = top.basis ?? null;
   panelState.data = panelState.pageSources.get(`${panelState.book}:${top.chapter}`)?.data ?? panelState.data;
   panelState.pageBackward = false;
   saveState();
   syncPageHistory(panelState);
+}
+
+// Whether a page laid out forward reached where it was set to end: `next`, the
+// next page's start, is that end -- or, for a page set to end with its book,
+// in the next book or nowhere.
+function pageReaches(panelState, next, end) {
+  if (!Number.isFinite(end.chapter)) return !next || next.book !== panelState.book;
+  return sameFlowPosition(next, end);
 }
 
 // Builds the page into the panel's text box (see the page-mode comment above):
@@ -10358,14 +10555,13 @@ function renderPage(panelState, elements, enabled) {
   } else {
     result = buildPageForward(panelState, content, enabled, metrics, columnCount);
     // A page turned back to from memory (see turnPage) has to run all the way
-    // to the verse before the page left -- if the text has grown taller since
-    // it was last shown, it no longer does, and the page is found backwards
-    // from that verse instead, so nothing between the two pages goes unseen.
+    // to where the page left starts -- if the text has grown taller since it
+    // was last shown, it no longer does, and the page is found backwards from
+    // there instead, so nothing between the two pages goes unseen.
     if (panelState.pageMustReach && !result.pending) {
       const end = panelState.pageEnd;
-      const last = lastPageVerse(result.pieces);
       panelState.pageMustReach = false;
-      if (end && !(last && last.chapter === end.chapter && last.verse === end.verse)) {
+      if (end && !pageReaches(panelState, result.next, end)) {
         panelState.pageBackward = true;
         panelState.pageSourcesBefore = new Map([...(panelState.pageSourcesBefore ?? []), ...panelState.pageSources]);
         panelState.pageSources = new Map();
@@ -10387,12 +10583,15 @@ function renderPage(panelState, elements, enabled) {
     return;
   }
   elements.panel.classList.toggle("page-overflowing", result.overflowing);
-  const last = lastPageVerse(result.pieces);
+  // Where the page really starts in its first verse -- there, or at the
+  // verse's start if its row is no longer as it was (see pageRowStart).
+  panelState.pageOffset = result.top.offset;
+  panelState.pageOffsetBasis = result.top.basis;
   panelState.pageInfo = {
     chapters: [...new Set(result.pieces.map((piece) => piece.chapter))],
-    // The page's last verse, which the trail of pages turned keeps (see turnPage).
-    last: last ? { book: panelState.book, chapter: last.chapter, verse: last.verse } : null,
     next: result.next,
+    // Where the page ends, as the trail of pages turned keeps it (see turnPage).
+    end: result.next && result.next.book === panelState.book ? result.next : flowBookEnd(panelState.book),
   };
   panelState.pageRenderedSize = pageBoxSize(content);
   panelState.pageSourcesBefore = null;
@@ -10434,98 +10633,76 @@ function prefetchAroundPage(panelState) {
   }
 }
 
-// The verse just before the page's first one -- in the chapter or book before,
-// at its start (null at Genesis 1:1).
-async function passageBeforePage(panelState) {
-  const { book, chapter, verse } = panelState;
-  const verses = panelState.data?.v ?? [];
-  let index = verses.findIndex(([number]) => Number(number) >= verse);
-  if (index < 0) index = verses.length;
-  if (index > 0) return { book, chapter, verse: Number(verses[index - 1][0]) };
-  if (chapter > 1) {
-    const data = await getChapter(book, chapter - 1);
-    return { book, chapter: chapter - 1, verse: Number(data.v.at(-1)[0]) };
-  }
-  if (book > 0) {
-    const lastChapter = manifest.books[book - 1].chapters;
-    const data = await getChapter(book - 1, lastChapter);
-    return { book: book - 1, chapter: lastChapter, verse: Number(data.v.at(-1)[0]) };
-  }
-  return null;
-}
-
-// The chevrons in page mode. Forward, the next page starts at the first verse
-// this one couldn't hold. Back, the previous page ends right before this one
-// starts: the very page shown there before, if this run of pages came through
-// it (see pageTrail), and otherwise as many verses as fit, back from there --
-// held by that last verse either way, so turning forward again returns here.
-// The trail is two stacks of the pages left behind, each kept as its first and
-// last verse: `back` the ones turned forward from, `forward` the ones turned
-// back from, so turning back and forth over pages already seen shows them
-// again exactly as they were. Any other move of the panel, a new text size or
-// panel size, or page mode's turning on or off, starts a fresh trail.
+// The chevrons in page mode, on verse rows and prose alike. Forward, the next
+// page starts where this one's text stopped -- a verse cut at its foot going
+// on at its top. Back, the previous page ends right where this one starts: the
+// very page shown there before, if this run of pages came through it (see
+// pageTrail), and otherwise as much as fits back from there (see
+// findPageTopBackward, findFlowPageTop) -- held by that end either way, so
+// turning forward again returns here. The trail is two stacks of the pages
+// left behind, each kept as where it starts and ends: `back` the ones turned
+// forward from, `forward` the ones turned back from, so turning back and forth
+// over pages already seen shows them again exactly as they were. Any other
+// move of the panel, a new text size or panel size, or page mode's turning on
+// or off, starts a fresh trail.
 function pageTrailOf(panelState) {
   panelState.pageTrail ??= { back: [], forward: [] };
   return panelState.pageTrail;
 }
 
 async function turnPage(panelState, direction) {
-  // A page still waiting for a chapter (see renderPage) has no last verse or
-  // next page of its own yet to turn from.
+  // A page still waiting for a chapter (see renderPage) has no end or next
+  // page of its own yet to turn from.
   if (panelState.pageTurning || panelState.pagePending) return;
   panelState.pageTurning = true;
   try {
-    // A page of prose is held by positions inside verses (see turnFlowPage).
-    if (isFlowing(panelState)) {
-      await turnFlowPage(panelState, direction);
-      syncPageHistory(panelState);
-      return;
-    }
-    const trail = pageTrailOf(panelState);
-    const leaving = panelState.pageInfo?.last
-      ? { top: currentPassage(panelState), end: panelState.pageInfo.last }
-      : null;
-    // A chapter that can't be fetched to find where the previous page ends
-    // leaves the page where it is.
-    const passageBefore = async () => {
-      try {
-        return await passageBeforePage(panelState);
-      } catch {
-        return null;
-      }
-    };
-    if (direction > 0) {
-      const next = panelState.pageInfo?.next;
-      if (next) {
-        // A page turned back from before comes back as it was, last verse and all.
-        const remembered = trail.forward.at(-1);
-        const known = Boolean(remembered && samePassage(remembered.top, next));
-        if (known) trail.forward.pop();
-        else trail.forward = [];
-        if (leaving) trail.back.push(leaving);
-        const end = known ? { chapter: remembered.end.chapter, verse: remembered.end.verse } : null;
-        await goToPassage(panelState, next, { record: true, page: { end } });
-      }
-    } else {
-      const end = await passageBefore();
-      if (end) {
-        const remembered = trail.back.at(-1);
-        const known = Boolean(remembered && samePassage(remembered.end, end));
-        if (known) trail.back.pop();
-        else trail.back = [];
-        if (leaving) trail.forward.push(leaving);
-        const pageEnd = { chapter: end.chapter, verse: end.verse };
-        if (known) {
-          await goToPassage(panelState, remembered.top, { record: true, page: { end: pageEnd, mustReach: true } });
-        } else {
-          await goToPassage(panelState, end, { record: true, page: { end: pageEnd, backward: true } });
-        }
-      }
-    }
+    await turnPageFrom(panelState, direction);
     syncPageHistory(panelState);
   } finally {
     panelState.pageTurning = false;
   }
+}
+
+async function turnPageFrom(panelState, direction) {
+  const trail = pageTrailOf(panelState);
+  const top = flowPageTop(panelState);
+  const leaving = panelState.pageInfo?.end ? { top, end: panelState.pageInfo.end } : null;
+  if (direction > 0) {
+    const next = panelState.pageInfo?.next;
+    if (!next) return;
+    // A page turned back from before comes back as it was, its end and all.
+    const remembered = trail.forward.at(-1);
+    const known = Boolean(remembered && sameFlowPosition(remembered.top, next));
+    if (known) trail.forward.pop();
+    else trail.forward = [];
+    if (leaving) trail.back.push(leaving);
+    await goToPassage(panelState, next, {
+      record: true,
+      page: { offset: next.offset, basis: next.basis, end: known ? remembered.end : null },
+    });
+    return;
+  }
+  const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
+  const bookStart = top.chapter === 1 && top.offset === 0 && top.verse <= opens;
+  if (bookStart && top.book === 0) return;
+  const end = bookStart ? flowBookEnd(top.book - 1) : top;
+  const remembered = trail.back.at(-1);
+  const known = Boolean(remembered && sameFlowPosition(remembered.end, end));
+  if (known) trail.back.pop();
+  else trail.back = [];
+  if (leaving) trail.forward.push(leaving);
+  if (known) {
+    await goToPassage(panelState, remembered.top, {
+      record: true,
+      page: { offset: remembered.top.offset, basis: remembered.top.basis, end, mustReach: true },
+    });
+    return;
+  }
+  // Found back from `end` once the chapter it ends in is in (see renderPage,
+  // renderFlowPage).
+  const chapter = Number.isFinite(end.chapter) ? end.chapter : manifest.books[end.book].chapters;
+  const verse = Number.isFinite(end.chapter) ? end.verse : 1;
+  await goToPassage(panelState, { book: end.book, chapter, verse }, { record: true, page: { end, backward: true } });
 }
 
 function renderPanelBody(panelState) {

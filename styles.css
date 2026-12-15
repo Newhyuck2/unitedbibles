@@ -6871,8 +6871,10 @@ body * {
   overflow: clip;
 }
 
-/* The one page that does scroll: one whose first verse alone is taller than
-   the panel (many versions on a short panel), rather than hide its end. */
+/* The one page that does scroll: one whose first line alone is taller than
+   the page (a line of HEB/GRK's word blocks on a very short panel), rather
+   than hide its end -- a taller verse is cut between its lines instead (see
+   placePageBatch in app.js). */
 .bible-panel.page-mode-active.page-overflowing .panel-content {
   overflow-x: hidden;
   overflow-y: auto;
@@ -6924,6 +6926,21 @@ body * {
 
 .page-column {
   min-width: 0;
+  /* Clipped top and bottom, never across: a verse cut at a column's foot
+     ends at its last line that fits, the column's height set to it, and its
+     rest at the next column's top is pulled up past the top edge as far as
+     the lines already shown (see placePageBatch in app.js). */
+  overflow: hidden;
+  overflow: visible clip;
+}
+
+/* The rest of a verse cut at the foot of a column or page: its number and a
+   bookmark's ribbon showed with its first line, and don't show again over
+   the lines going on (see showPageRowFrom in app.js). A note icon under the
+   number is never cut: it shows with the first lines, or -- the cut above
+   it -- goes on with the rest, beside its first lines. */
+.verse-group--continued > .verse-number {
+  visibility: hidden;
 }
 
 /* Side-by-side versions on a two-column page: the names row over the verses
