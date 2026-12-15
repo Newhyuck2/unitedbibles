@@ -1412,8 +1412,9 @@ async function setVerseDivision(panelState, on) {
 
 // The numbers icon: chapter and verse numbers shown or hidden -- in the prose, and
 // in the divided view, whose text then starts further left, where the numbers
-// stood, and whose pages leave out their chapter rows. A display preference
-// applied on the spot, so the settings popup stays open.
+// stood (a page's chapter numbers, standing in for their first verses', going
+// with them). A display preference applied on the spot, so the settings popup
+// stays open.
 function toggleVerseNumbers(panelState) {
   panelState.verseNumbers = !panelState.verseNumbers;
   saveState();
@@ -5348,24 +5349,31 @@ function prefetchPanelTurn(panelState, direction) {
   }
 }
 
-// Page mode with verse selection off turns its pages by a press on the page
-// itself, as an e-reader does, as well as by the chevrons, which stay (they
-// sit outside the text box, so a press on one turns a single page): on the
-// panel's left third back, on its right third on, the middle third nothing.
-// Whatever takes a press of its own -- a bookmark's ribbon, a note's icon, a
-// highlight, a HEB/GRK word -- keeps it (each stops its click going on to the
-// text box); so does a control, and a mouse drag that selected some text
-// turns nothing. A lone panel's page swiped across still turns as before (see
-// setupPanelSwipe); its finger lifting makes no click.
-function pressTurnsPage(panelState, event) {
-  if (!isPaging(panelState) || verseSelectionOn(panelState)) return;
-  // A click the keyboard or a script made is no press on the page.
+// With verse selection off, a press on the text itself steps the panel, as an
+// e-reader turns its pages: on the panel's left third back, on its right third
+// on, the middle third nothing -- whatever the chevrons, which stay, step (see
+// stepPanel): a page in page mode, a chapter in the scrolling rows, a book in
+// the scrolling prose. (They sit outside the text box, so a press on one steps
+// once.) Whatever takes a press of its own -- a bookmark's ribbon, a note's
+// icon, a highlight, a HEB/GRK word -- keeps it (each stops its click going on
+// to the text box); so does a control, and a mouse drag that selected some
+// text, or a press on the text box's scrollbar, steps nothing. A study tool's
+// pane, or a panel with no text showing, takes no such press (see
+// panelShowsVerseText). A lone panel's text swiped across still turns as
+// before (see setupPanelSwipe); its finger lifting makes no click, nor does a
+// finger that scrolled the text.
+function pressTurnsPanel(panelState, event) {
+  if (verseSelectionOn(panelState) || !panelShowsVerseText(panelState)) return;
+  // A click the keyboard or a script made is no press on the text.
   if (event.detail === 0) return;
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
+  const { content } = elements;
   if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select")) return;
+  const contentBox = content.getBoundingClientRect();
+  if (event.clientX >= contentBox.left + content.clientLeft + content.clientWidth) return;
   const selection = window.getSelection();
-  if (selection && !selection.isCollapsed && elements.content.contains(selection.anchorNode)) return;
+  if (selection && !selection.isCollapsed && content.contains(selection.anchorNode)) return;
   const box = elements.panel.getBoundingClientRect();
   const x = event.clientX - box.left;
   const direction = x < box.width / 3 ? -1 : x >= (box.width * 2) / 3 ? 1 : 0;
@@ -5373,6 +5381,35 @@ function pressTurnsPage(panelState, event) {
   settlePageSlide(panelState);
   stepPanel(panelState, direction);
 }
+
+// The left and right arrow keys press the active panel's chevrons -- the panel
+// last pressed or focused, its border lit (see setActivePanel): back and on, a
+// page, a chapter or a book (see stepPanel), as long as the chevron is there
+// (a study tool's pane has none) and not disabled. Not while something is
+// being typed (a field's own arrows, a book or chapter box's list), nor with a
+// modifier held (Alt+Left is the browser's back, Shift+arrow grows a text
+// selection), nor while a dialog or the panel options menu is open or a panel
+// is being picked to move or link to. A popup pointing at a verse goes, as a
+// press on the chevron would close it.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (event.defaultPrevented || event.isComposing) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target instanceof Element && event.target.closest("input, textarea, select, dialog")) return;
+  if (document.querySelector("dialog[open]") || pendingMoveReference || pendingLinkSource) return;
+  const panelState = state.panels.find((panel) => panel.id === activePanelId);
+  const elements = panelState && panelElements.get(panelState.id);
+  if (!elements) return;
+  const direction = event.key === "ArrowRight" ? 1 : -1;
+  const chevron = direction > 0 ? elements.next : elements.previous;
+  if (chevron.disabled || !chevron.getClientRects().length) return;
+  event.preventDefault();
+  if (!highlightManagePopup.hidden) hideHighlightManagePopup();
+  if (!bookmarkManagePopup.hidden) hideBookmarkManagePopup();
+  if (!noteViewPopup.hidden) hideNoteViewPopup();
+  settlePageSlide(panelState);
+  stepPanel(panelState, direction);
+});
 
 // A page swiped follows the finger (see setupPanelSwipe), and so does a lone
 // panel's scrolling text. Let go of, it slides on out the way it went, the
@@ -6475,9 +6512,10 @@ function createPanelElement(panelState) {
   // mode, turn pages (see stepPanel).
   previous.addEventListener("click", () => stepPanel(panelState, -1));
   next.addEventListener("click", () => stepPanel(panelState, 1));
-  // ...or, on a page with verse selection off, a press on its left or right
-  // third (see pressTurnsPage).
-  content.addEventListener("click", (event) => pressTurnsPage(panelState, event));
+  // ...and so, with verse selection off, does a press on the text's left or
+  // right third (see pressTurnsPanel); the arrow keys press them for the
+  // active panel (see the keydown listener after it).
+  content.addEventListener("click", (event) => pressTurnsPanel(panelState, event));
   setupPanelResize(panel, resizeHandle, panelState);
   setupPanelMoveReveal(panel, moveLeft, moveRight);
   setupPanelSwipe(panel, panelState, content);
@@ -7336,24 +7374,6 @@ function updatePanelSelection(panelState) {
     const chapter = group.dataset.chapter ? Number(group.dataset.chapter) : panelState.chapter;
     group.classList.toggle("selected", selected.has(verseRefKey({ chapter, verse })));
   });
-  // A page's chapter row between two selected verses -- a selection running on
-  // from one chapter into the next, in the same column or across to the next --
-  // is tinted along with them, so the selection reads as one. One heading the
-  // page (or with no verse after it) has nothing selected on both sides: a
-  // selection never outlives its page.
-  let previousSelected = false;
-  let pendingHeadings = [];
-  for (const row of elements.content.querySelectorAll(".verse-group[data-verse], .page-chapter-heading")) {
-    if (row.classList.contains("page-chapter-heading")) {
-      pendingHeadings.push({ row, before: previousSelected });
-      continue;
-    }
-    const rowSelected = row.classList.contains("selected");
-    for (const heading of pendingHeadings) heading.row.classList.toggle("selected", heading.before && rowSelected);
-    pendingHeadings = [];
-    previousSelected = rowSelected;
-  }
-  for (const heading of pendingHeadings) heading.row.classList.remove("selected");
   const flow = elements.content.querySelector(".flow");
   if (flow) syncFlowSelection(flow, selected);
   elements.panel.classList.toggle("selection-active", hasSelection);
@@ -7371,8 +7391,8 @@ function updatePanelSelection(panelState) {
 // number and text, see .flow-verse.selected in styles.css), the space between
 // two selected verses with them, and a chapter's number when the verses on
 // both sides of it are -- a selection running on from one chapter into the
-// next takes the number between them along, as a page's chapter row is taken
-// (one opening the text, with nothing selected before it, is left out).
+// next takes the number between them along (one opening the text, with
+// nothing selected before it, is left out).
 // `selected` holds the selected verses' "chapter:verse" keys.
 function syncFlowSelection(flow, selected) {
   let previous = false;
@@ -7590,9 +7610,9 @@ function clearPanelSelection(panelState) {
 // The settings popup's selection icon: a press on a verse selects it -- in
 // rows, on pages and in the prose -- or, turned off, does nothing at all (see
 // the clicks in buildVerseGroup and buildFlowContainer): no selection, no bar
-// of actions, the TSK views left on what they show -- on a page, a press on its
-// left or right third turns it instead, the chevrons staying (see
-// pressTurnsPage). A bookmark's ribbon, a note's icon, a highlight and
+// of actions, the TSK views left on what they show -- a press on the text's
+// left or right third steps the panel instead, as its chevrons, which stay, do
+// (see pressTurnsPanel). A bookmark's ribbon, a note's icon, a highlight and
 // HEB/GRK's words keep their own clicks. Kept per panel, on unless turned off.
 function verseSelectionOn(panelState) {
   return panelState.verseSelection !== false;
@@ -9406,7 +9426,18 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
   const number = document.createElement("span");
   number.className = "verse-number";
   number.classList.toggle("verse-number--bookmarked", Boolean(state.bookmarks[bookmarkKey(book, chapter, verseNumber)]));
-  number.textContent = String(verseNumber);
+  // On a page, a chapter's first verse shows the chapter's number in place of
+  // its own, in the prose's chapter-number type, sized to keep clear of the
+  // version names (see .verse-number--chapter) -- the page has no row of its
+  // own for it. (The scrolling rows are one chapter each, its number in the
+  // selectors.)
+  if (source.paged && Number(source.data.v[0]?.[0]) === Number(verseNumber)) {
+    number.classList.add("verse-number--chapter");
+    number.style.setProperty("--chapter-digits", String(String(chapter).length));
+    number.textContent = String(chapter);
+  } else {
+    number.textContent = String(verseNumber);
+  }
   // Own click, not the verse-group's -- opens the remove popup instead
   // of also toggling this verse into/out of copy-selection (see
   // mark.addEventListener in buildTranslationLinesInto for the same reasoning
@@ -9466,13 +9497,12 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // verse its selectors are on, and none past them -- the panel never scrolls.
 // The chevrons that step chapters (.chapter-jump) turn the page instead -- and,
 // verse selection off, so does a press on the page's left or right third (see
-// pressTurnsPage), the chevrons staying. A page
-// is one column, or two side by side (pageMode 1 or 2) -- the right one going
-// on from where the left one ends. A page runs on from one chapter into the
-// next; every chapter's first verse is headed by a row of its own with the
-// chapter's number, where the verse numbers stand, in the prose's
-// chapter-number type (see buildPageChapterHeading) -- unless the numbers icon has
-// the numbers hidden, which leaves the rows out. A page never runs past the
+// pressTurnsPanel), the chevrons staying; so do the arrow keys. A page is one
+// column, or two side by side (pageMode 1 or 2) -- the right one going on from
+// where the left one ends. A page runs on from one chapter into the next; a
+// chapter's first verse shows the chapter's number in place of its own, in the
+// prose's chapter-number type (see buildVerseGroup) -- gone with the verse
+// numbers while the numbers icon has them hidden. A page never runs past the
 // end of a book, so every book starts a page of its own at 1:1. A page is held
 // by its first verse -- panelState.chapter/verse, which the selectors show --
 // and, once it was turned to backwards, by its last one too (pageEnd), so
@@ -9782,19 +9812,6 @@ function keepPageSource(panelState, source) {
   panelState.pageSources.set(`${panelState.book}:${source.chapter}`, { data: source.data, maps: source.maps });
 }
 
-// The row heading a chapter's first verse on a page: empty but for the
-// chapter's number, standing where the verse numbers do.
-function buildPageChapterHeading(chapter) {
-  const heading = document.createElement("div");
-  heading.className = "page-chapter-heading";
-  heading.dataset.chapter = String(chapter);
-  const number = document.createElement("span");
-  number.className = "page-chapter-number";
-  number.textContent = String(chapter);
-  heading.append(number);
-  return heading;
-}
-
 // Where a page's text is measured from and down to: the top of the text box,
 // and its bottom less its bottom padding -- the strip the floating chevrons and
 // the verse-actions bar sit in, so a page never ends under them.
@@ -9837,13 +9854,12 @@ function passageAfterChapter(book, chapter) {
   return null;
 }
 
-// Puts a batch of pieces (verse rows and chapter headings, in reading order) at
-// the end of the page: into the column being filled, and whatever runs past its
-// bottom on into the next column -- a heading always going along with the verse
-// it heads. Returns the first piece the page has no room left for (it and all
-// after it are left off), or null when everything fit. The page's very first
-// verse (and its heading) stays even when it alone is taller than a column; the
-// page then scrolls (see .page-overflowing).
+// Puts a batch of pieces (verse rows, in reading order) at the end of the page:
+// into the column being filled, and whatever runs past its bottom on into the
+// next column. Returns the first piece the page has no room left for (it and
+// all after it are left off), or null when everything fit. The page's very
+// first verse stays even when it alone is taller than a column; the page then
+// scrolls (see .page-overflowing).
 function placePageBatch(layout, batch) {
   let moving = batch;
   for (;;) {
@@ -9854,9 +9870,8 @@ function placePageBatch(layout, batch) {
     placePendingNoteIcons(column);
     let cut = placed.findIndex((piece) => piece.el.getBoundingClientRect().bottom - layout.metrics.top > layout.metrics.limit + 0.5);
     if (cut < 0) return null;
-    while (cut > 0 && placed[cut - 1].verse == null) cut -= 1;
     if (cut === 0 && layout.index === 0) {
-      cut = Math.min(placed[0].verse == null ? 2 : 1, placed.length);
+      cut = 1;
       layout.overflowing = true;
       if (cut >= placed.length) return null;
     }
@@ -9896,7 +9911,6 @@ function buildPageForward(panelState, content, enabled, metrics, columnCount) {
     }
     keepPageSource(panelState, source);
     const verses = source.data.v;
-    const opens = Number(verses[0]?.[0]);
     let index = verses.findIndex(([verse]) => Number(verse) >= fromVerse);
     if (index < 0) index = verses.length;
     let done = false;
@@ -9910,13 +9924,11 @@ function buildPageForward(panelState, content, enabled, metrics, columnCount) {
           done = true;
           break;
         }
-        // With the numbers icon off a chapter has no heading row (see toggleVerseNumbers).
-        if (verse === opens && panelState.verseNumbers) batch.push({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
         batch.push({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse });
       }
       const dropped = batch.length ? placePageBatch(layout, batch) : null;
       if (dropped) {
-        next = { book, chapter: dropped.chapter, verse: dropped.verse ?? dropped.opens };
+        next = { book, chapter: dropped.chapter, verse: dropped.verse };
         done = true;
       }
     }
@@ -9959,7 +9971,6 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
     if (source.unavailable) break;
     keepPageSource(panelState, source);
     const verses = source.data.v;
-    const opens = Number(verses[0]?.[0]);
     let index = verses.length - 1;
     if (chapter === end.chapter) {
       while (index >= 0 && Number(verses[index][0]) > end.verse) index -= 1;
@@ -9969,9 +9980,7 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
       for (let count = 0; count < PAGE_BUILD_BATCH && index >= 0; count += 1, index -= 1) {
         const [verseNumber, texts] = verses[index];
         const verse = Number(verseNumber);
-        const headed = verse === opens && panelState.verseNumbers;
-        batch.unshift({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse, opensChapter: headed });
-        if (headed) batch.unshift({ el: buildPageChapterHeading(chapter), chapter, verse: null, opens });
+        batch.unshift({ el: buildVerseGroup(panelState, source, verse, texts, enabled), chapter, verse });
       }
       column.prepend(...batch.map((piece) => piece.el));
       placePendingNoteIcons(column);
@@ -9995,32 +10004,26 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
   let to = pieces.length - 1;
   let start = to;
   for (let filled = 0; filled < columnCount && to >= 0; filled += 1) {
-    // A column can start with a heading, or a verse that isn't its chapter's
-    // first (that one comes with its heading); the earliest one that still
-    // fits starts it. A last verse too tall for a column on its own (with its
-    // heading) takes a column by itself.
+    // The earliest verse that still fits starts the column. A last verse too
+    // tall for a column on its own takes a column by itself.
     let from = -1;
     for (let index = 0; index <= to; index += 1) {
-      if (pieces[index].opensChapter) continue;
       if (fits(index, to)) {
         from = index;
         break;
       }
     }
-    if (from < 0) from = pieces[to].opensChapter ? Math.max(0, to - 1) : to;
+    if (from < 0) from = to;
     start = from;
     to = from - 1;
   }
   const first = pieces[start];
-  return { top: { chapter: first.chapter, verse: first.verse ?? first.opens } };
+  return { top: { chapter: first.chapter, verse: first.verse } };
 }
 
-// The last verse row among a page's pieces (headings aside), or null.
+// The last verse row of a page's pieces, or null.
 function lastPageVerse(pieces) {
-  for (let index = pieces.length - 1; index >= 0; index -= 1) {
-    if (pieces[index].verse != null) return pieces[index];
-  }
-  return null;
+  return pieces.at(-1) ?? null;
 }
 
 // Makes `top` the page's first verse -- the panel's passage, which the

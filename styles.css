@@ -4678,8 +4678,10 @@ body * {
   /* The translation label's own start position -- 8px past the verse
      number's own right edge (left: 3px + width: 20px, see .verse-number
      below), narrower than this used to leave: 31px at the default text size,
-     the number's column widening with the text (see --verse-number-width). */
-  padding-left: calc(var(--verse-number-width) + 11px);
+     the number's column widening with the text (see --verse-number-width).
+     A page's chapter number keeps clear of it (see .verse-number--chapter). */
+  --verse-lead: calc(var(--verse-number-width) + 11px);
+  padding-left: var(--verse-lead);
 }
 
 /* Fixed width + center-aligned text (rather than auto-width, left-aligned)
@@ -5257,7 +5259,8 @@ body * {
        gap exactly (12px) instead of the 3px it left before -- 39px at the
        default text size, the number's column widening with the text (see
        --verse-number-width). */
-    padding: 9px 6px 10px calc(var(--verse-number-width) + 19px);
+    --verse-lead: calc(var(--verse-number-width) + 19px);
+    padding: 9px 6px 10px var(--verse-lead);
     scroll-margin-top: 6px;
     scroll-margin-bottom: 68px;
   }
@@ -6850,7 +6853,7 @@ body * {
    scrollIntoView). The text box keeps its bottom padding: a page ends above
    the strip the page-turn chevrons and the verse-actions bar float in. With
    verse selection off the chevrons stay too, a press on the page's left or
-   right third turning it as well (see pressTurnsPage in app.js). ---- */
+   right third turning it as well (see pressTurnsPanel in app.js). ---- */
 .bible-panel.page-mode-active .panel-content {
   overflow: clip;
 }
@@ -6934,41 +6937,43 @@ body * {
   }
 }
 
-/* The row heading a chapter's first verse on a page (see
-   buildPageChapterHeading): a row of its own, framed like a verse's (same top
-   and bottom padding, same hairline above), empty but for the chapter's
-   number standing where the verse numbers do -- the 20px column 3px in from
-   the panel's edge, centered in it like they are, a longer number growing to
-   the right. The number has the prose's chapter-number type (see
-   .flow-chapter-number): bold, 4px over the text size, in the text's ink. */
-.page-chapter-heading {
-  padding: 3px 6px 4px 3px;
-  border-top: 1px solid var(--hairline);
-  line-height: 1.35;
-  transition: background-color 120ms ease;
-}
-
-/* A selection running on from one chapter into the next takes the row
-   between them along (see updatePanelSelection in app.js). */
-.page-chapter-heading.selected {
-  background: #deded9;
-}
-
-[data-theme="dark"] .page-chapter-heading.selected {
-  background: #3a352c;
-}
-
-.page-chapter-heading:first-child {
-  border-top: 0;
-}
-
-.page-chapter-number {
-  display: inline-block;
-  min-width: var(--verse-number-width);
+/* A chapter's first verse on a page shows the chapter's number in place of
+   its own (see buildVerseGroup in app.js), in the prose's chapter-number type
+   (see .flow-chapter-number): bold, 4px over the text size, in the text's ink.
+   It stands centered on the verse numbers' column, in the box a bookmark's
+   ribbon takes there (see .verse-number--bookmarked), a number too wide for
+   that box running on to the right -- and its size comes down as far as it
+   must for its digits (--chapter-digits, a digit taken as 0.62 of the size,
+   a little over a UI font's) to stay 5px clear of where the version names
+   start (--verse-lead, see .verse-group) -- a bookmark's ribbon round them,
+   4px. Its line is shortened by as much as the bigger digits would lower
+   their baseline (0.414 of the difference in size, Segoe UI's ascent less
+   descent, halved, on either side), so they stand on the text's first line,
+   a px under the verse numbers' baseline -- the box's top staying where
+   theirs is, as a ribbon's flat top must. */
+.verse-number.verse-number--chapter {
+  left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
+  box-sizing: border-box;
+  width: auto;
+  min-width: min(calc(var(--verse-number-width) * 1.2), calc(var(--verse-number-width) + 6px));
   color: var(--ink);
-  font-size: calc(var(--verse-font-size) + 4px);
-  font-weight: 700;
-  text-align: center;
+  font-size: min(
+    calc(var(--verse-font-size) + 4px),
+    calc(
+      (var(--verse-lead, calc(var(--verse-number-width) + 11px)) - 5px - max(0px, calc(3px - var(--verse-number-width) * 0.1)))
+      / (var(--chapter-digits, 1) * 0.62)
+    )
+  );
+  line-height: calc(var(--verse-number-size) * 1.3 + 2px - (1em - var(--verse-number-size)) * 0.828);
+  white-space: nowrap;
+}
+
+/* Bookmarked, its ribbon reaches a px past its digits on either side once
+   they are wider than the ribbon -- still 4px short of the version names. */
+.verse-number.verse-number--chapter.verse-number--bookmarked {
+  padding-right: 1px;
+  padding-left: 1px;
+  color: white;
 }
 /* A study tool's own DOM (see createEmbeddedTskTool/StrongsTool in app.js)
    nests the *same* shell markup and classes the equivalent modal dialog
