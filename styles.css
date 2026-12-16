@@ -37,8 +37,6 @@
   --emphasis-orange: #c1651c;
   --panel-number-bg: #f6f1e7;
   --panel-number-ink: #7a4f28;
-  --bars-border: #817c73;
-  --bars-fill: #837e75;
   --heading-warm: #5f4630;
   /* Delete actions: a trash icon's hover, and the check that confirms it (see
      .delete-confirm). */
@@ -118,8 +116,6 @@
   --emphasis-orange: #e2985a;
   --panel-number-bg: #3a3327;
   --panel-number-ink: #d29a63;
-  --bars-border: #9a9384;
-  --bars-fill: #86806f;
   --heading-warm: #c9a36e;
   --danger: #e06c6c;
 }
@@ -160,8 +156,6 @@
   --emphasis-orange: #c1651c;
   --panel-number-bg: #f6f1e7;
   --panel-number-ink: #7a4f28;
-  --bars-border: #817c73;
-  --bars-fill: #837e75;
   --heading-warm: #5f4630;
   --danger: #b23b3b;
 }
@@ -6018,13 +6012,15 @@ body * {
 }
 
 /* Square within the pill's own inner height (34px control, 2px padding
-   top/bottom leaves 30px). */
+   top/bottom leaves 30px). Muted until picked, as the settings popup's own
+   picks are (see .panel-more-pill button); picked, the accent (below). */
 .selection-mode-button {
   width: 30px;
   height: 30px;
   border: 0;
   border-radius: 6px;
   box-shadow: none;
+  color: var(--muted);
 }
 
 /* No font-family override -- inherits the surrounding sans-serif stack.
@@ -6045,7 +6041,6 @@ body * {
   transform: translateY(-2px);
 }
 
-.selection-mode-button svg,
 .cancel-selection svg,
 .tsk-selection svg,
 .verse-actions-highlight svg,
@@ -6118,28 +6113,24 @@ body * {
   stroke: white;
 }
 
-.selection-bars {
-  display: grid;
-  width: 20px;
-  height: 19px;
-  align-content: center;
-  justify-items: center;
-  gap: 2px;
-}
-
-/* A flat fill instead of a gradient keeps these crisp at this tiny (18x5)
-   size -- a gradient over so few pixels reads as a blurry smudge. */
-.selection-bars span {
+/* The range and individual picks' bars (see index.html), drawn as the
+   settings popup's Verse Selection icon is (see .panel-verse-selection-toggle
+   svg): three rounded bars, the filled ones filled in with the line's own
+   colour. As large as that icon, a little larger than the bar's other icons,
+   with the same line as theirs: 1.7 of this 20px icon's 24 draws as wide as
+   2 of their 17px. */
+.selection-mode-button svg {
   display: block;
-  width: 18px;
-  height: 5px;
-  border: 1px solid var(--bars-border);
-  border-radius: 0;
-  background: var(--bars-fill);
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.7;
 }
 
-.selection-bars-gap span:nth-child(2) {
-  background: var(--surface-strong);
+.selection-mode-button svg .selection-bar-fill {
+  fill: currentColor;
 }
 
 .selection-mode-button:hover,
@@ -6265,7 +6256,6 @@ body * {
     place-items: center;
   }
 
-  .selection-mode-button svg,
   .cancel-selection svg,
   .tsk-selection svg,
   .verse-actions-highlight svg,
@@ -6306,14 +6296,11 @@ body * {
     font-size: 19px;
   }
 
-  .selection-bars {
+  /* Grown as the bar's other icons are here (17px to 19px): its line, 1.7
+     of 22px, then draws within a fiftieth of a pixel of theirs. */
+  .selection-mode-button svg {
     width: 22px;
-    height: 19px;
-  }
-
-  .selection-bars span {
-    width: 20px;
-    height: 5px;
+    height: 22px;
   }
 }
 
@@ -8188,10 +8175,6 @@ body * {
   /* Centered on the text's first line (see --verse-number-top), under the
      room over the text. */
   top: calc(var(--verse-room-top) + var(--verse-number-top));
-  border-radius: 0;
-}
-
-.selection-bars span {
   border-radius: 0;
 }
 

@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-133" />
+    <meta name="asset-version" content="20261001-134" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-133" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-134" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1552,7 +1552,7 @@
                   <!-- Verse selection (see toggleVerseSelection in app.js), on
                        by default; off, a press on a verse does nothing. The
                        selection bar's individual-pick icon (.selection-mode-
-                       individual below) drawn with the popup's own line: three
+                       individual below), drawn just as it is there: three
                        bars, rounded like the verse-separation icon's box, the
                        top and bottom ones filled and the middle one left
                        empty, one line's width (1.7) apart. -->
@@ -1685,20 +1685,25 @@
               </svg>
             </button>
           </div>
+          <!-- The range and individual picks (see setPanelSelectionMode in
+               app.js), drawn as the settings popup's Verse Selection icon
+               is: three rounded bars one line's width apart, all three
+               filled in for a range of verses, the middle one left empty
+               for verses picked one by one. -->
           <div class="selection-mode-control" role="group" aria-label="Verse selection mode">
             <button class="selection-mode-button selection-mode-range" type="button" aria-label="Select verse range">
-              <span class="selection-bars" aria-hidden="true">
-                <span></span>
-                <span></span>
-                <span></span>
-              </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect class="selection-bar-fill" x="4" y="2.75" width="16" height="3.9" rx="1"></rect>
+                <rect class="selection-bar-fill" x="4" y="10.05" width="16" height="3.9" rx="1"></rect>
+                <rect class="selection-bar-fill" x="4" y="17.35" width="16" height="3.9" rx="1"></rect>
+              </svg>
             </button>
             <button class="selection-mode-button selection-mode-individual" type="button" aria-label="Select individual verses">
-              <span class="selection-bars selection-bars-gap" aria-hidden="true">
-                <span></span>
-                <span></span>
-                <span></span>
-              </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect class="selection-bar-fill" x="4" y="2.75" width="16" height="3.9" rx="1"></rect>
+                <rect x="4" y="10.05" width="16" height="3.9" rx="1"></rect>
+                <rect class="selection-bar-fill" x="4" y="17.35" width="16" height="3.9" rx="1"></rect>
+              </svg>
             </button>
           </div>
           <button class="copy-selection" type="button" aria-label="Copy selected verses">
@@ -1825,6 +1830,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-133"></script>
+    <script type="module" src="./app.js?v=20261001-134"></script>
   </body>
 </html>
