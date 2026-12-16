@@ -5650,24 +5650,23 @@ body * {
      phone-portrait panel never has -- see the matching
      phonePortraitLayout.matches check in updatePanelVerseLayoutControls
      (app.js), which forces the panel itself back to stacked rendering
-     regardless of the stored preference. This just hides the now-useless
-     control for picking a mode that can't actually show here. */
-  .panel-verse-layout-control {
+     regardless of the stored preference. This just leaves the settings
+     popup's row for picking a mode that can't actually show here out. */
+  .panel-more-row--layout {
     display: none !important;
   }
 
   /* Two page columns never fit a phone held upright (see twoPageColumnsFit):
-     the page-mode icon goes straight to one column there (see
-     togglePageMode), and the two-column icon is never offered. */
+     the page option offers scrolling and one column there. */
   .panel-page-mode-two {
     display: none !important;
   }
 
   /* One panel at a time (see forcePhonePortraitOnePanel in app.js) leaves no
-     panel beside it to link with, so the settings popup leaves the link icon
+     panel beside it to link with, so the settings popup leaves the link row
      out altogether instead of showing it faded (see updateLinkModeControls,
      which still disables it here). */
-  .panel-link-mode-toggle {
+  .panel-more-row--link {
     display: none !important;
   }
 }
@@ -6619,38 +6618,72 @@ body * {
   stroke-width: 1.7;
 }
 
-/* Anchored under the "..." button, clamped to stay fully inside this
-   panel's own bounds (see positionPanelMoreMenu in app.js) rather than the
-   viewport -- a narrow panel among several open ones should never have
-   this bleed into its neighbor. Mirrors .translation-picker-menu's own
-   look (radius/shadow/z-index). */
+/* Anchored under the gear, its right edge under the gear's own. Mirrors
+   .translation-picker-menu's own look (radius/shadow/z-index). One setting
+   to a row, top to bottom (see .panel-more-row), as wide as its widest row
+   -- its words and icons -- and as tall as its rows, unless the screen ends
+   first (a phone held sideways): it then stops short of the screen's foot,
+   and its rows scroll (see fitPanelMoreMenu in app.js). */
 .panel-more-menu {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
   z-index: 45;
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
   padding: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface-strong);
   box-shadow: 0 16px 40px rgba(40, 35, 27, 0.2);
 }
 
-/* This popup's leftmost item -- the stacked/columns verse-layout toggle
-   (see setPanelVerseLayout in app.js). Per explicit request its own two
-   icons match .panel-count-control's own segmented-pill container (a
-   bordered pill of borderless buttons, selected = accent-soft fill/accent
-   ink, not the individually-32x32-boxed look the other three items in
-   this popup use), but each icon's own drawn size/stroke matches
-   .panel-reading-mode-toggle svg's below exactly, same 32px height as the
-   items beside it so the row stays visually level. The page-mode icon's
-   one-column/two-column pair (see togglePageMode) is the same pill, shown in
-   its place while one of the two is being picked -- its two-column icon
-   disabled on a panel too narrow for it. */
-.panel-verse-layout-control,
-.panel-page-mode-choice {
+/* A setting's row: what it sets on the left, its words starting at the
+   row's left; its icon -- or the icons to pick one of -- on the right,
+   ending at the row's right, every row's icons ending at the same place. */
+.panel-more-row {
+  display: flex;
+  flex: 0 0 auto;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.panel-more-label {
+  padding-left: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A row with nothing in it to press right now -- its icons all faded (the
+   layout pair under prose, page mode and verse separation while linked, the
+   link icon full screen) -- fades its words too. */
+.panel-more-row:not(:has(button:enabled)) .panel-more-label {
+  opacity: 0.4;
+}
+
+/* The settings picked one of a few: the page option (scrolling, or pages of
+   one or two columns -- see setPageMode in app.js), the verse view (a
+   verse's versions one under another or side by side -- see
+   setPanelVerseLayout) and verse separation (see setVerseDivision). Per
+   explicit request the pick matches .panel-count-control's own segmented-pill
+   container (a bordered pill of borderless buttons, selected = accent-soft
+   fill/accent ink, not the individually-32x32-boxed look of the popup's
+   on/off icons), but each icon's own drawn size/stroke matches
+   .panel-reading-mode-toggle svg's below exactly, the same 32px height as
+   those icons. */
+.panel-more-pill {
   display: flex;
   align-items: center;
   height: 32px;
@@ -6660,19 +6693,7 @@ body * {
   background: var(--surface-strong);
 }
 
-/* The page-mode icon and the pair it gives way to: one or the other. */
-.panel-page-mode-control {
-  display: flex;
-  align-items: center;
-}
-
-.panel-page-mode-choice[hidden],
-.panel-page-mode-toggle[hidden] {
-  display: none;
-}
-
-.panel-verse-layout-control button,
-.panel-page-mode-choice button {
+.panel-more-pill button {
   display: grid;
   width: 29px;
   height: 28px;
@@ -6684,19 +6705,17 @@ body * {
   color: var(--muted);
 }
 
-.panel-verse-layout-control button:hover,
-.panel-page-mode-choice button:hover {
+.panel-more-pill button:hover {
   background: var(--hover-bg);
 }
 
-.panel-verse-layout-control button.selected,
-.panel-verse-layout-control button.selected:hover {
+.panel-more-pill button.selected,
+.panel-more-pill button.selected:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.panel-verse-layout-control svg,
-.panel-page-mode-choice svg {
+.panel-more-pill svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -6705,34 +6724,27 @@ body * {
   stroke-width: 1.7;
 }
 
-/* Too narrow a panel for two page columns (see twoPageColumnsFit): faded
-   like the popup's other disabled icons. */
-.panel-page-mode-choice button:disabled,
-.panel-page-mode-choice button:disabled:hover {
+/* A pick with nothing to change, faded like the popup's other disabled
+   icons: the layout pair under prose, which has no verse rows to lay side by
+   side; page mode and verse separation while the panel is linked (see
+   pageModeEligible and flowModeEligible in app.js); two page columns on a
+   panel too narrow for them (see twoPageColumnsFit). */
+.panel-more-pill button:disabled,
+.panel-more-pill button:disabled:hover {
   background: transparent;
   cursor: default;
   opacity: 0.28;
 }
 
-/* The page-mode icon's lines of text: none while page mode is off, the left
-   page's for one column, both pages' for two (see updatePageModeControls). */
-.panel-page-mode-toggle[data-columns="0"] .panel-page-mode-lines-left,
-.panel-page-mode-toggle:not([data-columns="2"]) .panel-page-mode-lines-right {
-  display: none;
-}
-
 /* Sized and bordered to match .translation-picker-toggle (the add-version
    "+" button) exactly -- same 32x32 box, border, radius and white/hover/
-   disabled treatment; only the .selected (page-mode-on/verse-selection-on/
-   verse-division-on/numbers-shown/link-mode-on/translation-names-shown) state
-   departs from it,
+   disabled treatment; only the .selected (verse-selection-on/numbers-shown/
+   translation-names-shown/link-mode-on/full-screen) state departs from it,
    borrowing the picker-toggle's own open-state border/fill. Shared by this
-   popup's own buttons and the copy dialog's verse-division toggle -- per
+   popup's on/off icons and the copy dialog's verse-division toggle -- per
    explicit request, each must be exactly this size. */
 .panel-reading-mode-toggle,
-.panel-page-mode-toggle,
 .panel-verse-selection-toggle,
-.panel-verse-division-toggle,
 .panel-numbering-toggle,
 .panel-link-mode-toggle,
 .panel-fullscreen-toggle,
@@ -6749,9 +6761,7 @@ body * {
 }
 
 .panel-reading-mode-toggle:hover,
-.panel-page-mode-toggle:hover,
 .panel-verse-selection-toggle:hover,
-.panel-verse-division-toggle:hover,
 .panel-numbering-toggle:hover,
 .panel-link-mode-toggle:hover,
 .panel-fullscreen-toggle:hover,
@@ -6761,9 +6771,7 @@ body * {
 }
 
 .panel-reading-mode-toggle svg,
-.panel-page-mode-toggle svg,
 .panel-verse-selection-toggle svg,
-.panel-verse-division-toggle svg,
 .panel-numbering-toggle svg,
 .panel-link-mode-toggle svg,
 .panel-fullscreen-toggle svg,
@@ -6778,12 +6786,8 @@ body * {
 
 .panel-reading-mode-toggle.selected,
 .panel-reading-mode-toggle.selected:hover,
-.panel-page-mode-toggle.selected,
-.panel-page-mode-toggle.selected:hover,
 .panel-verse-selection-toggle.selected,
 .panel-verse-selection-toggle.selected:hover,
-.panel-verse-division-toggle.selected,
-.panel-verse-division-toggle.selected:hover,
 .panel-numbering-toggle.selected,
 .panel-numbering-toggle.selected:hover,
 .panel-link-mode-toggle.selected,
@@ -6839,9 +6843,7 @@ body * {
 }
 
 .panel-reading-mode-toggle:disabled,
-.panel-page-mode-toggle:disabled,
 .panel-verse-selection-toggle:disabled,
-.panel-verse-division-toggle:disabled,
 .panel-link-mode-toggle:disabled,
 .panel-translation-name-toggle:disabled {
   cursor: default;
@@ -6855,17 +6857,8 @@ body * {
   stroke-width: 1.3;
 }
 
-/* With verse division off (see setVerseDivision in app.js) the popup's layout
-   pair has nothing to change -- the prose has no verse rows to lay side by
-   side -- so it fades like the popup's other disabled icons. */
-.panel-verse-layout-control button:disabled,
-.panel-verse-layout-control button:disabled:hover {
-  background: transparent;
-  cursor: default;
-  opacity: 0.28;
-}
-
-/* Nor is there a names row over columns of verses. */
+/* Under prose (verse division off, see setVerseDivision in app.js) there is
+   no names row over columns of verses either. */
 .bible-panel.flow-mode-active[data-verse-layout] .panel-column-header {
   display: none;
 }

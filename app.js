@@ -1366,15 +1366,19 @@ function leaveFlowChips(panelState) {
   applyTranslationOrder(panelState, panelState.enabledTranslations);
 }
 
-// The verse-division and numbers icons, and the settings popup's icons the prose has
-// nothing for: no rows to lay side by side, no names over them.
+// The verse-separation pair -- the verses separated or prose lit, as shown,
+// both faded while the panel is linked -- and the numbers icon, and the
+// settings popup's icons the prose has nothing for: no rows to lay side by
+// side, no names over them.
 function updateVerseDivisionControls(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
   const flowing = isFlowing(panelState);
-  elements.verseDivisionToggle.disabled = !flowModeEligible(panelState);
-  elements.verseDivisionToggle.classList.toggle("selected", !flowing);
-  elements.verseDivisionToggle.setAttribute("aria-pressed", String(!flowing));
+  for (const [button, shown] of [[elements.verseDivisionOn, !flowing], [elements.verseDivisionOff, flowing]]) {
+    button.disabled = !flowModeEligible(panelState);
+    button.classList.toggle("selected", shown);
+    button.setAttribute("aria-pressed", String(shown));
+  }
   const numbers = Boolean(panelState.verseNumbers);
   elements.numberingToggle.classList.toggle("selected", numbers);
   elements.numberingToggle.setAttribute("aria-pressed", String(numbers));
@@ -4637,6 +4641,9 @@ function isWheelPanRegion(target) {
   if (target.closest(".combo-menu")) return false;
   // An open translation picker dropdown scrolls its own option list too.
   if (target.closest(".translation-picker-menu")) return false;
+  // And the settings popup its rows, too many for a short window (see
+  // fitPanelMoreMenu).
+  if (target.closest(".panel-more-menu")) return false;
   if (target.closest(".app-header") || target.closest(".panel-header")) return true;
   // The track and workspace are only hit directly in the gaps around panels.
   return target === panelTrack || target.classList.contains("workspace");
@@ -6552,11 +6559,10 @@ function createPanelElement(panelState) {
   const verseLayoutStackedEl = fragment.querySelector(".panel-verse-layout-stacked");
   const verseLayoutColumnsEl = fragment.querySelector(".panel-verse-layout-columns");
   const columnHeaderEl = fragment.querySelector(".panel-column-header");
-  const verseDivisionToggleEl = fragment.querySelector(".panel-verse-division-toggle");
+  const verseDivisionOnEl = fragment.querySelector(".panel-verse-division-on");
+  const verseDivisionOffEl = fragment.querySelector(".panel-verse-division-off");
   const numberingToggle = fragment.querySelector(".panel-numbering-toggle");
-  const pageModeControlEl = fragment.querySelector(".panel-page-mode-control");
-  const pageModeToggleEl = fragment.querySelector(".panel-page-mode-toggle");
-  const pageModeChoiceEl = fragment.querySelector(".panel-page-mode-choice");
+  const pageModeScrollEl = fragment.querySelector(".panel-page-mode-scroll");
   const pageModeOneEl = fragment.querySelector(".panel-page-mode-one");
   const pageModeTwoEl = fragment.querySelector(".panel-page-mode-two");
   const verseSelectionToggleEl = fragment.querySelector(".panel-verse-selection-toggle");
@@ -6751,36 +6757,29 @@ function createPanelElement(panelState) {
   // The link icon closes the popup first, same as the app-level "..." menu's
   // own items already do (see panelOptionsHighlightButton and its siblings) --
   // a mode-entering click (link-picking) leaving a stray popup sitting open
-  // over the changed screen would read as broken. The layout pair, the page,
-  // verse-division and numbers icons and the name toggle are the other kind:
-  // each only flips a display preference of this panel, applied on the spot,
-  // so they leave the popup open (showing its new state in it) -- trying the
-  // other layout, or hiding and showing the names again, doesn't mean
-  // reopening the popup each time, the same way the version chips' own
-  // style popup stays open through its picks. An outside press or Escape
-  // closes it then (see the pointerdown/keydown handlers below).
+  // over the changed screen would read as broken. The page option, the verse
+  // view and verse separation picks, and the verse selection, numbers and
+  // names icons are the other kind: each only sets a display preference of
+  // this panel, applied on the spot, so they leave the popup open (showing
+  // its new state in it) -- trying the other layout, or hiding and showing the
+  // names again, doesn't mean reopening the popup each time, the same way the
+  // version chips' own style popup stays open through its picks. An outside
+  // press or Escape closes it then (see the pointerdown/keydown handlers
+  // below).
+  pageModeScrollEl.addEventListener("click", () => pickPageMode(panelState, 0));
+  pageModeOneEl.addEventListener("click", () => pickPageMode(panelState, 1));
+  pageModeTwoEl.addEventListener("click", () => pickPageMode(panelState, 2));
   verseLayoutStackedEl.addEventListener("click", () => setPanelVerseLayout(panelState, "stacked"));
   verseLayoutColumnsEl.addEventListener("click", () => setPanelVerseLayout(panelState, "columns"));
-  // Page mode is the same kind as the layout pair: it only changes how this
-  // panel shows its text, applied on the spot, so the popup stays open -- its
-  // icon giving way to the one-column/two-column pair while one is picked
-  // (see togglePageMode).
-  pageModeToggleEl.addEventListener("click", () => togglePageMode(panelState));
-  pageModeOneEl.addEventListener("click", () => choosePageColumns(panelState, 1));
-  pageModeTwoEl.addEventListener("click", () => choosePageColumns(panelState, 2));
-  // Pressing any other icon of the popup while the pair shows lets go of the
-  // pick: the page-mode icon comes back as it was.
-  moreMenuEl.addEventListener("click", (event) => {
-    if (!pageModeControlEl.contains(event.target)) cancelPageModeChoice(panelState);
-  }, true);
-  // Verse selection on or off is this kind too: the popup stays open.
   verseSelectionToggleEl.addEventListener("click", () => toggleVerseSelection(panelState));
+  // Verse separation leaves the popup open both ways. Picking prose, the
+  // version picker may open on the chip row to choose the prose's version:
+  // picking one there closes the popup too (see onSinglePick); with the
+  // panel's one version shown at once, the popup stays until a press
+  // elsewhere. The pick already shown changes nothing (see setVerseDivision).
+  verseDivisionOnEl.addEventListener("click", () => setVerseDivision(panelState, true));
+  verseDivisionOffEl.addEventListener("click", () => setVerseDivision(panelState, false));
   numberingToggle.addEventListener("click", () => toggleVerseNumbers(panelState));
-  // Verse division leaves the popup open both ways. Going off, the version
-  // picker may open on the chip row to choose the prose's version: picking one
-  // there closes the popup too (see onSinglePick); with the panel's one version
-  // shown at once, the popup stays until a press elsewhere.
-  verseDivisionToggleEl.addEventListener("click", () => setVerseDivision(panelState, !panelState.verseDivision));
   linkModeToggleEl.addEventListener("click", () => {
     closePanelMoreMenu();
     toggleLinkMode(panelState);
@@ -6958,11 +6957,10 @@ function createPanelElement(panelState) {
     verseLayoutStacked: verseLayoutStackedEl,
     verseLayoutColumns: verseLayoutColumnsEl,
     columnHeader: columnHeaderEl,
-    verseDivisionToggle: verseDivisionToggleEl,
+    verseDivisionOn: verseDivisionOnEl,
+    verseDivisionOff: verseDivisionOffEl,
     numberingToggle,
-    pageModeControl: pageModeControlEl,
-    pageModeToggle: pageModeToggleEl,
-    pageModeChoice: pageModeChoiceEl,
+    pageModeScroll: pageModeScrollEl,
     pageModeOne: pageModeOneEl,
     pageModeTwo: pageModeTwoEl,
     verseSelectionToggle: verseSelectionToggleEl,
@@ -10034,60 +10032,32 @@ function pageColumnsOf(panelState) {
   return panelState.pageMode === 2 && twoPageColumnsFit(panelState) ? 2 : 1;
 }
 
-// The page-mode icon: an empty book while page mode is off; lit while it is
-// on, drawn as the number of columns actually shown -- one while a panel set to
-// two is too narrow for them.
+// The page option's three picks -- the text scrolling, or pages of one column
+// or two -- the one shown lit: scrolling while page mode is off, and while the
+// panel is linked, all three faded then; one column while a panel set to two
+// is too narrow for them, two faded then (as it is on a phone held upright,
+// which leaves it out, see styles.css).
 function updatePageModeControls(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
   const eligible = pageModeEligible(panelState);
   const columns = eligible && panelState.pageMode ? pageColumnsOf(panelState) : 0;
-  const toggle = elements.pageModeToggle;
-  toggle.disabled = !eligible;
-  toggle.dataset.columns = String(columns);
-  toggle.classList.toggle("selected", columns > 0);
-  toggle.setAttribute("aria-pressed", String(columns > 0));
-  toggle.setAttribute("aria-label", ["Page mode", "Page mode, one column", "Page mode, two columns"][columns]);
-  elements.pageModeTwo.disabled = !twoPageColumnsFit(panelState);
-  // A pick only ever starts from page mode off, on a panel that may page.
-  if (columns || !eligible) cancelPageModeChoice(panelState);
+  const twoFit = twoPageColumnsFit(panelState);
+  [elements.pageModeScroll, elements.pageModeOne, elements.pageModeTwo].forEach((button, count) => {
+    button.disabled = !eligible || (count === 2 && !twoFit);
+    button.classList.toggle("selected", count === columns);
+    button.setAttribute("aria-pressed", String(count === columns));
+  });
 }
 
-// The page-mode icon pressed: lit, page mode goes off; off, the icon gives way
-// to the one-column/two-column pair, to pick from -- the popup widening for
-// it. A phone held upright, which only ever has one column, goes straight to
-// it.
-function togglePageMode(panelState) {
+// One of the page option's picks pressed: page mode off (0), or on with that
+// many columns (see setPageMode). The pick already lit changes nothing -- the
+// page laid out afresh from its first verse might not be the page shown.
+function pickPageMode(panelState, mode) {
   if (!pageModeEligible(panelState)) return;
-  if (panelState.pageMode) {
-    setPageMode(panelState, 0);
-    return;
-  }
-  if (phonePortraitLayout.matches) {
-    setPageMode(panelState, 1);
-    return;
-  }
-  const elements = panelElements.get(panelState.id);
-  if (!elements) return;
-  elements.pageModeTwo.disabled = !twoPageColumnsFit(panelState);
-  elements.pageModeToggle.hidden = true;
-  elements.pageModeChoice.hidden = false;
-}
-
-// One of the pair picked: page mode goes on with that many columns, and the
-// pair gives way to the page-mode icon again, lit and drawn as the pick.
-function choosePageColumns(panelState, columns) {
-  cancelPageModeChoice(panelState);
-  setPageMode(panelState, columns);
-}
-
-// The pair put away unpicked -- the popup closing, or another of its icons
-// pressed -- and the page-mode icon back in its place.
-function cancelPageModeChoice(panelState) {
-  const elements = panelElements.get(panelState.id);
-  if (!elements || elements.pageModeChoice.hidden) return;
-  elements.pageModeChoice.hidden = true;
-  elements.pageModeToggle.hidden = false;
+  const shown = panelState.pageMode ? pageColumnsOf(panelState) : 0;
+  if (shown === mode) return;
+  setPageMode(panelState, mode);
 }
 
 // Puts the panel on the verse the reader is at in the scrolling text, as the
@@ -14286,21 +14256,21 @@ function setPanelVerseLayout(panelState, layout) {
 
 // The settings popup (the gear at the panel's top right) replacing the
 // reading-mode/link-mode icons' old dedicated, count-gated header slots (see
-// the panel template) -- one small menu holding, left to right, the layout
-// pair, the page-mode icon, the verse-selection, verse-division and numbers
-// icons, the translation-name toggle and the link icon. Mirrors the translation-picker
-// menu's own open/close mechanics (outside-pointerdown/Escape-closes,
-// temporarily lifting .panel-translation-controls' own overflow: hidden --
-// see .panel-more-menu-open in styles.css and setupDialogTranslationControl's
-// own "open"/"close" for the pattern this follows) -- just scoped to one
-// open panel at a time, the same way move/link-picking are scoped to one
-// pending target (see openPanelMoreMenuId's own declaration up top).
+// the panel template) -- one small menu holding, a row each, top to bottom
+// with what each sets written beside it: the page option, the verse view
+// pair, the verse selection icon, the verse separation pair, the numbers and
+// translation-name icons, the link icon and full screen. Mirrors the
+// translation-picker menu's own open/close mechanics (outside-pointerdown/
+// Escape-closes, temporarily lifting .panel-translation-controls' own
+// overflow: hidden -- see .panel-more-menu-open in styles.css and
+// setupDialogTranslationControl's own "open"/"close" for the pattern this
+// follows) -- just scoped to one open panel at a time, the same way
+// move/link-picking are scoped to one pending target (see
+// openPanelMoreMenuId's own declaration up top).
 function closePanelMoreMenu() {
   if (openPanelMoreMenuId == null) return;
   const elements = panelElements.get(openPanelMoreMenuId);
-  const panelState = state.panels.find((panel) => panel.id === openPanelMoreMenuId);
   openPanelMoreMenuId = null;
-  if (panelState) cancelPageModeChoice(panelState);
   if (!elements) return;
   elements.moreMenu.hidden = true;
   elements.moreToggle.setAttribute("aria-expanded", "false");
@@ -14319,7 +14289,32 @@ function togglePanelMoreMenu(panelState) {
   elements.moreMenu.hidden = false;
   elements.moreToggle.setAttribute("aria-expanded", "true");
   elements.moreToggle.closest(".panel-translation-controls")?.classList.add("panel-more-menu-open");
+  fitPanelMoreMenu(elements);
 }
+
+// The popup reaches down from under the gear as far as its rows go -- unless
+// the screen ends first, or the row of panels, which cuts off what reaches
+// past its foot (a phone held sideways, say): then it stops 8px short of
+// that, and its rows scroll.
+function fitPanelMoreMenu(elements) {
+  const menu = elements.moreMenu;
+  menu.style.maxHeight = "";
+  let foot = window.innerHeight;
+  for (let box = menu.parentElement; box && box !== document.body; box = box.parentElement) {
+    const style = getComputedStyle(box);
+    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+      foot = Math.min(foot, box.getBoundingClientRect().bottom);
+    }
+  }
+  const room = Math.floor(foot - menu.getBoundingClientRect().top - 8);
+  if (menu.offsetHeight > room) menu.style.maxHeight = `${Math.max(room, 64)}px`;
+}
+
+// A window resized, or a phone turned, with the popup open: fitted again.
+window.addEventListener("resize", () => {
+  const elements = openPanelMoreMenuId == null ? null : panelElements.get(openPanelMoreMenuId);
+  if (elements) fitPanelMoreMenu(elements);
+});
 
 document.addEventListener(
   "pointerdown",
@@ -14384,12 +14379,13 @@ function linkToPanel(targetPanelState) {
   targetPanelState.linkGroupId = groupId;
   updateLinkModeControls(sourcePanelState);
   updateLinkModeControls(targetPanelState);
-  // The verse-division icon's own eligibility also depends on linkGroupId
-  // (see flowModeEligible) -- renderPanelBody would re-sync this on its own
-  // eventually, but only for whichever of these two panels (if either)
-  // goToPassage below actually navigates; a target already sitting on the
-  // source's passage never re-renders at all, leaving its verse-division icon
-  // stuck showing enabled a moment after it stopped being clickable.
+  // The verse-separation pair's own eligibility also depends on linkGroupId
+  // (see flowModeEligible), as the page option's does (see pageModeEligible)
+  // -- renderPanelBody would re-sync these on its own eventually, but only
+  // for whichever of these two panels (if either) goToPassage below actually
+  // navigates; a target already sitting on the source's passage never
+  // re-renders at all, leaving its picks stuck showing enabled a moment after
+  // they stopped being clickable.
   updateVerseDivisionControls(sourcePanelState);
   updateVerseDivisionControls(targetPanelState);
   updatePageModeControls(sourcePanelState);
@@ -18397,7 +18393,7 @@ for (const option of copyNumberingOptions) {
 }
 
 // Reading mode for the copy: the passage as continuous prose. Its icon is the
-// panel popup's verse-division icon, lit while verse division is on -- reading
+// panel popup's separated-verses pick, lit while verse division is on -- reading
 // mode off, the default, except for verses picked in the prose, which open it
 // on (see openCopyDialog). Turning reading mode on (the icon going off) swaps
 // the "Order" fieldset's own verse/version buttons for text-only/text-with-
