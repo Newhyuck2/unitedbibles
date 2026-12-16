@@ -85,8 +85,8 @@
 }
 
 /* Dark theme: redefines the same tokens :root sets above, so every rule
-   that already reads var(--bg)/var(--ink)/etc. re-skins for free. Set via
-   the #theme-toggle button (see applyTheme() in app.js), not
+   that already reads var(--bg)/var(--ink)/etc. re-skins for free. Set by
+   the ⋮ popup's Light / Dark pick (see applyTheme() in app.js), not
    prefers-color-scheme -- this is a manual, persisted user choice. */
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -227,7 +227,7 @@ button {
 }
 
 /* Its own stacking context (position + z-index) means anything nested
-   inside it -- like .panel-fit-count-combo's own dropdown -- can never
+   inside it -- a dropdown of its own, say -- can never
    outrank a panel's own .panel-header (z-index: 26) just by setting a
    higher z-index of its own: the comparison that actually matters happens
    one level up, between this whole header's own z-index and .panel-
@@ -2014,65 +2014,6 @@ mark {
   font-size: 11px;
 }
 
-.font-size-control {
-  height: 32px;
-  gap: var(--toolbar-icon-gap);
-  padding: 0 4px;
-  border-radius: 8px;
-}
-
-.font-size-control button {
-  display: grid;
-  min-width: 29px;
-  height: 26px;
-  padding: 0 5px;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.font-size-control button svg {
-  display: block;
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 2;
-}
-
-.font-size-control button:hover:not(:disabled) {
-  background: var(--accent-soft);
-}
-
-.font-size-control button:disabled {
-  opacity: 0.28;
-}
-
-/* readonly <input>, not editable -- purely a readout between the -/+
-   buttons; these reset its own default text-input chrome away so it reads
-   as plain text, not a text field, and pointer-events/caret-color keep it
-   from taking focus or showing a blinking caret when clicked. */
-#font-size-value {
-  width: 17px;
-  min-width: 17px;
-  font-size: 11px;
-  text-align: center;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font-family: inherit;
-  font-weight: 700;
-  color: inherit;
-  pointer-events: none;
-  caret-color: transparent;
-}
-
 .panel-selectors {
   grid-template-columns: minmax(180px, 1fr) 74px 32px;
 }
@@ -2200,19 +2141,6 @@ mark {
     padding-top: 5px;
   }
 
-  .font-size-control {
-    padding-inline: 2px;
-  }
-
-  .font-size-control button {
-    min-width: 25px;
-    padding-inline: 3px;
-  }
-
-  #font-size-value {
-    display: none;
-  }
-
   .panel-selectors {
     grid-template-columns: minmax(135px, 1fr) 62px 32px;
   }
@@ -2220,29 +2148,6 @@ mark {
 
 .translation-text {
   font-size: var(--verse-font-size);
-}
-
-.font-size-control {
-  display: flex;
-  flex: 0 0 auto;
-  height: 36px;
-  align-items: center;
-  gap: var(--toolbar-icon-gap);
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-strong);
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 800;
-}
-
-#font-size-value {
-  min-width: 18px;
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 700;
-  text-align: right;
 }
 
 .panel-selectors {
@@ -3336,48 +3241,58 @@ mark {
 }
 
 /* The panel-options-toggle (⋮) menu -- a small anchored popup (positioned
-   by positionPanelOptionsDialog, right under the ⋮ button, not the
-   shared .lookup-dialog's own centered/backdropped modal treatment) of six
-   plain icons, two rows of three, with no title or close button of its
-   own -- opened via .show() rather than .showModal() specifically so nothing
-   else on the page goes inert while it's open (see openPanelOptionsDialog),
-   and closed by either an outside press or pressing the ⋮ button again. */
+   by positionPanelOptionsDialog, right under the ⋮ button, its right edge
+   under the button's own, not the shared .lookup-dialog's own centered/
+   backdropped modal treatment) laid out as a panel's settings popup is (see
+   .panel-more-menu): one thing to a row, top to bottom (see .panel-more-row),
+   its words on the left and its icon -- or the icons to pick one of -- on the
+   right, as wide as its widest row. Per explicit request every icon in it is
+   the ⋮ button's own size: a 32px box, or a pill 32px high, its drawing 15px
+   as the ⋮'s dots are. Opened via .show() rather than .showModal()
+   specifically so nothing else on the page goes inert while it's open (see
+   openPanelOptionsDialog), and closed by an outside press, Escape or the ⋮
+   button pressed again. Too tall for the room under the ⋮ (a phone held
+   sideways, a short window), it stops short of the screen's foot and its
+   rows scroll (positionPanelOptionsDialog sets the overflow). */
 .panel-options-dialog {
   position: fixed;
   z-index: 90;
   margin: 0;
   width: max-content;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 16px 40px rgba(31, 27, 21, 0.22);
-}
-
-.panel-options-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 38px);
-  justify-content: center;
-  gap: 7px;
-}
-
-.panel-options-item {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
   padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--surface-strong);
   color: var(--ink);
-  box-shadow: 0 5px 14px rgba(37, 35, 31, 0.14);
+  box-shadow: 0 16px 40px rgba(40, 35, 27, 0.2);
+}
+
+.panel-options-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+
+/* The rows that open a window: a box with the ⋮ button's own size, border
+   and colours (see .header-actions .button). */
+.panel-options-item {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-strong);
+  color: var(--ink);
 }
 
 .panel-options-item:hover {
   border-color: var(--line-strong);
-  background: var(--surface);
+  background: var(--hover-bg);
 }
 
 /* Some browsers (notably iPadOS Safari) show a focus ring here on a plain
@@ -3388,32 +3303,32 @@ mark {
   outline: none;
 }
 
-/* Every icon below is sized/shaped/styled exactly like its panel-bottom
+/* Every icon below is shaped/styled exactly like its panel-bottom
    counterpart (see .verse-actions-highlight/.verse-actions-bookmark/
-   .verse-actions-note/.word-dictionary/.tsk-selection svg) -- only this
-   menu's own bigger surrounding button differs. */
+   .verse-actions-note/.word-dictionary/.tsk-selection svg), drawn at the ⋮
+   button's size: 15px where those are 17px, the rest in proportion. */
 .panel-options-bookmark svg,
 .panel-options-note svg,
 .panel-options-tsk svg {
   display: block;
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-width: 2;
 }
 
-/* Matches .verse-actions-note svg's own size exactly -- a touch bigger
-   than the other panel-bottom icons (see its own comment there). */
+/* A touch bigger than the others, as .verse-actions-note svg is (see its
+   own comment there). */
 .panel-options-note svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .panel-options-highlight svg {
-  width: 23px;
-  height: 23px;
+  width: 20px;
+  height: 20px;
   stroke: #b5e4b5;
   stroke-width: 7;
   stroke-linecap: round;
@@ -3436,14 +3351,14 @@ mark {
   stroke: white;
 }
 
-/* Matches .word-dictionary's own size/nudge exactly. */
+/* .word-dictionary's own letters and nudge, at the ⋮ button's size. */
 .panel-options-dictionary {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 400;
 }
 
 .panel-options-dictionary span {
-  transform: translateY(-2px);
+  transform: translateY(-1.5px);
 }
 
 /* A traced outline of Georgia Bold Italic's own lowercase "i" (the exact
@@ -3455,8 +3370,125 @@ mark {
    everywhere, same as every other icon in this app already does. */
 .panel-options-info svg {
   display: block;
-  width: 6px;
-  height: 14px;
+  width: 5.3px;
+  height: 12.4px;
+  fill: currentColor;
+}
+
+/* The Font Size row: the text a size smaller or larger, the size between --
+   a pill 32px high like the Panel View row's, its - and + drawn at the ⋮
+   button's size. */
+.font-size-control {
+  display: flex;
+  flex: 0 0 auto;
+  height: 32px;
+  align-items: center;
+  padding: 1px 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+
+.font-size-control button {
+  display: grid;
+  width: 29px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.font-size-control button svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.font-size-control button:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+
+.font-size-control button:disabled {
+  cursor: default;
+  opacity: 0.28;
+}
+
+/* readonly <input>, not editable -- purely a readout between the -/+
+   buttons; these reset its own default text-input chrome away so it reads
+   as plain text, not a text field, and pointer-events/caret-color keep it
+   from taking focus or showing a blinking caret when clicked. */
+#font-size-value {
+  display: block;
+  width: 17px;
+  min-width: 17px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  caret-color: transparent;
+}
+
+/* The Light / Dark row (see applyTheme in app.js): a sun and a moon in a pill
+   like the rows above, each drawn in a colour of its own, picked to read on
+   either theme's surface -- hollow, the one picked filled in with its colour. */
+.theme-control {
+  display: flex;
+  flex: 0 0 auto;
+  height: 32px;
+  align-items: center;
+  padding: 1px 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+
+.theme-control button {
+  display: grid;
+  width: 29px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.theme-control button:hover:not(.selected) {
+  background: var(--hover-bg);
+}
+
+.theme-control .theme-light {
+  color: #e67e22;
+}
+
+.theme-control .theme-dark {
+  color: #4da6ff;
+}
+
+.theme-control svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.theme-control button.selected svg {
   fill: currentColor;
 }
 
@@ -4136,14 +4168,6 @@ mark {
 }
 
 @media (max-width: 760px) {
-  .font-size-control {
-    padding-inline: 7px;
-  }
-
-  #font-size-value {
-    display: none;
-  }
-
   .panel-selectors {
     grid-template-columns: minmax(130px, 1fr) 60px 32px 32px;
   }
@@ -4180,25 +4204,10 @@ mark {
   gap: var(--toolbar-icon-gap);
 }
 
-/* Only the brand sits on the left; everything else (panel count, font
-   size, actions) clusters together on the right, now that the per-panel
-   translation controls no longer occupy the middle flexible space that
-   used to separate them. Exactly one flex child may carry this auto
-   margin at a time -- putting it on both this and .header-actions below
-   would split the free space between the two instead of pushing the
-   whole group flush right. */
-.compact-toolbar .panel-count-control {
-  margin-left: auto;
-}
-
-/* During move- or link-picking mode panel-count-control (along with
-   everything else before .header-actions) is display:none and can't push
-   it right anymore, so .header-actions picks up the same auto margin
-   itself -- but only in these modes, since having both at once would
-   split the free space in two instead of pushing the whole group flush
-   right. */
-.move-picking-active .compact-toolbar .header-actions,
-.link-picking-active .compact-toolbar .header-actions {
+/* Only the brand sits on the left; the icons (the ⋮ menu, search, add a
+   panel) cluster together on the right -- the panel count, text size and
+   theme live in the ⋮ menu (see .panel-options-dialog). */
+.compact-toolbar .header-actions {
   margin-left: auto;
 }
 
@@ -4887,54 +4896,6 @@ body * {
   font-size: 11px;
 }
 
-.font-size-control {
-  height: 32px;
-  gap: var(--toolbar-icon-gap);
-  padding: 0 4px;
-  border-radius: 8px;
-}
-
-.font-size-control button {
-  display: grid;
-  min-width: 29px;
-  height: 26px;
-  padding: 0 5px;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.font-size-control button svg {
-  display: block;
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 2;
-}
-
-.font-size-control button:hover:not(:disabled) {
-  background: var(--accent-soft);
-}
-
-.font-size-control button:disabled {
-  opacity: 0.28;
-}
-
-#font-size-value {
-  display: block;
-  min-width: 17px;
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-}
-
 .copy-header {
   align-items: center;
   margin-bottom: 12px;
@@ -5008,19 +4969,6 @@ body * {
   .workspace {
     height: calc(100vh - 48px);
     padding-top: 5px;
-  }
-
-  .font-size-control {
-    padding-inline: 2px;
-  }
-
-  .font-size-control button {
-    min-width: 25px;
-    padding-inline: 3px;
-  }
-
-  #font-size-value {
-    display: none;
   }
 
   .panel-selectors {
@@ -5116,9 +5064,9 @@ body * {
     display: grid;
     width: 100%;
     height: 100%;
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: 34px;
-    grid-template-areas: "brand . view font actions";
+    grid-template-areas: "brand . actions";
     align-items: center;
     gap: var(--toolbar-icon-gap);
   }
@@ -5149,25 +5097,6 @@ body * {
 
   .panel-track::-webkit-scrollbar {
     display: none;
-  }
-
-  .font-size-control {
-    grid-area: font;
-    justify-self: end;
-    height: 32px;
-    padding-inline: 2px;
-  }
-
-  .font-size-control button {
-    min-width: 30px;
-    height: 30px;
-    padding: 0;
-    font-size: 16px;
-  }
-
-  #font-size-value {
-    display: block;
-    min-width: 18px;
   }
 
   .header-actions {
@@ -5636,7 +5565,9 @@ body * {
     width: calc(100vw - 12px);
   }
 
-  .panel-count-control {
+  /* One panel to the screen, always: the ⋮ menu leaves its Panel View row
+     out. */
+  .panel-options-row--panels {
     display: none !important;
   }
 
@@ -6310,19 +6241,18 @@ body * {
   }
 }
 
+/* The ⋮ menu's Panel View row (see .panel-options-dialog): one panel to
+   the screen, or as many as the number beside it. A bordered pill of
+   borderless buttons, the one picked on the light green. */
 .panel-count-control {
+  display: flex;
   flex: 0 0 auto;
   height: 32px;
   align-items: center;
-  gap: var(--toolbar-icon-gap);
   padding: 1px 3px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-strong);
-}
-
-.panel-count-control {
-  display: flex;
 }
 
 .panel-count-control button {
@@ -6342,17 +6272,23 @@ body * {
   color: var(--accent);
 }
 
+.panel-count-control button:hover:not(.selected):not(:disabled) {
+  background: var(--hover-bg);
+}
+
 .panel-count-control button:disabled {
   cursor: default;
   opacity: 0.28;
 }
 
+/* Drawn the ⋮ button's own size (see .panel-options-dialog). */
 .panel-count-control svg {
-  width: 20px;
-  height: 20px;
+  display: block;
+  width: 15px;
+  height: 15px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: 2;
 }
 
 /* The fit-count selector (see setDesktopPanelMode/panelFitCount) -- same
@@ -6393,8 +6329,9 @@ body * {
 /* Overrides positionMenuWithinDialog's own inline position/top/left/
    bottom entirely (see setupCombobox) -- that logic exists for combos
    boxed into a dialog or study-tool pane's own fixed, clipped height,
-   neither of which applies here (this lives in the page's own plain,
-   unclipped top header), and its own left-edge math assumes the
+   which the ⋮ menu this lives in is not (its rows reach as far down as
+   this list does, see .panel-options-dialog), and its own left-edge math
+   assumes the
    undropped-down ~270px default width rather than this one's own
    deliberately narrow width (one cell and the menu's own padding), landing
    noticeably left of flush under the input. Plain position: absolute,
@@ -6413,13 +6350,7 @@ body * {
   width: auto !important;
   grid-template-columns: 29px;
   gap: 2px;
-  /* .combo-menu's own base z-index (30) still loses to a panel's own
-     .panel-header (26) here despite the higher number -- .panel-header
-     establishes its own stacking context (position: relative + z-index),
-     and this combo lives in the page's own top-level header rather than
-     inside any one panel, so the two never actually compare within the
-     same context for the number alone to settle it (same root cause as
-     .panel-options-dialog's own z-index: 90 fix). */
+  /* Over the ⋮ menu's rows under it. */
   z-index: 90;
 }
 
@@ -6450,20 +6381,7 @@ body * {
   color: inherit;
 }
 
-@media (max-width: 820px), (max-width: 1366px) and (any-pointer: coarse) {
-  .panel-count-control {
-    grid-area: view;
-    display: flex;
-    justify-self: end;
-  }
-}
-
 @media (orientation: portrait) and (max-width: 599px) {
-  .compact-toolbar {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "brand . font actions";
-  }
-
   /* Not !important: body.brand-label-hidden's own rule (see
      updateBrandLabelVisibility in app.js) needs to still be able to hide
      this on a phone too narrow to fit it, same as every other mobile
@@ -6473,11 +6391,6 @@ body * {
   .site-brand > span:last-child {
     display: inline;
   }
-
-  .panel-count-control {
-    display: none !important;
-  }
-
 }
 
 /* Phones in landscape and tablets in either orientation use one top row. */
@@ -6490,22 +6403,10 @@ body * {
   }
 
   .compact-toolbar {
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: 34px;
-    grid-template-areas: "brand . . view font actions";
+    grid-template-areas: "brand . actions";
     gap: var(--toolbar-icon-gap);
-  }
-
-  .panel-count-control {
-    grid-area: view;
-    display: flex;
-    height: 32px;
-    align-items: center;
-    gap: var(--toolbar-icon-gap);
-    padding: 1px 3px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--surface-strong);
   }
 
   .workspace {
@@ -7322,7 +7223,6 @@ body * {
 }
 
 /* SVG glyphs sit dead-center in the icon squares, avoiding font baseline drift. */
-#theme-toggle svg,
 #open-search svg,
 #add-panel svg,
 #cancel-move-picking svg,
@@ -7334,18 +7234,6 @@ body * {
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
-}
-
-/* Fixed regardless of theme -- the sun only ever shows in light mode (on
-   the light header) and the moon only in dark mode (on the dark header),
-   so each just needs its own single color tuned for the background it
-   actually appears against, rather than following var(--ink). */
-.theme-toggle-sun {
-  color: #e67e22;
-}
-
-.theme-toggle-moon {
-  color: #4da6ff;
 }
 
 /* Filled dots rather than the stroked-outline treatment above -- a 2px
@@ -7860,8 +7748,6 @@ body * {
 .translation-picker,
 .translation-picker-toggle,
 .translation-chip,
-.panel-count-control,
-.font-size-control,
 .header-actions .button {
   height: 32px;
 }
@@ -8503,19 +8389,14 @@ body * {
 
 /* While picking a move OR link target, the global header collapses down to
    just the brand (still visible, just inert) plus add-panel (a new panel is
-   always a valid target) and a same-size cancel (X) button to its left.
+   always a valid target) and a same-size cancel (X) button to its left --
+   the ⋮ menu and search go.
    Each panel's own header (book/chapter/verse, translations, delete)
    stays visually untouched but goes inert too -- only the blurred content
    row below it, or add-panel/cancel above, can be interacted with while
    picking a target. */
-.move-picking-active .panel-count-control,
-.move-picking-active .font-size-control,
-.move-picking-active #theme-toggle,
 .move-picking-active #open-search,
 .move-picking-active #panel-options-toggle,
-.link-picking-active .panel-count-control,
-.link-picking-active .font-size-control,
-.link-picking-active #theme-toggle,
 .link-picking-active #open-search,
 .link-picking-active #panel-options-toggle {
   display: none;

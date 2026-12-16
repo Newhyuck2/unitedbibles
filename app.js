@@ -494,7 +494,8 @@ const panelTemplate = document.querySelector("#panel-template");
 const addPanelButton = document.querySelector("#add-panel");
 const cancelMovePickingButton = document.querySelector("#cancel-move-picking");
 const searchDialog = document.querySelector("#search-dialog");
-const themeToggleButton = document.querySelector("#theme-toggle");
+const themeLightButton = document.querySelector("#theme-light");
+const themeDarkButton = document.querySelector("#theme-dark");
 const openSearchButton = document.querySelector("#open-search");
 const closeSearchButton = document.querySelector("#close-search");
 const searchForm = document.querySelector("#search-form");
@@ -5424,7 +5425,7 @@ document.addEventListener("keydown", (event) => {
 // brought down) puts the panel back in its place among them; so does Escape on
 // a computer (once it has closed a list, the settings popup or a dialog, if one
 // was open; the chrome first coming back if away, see leavePanelFullscreen),
-// and so does what needs the other panels: the header's panel-count icons,
+// and so does what needs the other panels: the ⋮ menu's panel-count icons,
 // adding, removing or resetting panels. Never saved: a reload comes back to the
 // panels.
 let fullscreenPanelId = null;
@@ -11319,15 +11320,11 @@ function applyTheme() {
   const isDark = state.theme === "dark";
   if (isDark) document.documentElement.setAttribute("data-theme", "dark");
   else document.documentElement.removeAttribute("data-theme");
-  themeToggleButton.setAttribute("aria-pressed", String(isDark));
-  themeToggleButton.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
-  themeToggleButton.title = isDark ? "Switch to light theme" : "Switch to dark theme";
-  // SVGElement doesn't reliably reflect the .hidden IDL property to the
-  // actual content attribute the way HTMLElement does, so [hidden]'s CSS
-  // rule silently never matched -- toggleAttribute forces the real
-  // attribute either way.
-  themeToggleButton.querySelector(".theme-toggle-sun").toggleAttribute("hidden", isDark);
-  themeToggleButton.querySelector(".theme-toggle-moon").toggleAttribute("hidden", !isDark);
+  // The ⋮ popup's Light / Dark pick: the sun or the moon filled in.
+  themeLightButton.classList.toggle("selected", !isDark);
+  themeDarkButton.classList.toggle("selected", isDark);
+  themeLightButton.setAttribute("aria-pressed", String(!isDark));
+  themeDarkButton.setAttribute("aria-pressed", String(isDark));
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta) themeColorMeta.content = THEME_COLOR_BY_THEME[state.theme];
   // An open chip popup's grid checks the end of its gray row that matches the
@@ -11335,8 +11332,10 @@ function applyTheme() {
   if (chipModeTarget) syncChipModeColorSelection(chipModeTarget.panelState, chipModeTarget.id);
 }
 
-function toggleTheme() {
-  state.theme = state.theme === "dark" ? "light" : "dark";
+// The pick made again changes nothing.
+function setTheme(theme) {
+  if (state.theme === theme) return;
+  state.theme = theme;
   applyTheme();
   saveState();
 }
@@ -11750,7 +11749,7 @@ async function applyNote() {
   if (!notePanelState) return;
   const text = noteTextarea.value.trim();
   if (!text) {
-    noteStatus.textContent = "Type a note.";
+    noteStatus.textContent = "Type a memo.";
     return;
   }
   const book = noteRange.book;
@@ -12268,7 +12267,7 @@ function buildVerseNoteIcon(book, chapter, verse, text) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "translation-note-marker verse-note-icon";
-  button.setAttribute("aria-label", "View note");
+  button.setAttribute("aria-label", "View memo");
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,4 A1,1 0 0 1 4,3 H15 L21,9 V20 A1,1 0 0 1 20,21 H4 A1,1 0 0 1 3,20 Z"></path><path d="M15,3 V9 H21"></path><path d="M8 13h8M8 16.5h5"></path></svg>';
   button.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -17113,17 +17112,24 @@ function closeTskDialog() {
 }
 
 // ---- Panel options menu (header ⋮ button) ---------------------------------
-// A small fixed menu, not tied to any one panel: highlight/bookmark/note open
-// their own "every verse with one of these" list dialogs below; dictionary/
-// cross-references just reopen the existing Strong's/TSK dialogs.
+// A small fixed menu, not tied to any one panel, a row each (see index.html):
+// the panels to the screen, the text size and light or dark, set right there
+// with the menu left open; then highlight/bookmark/memo, which open their own
+// "every verse with one of these" list dialogs below, and dictionary/
+// cross-references/info, which open the Strong's/TSK/info dialogs.
 
 // Anchored directly under the ⋮ button (clamped to stay fully on screen
 // either way) rather than centered like a real dialog -- same clamping
 // approach as positionTranslationPickerMenuFor, just simpler (this menu
 // never needs that one's dialog-aware escape hatch, since the ⋮ button
 // only ever lives in the page's own top-level header, never inside another
-// dialog or a study tool's own embedded shell).
+// dialog or a study tool's own embedded shell). Taller than the room it opens
+// into (a phone held sideways, a short window), it stops 8px short of the
+// screen's edge and its rows scroll, as a panel's settings popup does (see
+// fitPanelMoreMenu).
 function positionPanelOptionsDialog() {
+  panelOptionsDialog.style.maxHeight = "";
+  panelOptionsDialog.style.overflowY = "";
   const anchor = panelOptionsToggle.getBoundingClientRect();
   const rect = panelOptionsDialog.getBoundingClientRect();
   const gap = 6;
@@ -17134,6 +17140,11 @@ function positionPanelOptionsDialog() {
   panelOptionsDialog.style.left = `${left}px`;
   panelOptionsDialog.style.top = openAbove ? "auto" : `${anchor.bottom + gap}px`;
   panelOptionsDialog.style.bottom = openAbove ? `${window.innerHeight - anchor.top + gap}px` : "auto";
+  const room = Math.floor(openAbove ? above : below);
+  if (rect.height > room) {
+    panelOptionsDialog.style.maxHeight = `${Math.max(room, 64)}px`;
+    panelOptionsDialog.style.overflowY = "auto";
+  }
 }
 
 // .show(), not .showModal() -- this menu is a small anchored dropdown, not
@@ -17149,8 +17160,18 @@ function openPanelOptionsDialog() {
 
 function closePanelOptionsDialog() {
   if (!panelOptionsDialog.open) return;
+  closePanelFitCountList();
   panelOptionsDialog.close();
   panelOptionsToggle.setAttribute("aria-expanded", "false");
+}
+
+// The list under the Panel View row's number, closed the way a press outside
+// it closes it (see the combo menus' outside-press listener).
+function closePanelFitCountList() {
+  if (panelFitCountMenu.hidden) return;
+  panelFitCountMenu.hidden = true;
+  panelFitCountInput.setAttribute("aria-expanded", "false");
+  panelFitCountInput.closest(".combo").dispatchEvent(new CustomEvent("combo-restore"));
 }
 
 // The word-actions toolbar's own dictionary button (see openStrongsDialog)
@@ -17184,8 +17205,20 @@ document.addEventListener(
   },
   true,
 );
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && panelOptionsDialog.open) closePanelOptionsDialog();
+// Escape closes the menu -- or, with the Panel View row's list of numbers
+// open, that list alone (heard before the list's own Escape has closed it).
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.key !== "Escape" || !panelOptionsDialog.open) return;
+    if (!panelFitCountMenu.hidden) closePanelFitCountList();
+    else closePanelOptionsDialog();
+  },
+  true,
+);
+// A window resized, or a phone turned, with the menu open: placed again.
+window.addEventListener("resize", () => {
+  if (panelOptionsDialog.open) positionPanelOptionsDialog();
 });
 panelOptionsHighlightButton.addEventListener("click", () => {
   closePanelOptionsDialog();
@@ -17622,7 +17655,7 @@ function renderNoteList() {
     .sort((a, b) => a.book - b.book || a.chapter - b.chapter || a.verse - b.verse);
 
   if (!verses.length) {
-    showLookupEmpty(noteListBody, "No notes yet.");
+    showLookupEmpty(noteListBody, "No memos yet.");
     return;
   }
   const list = document.createElement("div");
@@ -17653,7 +17686,7 @@ function buildNoteResultRow({ book: bookId, chapter, verse, text }) {
       openCopyDialogForVerse(bookId, chapter, verse, offered.length ? offered : enabled, panelHiddenTranslations(panelState));
     }),
     buildTskLinkButton(bookId, chapter, verse),
-    buildDeleteResultActionButton(`Remove note for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
+    buildDeleteResultActionButton(`Remove memo for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
       delete state.notes[key];
       saveState();
       for (const panel of state.panels) {
@@ -18359,7 +18392,8 @@ panelCountTwoButton.addEventListener("click", () => {
 });
 fontSizeDownButton.addEventListener("click", () => changeFontSize(-1));
 fontSizeUpButton.addEventListener("click", () => changeFontSize(1));
-themeToggleButton.addEventListener("click", toggleTheme);
+themeLightButton.addEventListener("click", () => setTheme("light"));
+themeDarkButton.addEventListener("click", () => setTheme("dark"));
 openSearchButton.addEventListener("click", openSearch);
 closeSearchButton.addEventListener("click", closeSearch);
 searchDialog.addEventListener("click", (event) => {
@@ -18561,8 +18595,8 @@ noteViewPopup.addEventListener("mousedown", (event) => {
 // room in the title row, sliding the trash left instead).
 const noteDeleteConfirm = attachDeleteConfirm(noteViewRemoveButton, {
   buttonClass: "delete-confirm-popup-button",
-  confirmLabel: "Remove note",
-  cancelLabel: "Keep note",
+  confirmLabel: "Remove memo",
+  cancelLabel: "Keep memo",
   onConfirm: removeNote,
   onToggle: (open) => {
     const { group } = noteDeleteConfirm;
