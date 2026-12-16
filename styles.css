@@ -51,16 +51,18 @@
      it all go by this width), so a three-digit number still fits it. */
   --verse-number-size: calc(var(--verse-font-size) - 3px);
   --verse-number-width: calc(var(--verse-number-size) * 20 / 11);
-  /* A verse row's lines of text: 1.75 of the text's size apart, 24.5px at the
+  /* A verse row's lines of text: 1.5 of the text's size apart, 21px at the
      default 14px, on a computer and a phone alike -- the lines of a version's
-     text in a verse (see .verse-group .translation-text). A verse's number,
-     its versions' names and a page's chapter number stand in the middle of its
-     first line (see .verse-number, .verse-group .translation-label and
-     .verse-number--chapter), however tall that line is. */
-  --verse-line-height: 1.75;
+     text in a verse (see .verse-group .translation-text); from version to
+     version 24px, from verse to verse 29px (see --verse-room-top below). A
+     verse's number, its versions' names and a page's chapter number stand in
+     the middle of its first line (see .verse-number, .verse-group
+     .translation-label and .verse-number--chapter), however tall that line
+     is. */
+  --verse-line-height: 1.5;
   --verse-line: calc(var(--verse-font-size) * var(--verse-line-height));
   /* A verse number's top: its own line (1.3 of its size, see .verse-number)
-     centred on the text's first line -- 5.1px at the default text size, under
+     centred on the text's first line -- 3.35px at the default text size, under
      the room over the text (--verse-room-top). */
   --verse-number-top: calc((var(--verse-line) - var(--verse-number-size) * 1.3) / 2);
   /* The room a verse row keeps over its text -- its divider drawn in the top
@@ -4782,18 +4784,23 @@ body * {
      from it. */
   left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
   width: min(calc(var(--verse-number-width) * 1.2), calc(var(--verse-number-width) + 6px));
-  /* Down from the divider as far as the ribbon reaches -- 32.8px at the
-     default text size: the digits' line (1.3 times their size, see
-     .verse-number) where it stands, then 9.4px more, the notch's 6.4 of it,
-     growing with the number's size. Short enough for a note's icon under it
-     (see finalizeVerseNoteIconPlacement in app.js) to end over the next
-     verse's divider on a verse of two lines. Or only to the row's foot: a
+  /* Down from the divider as far as the ribbon reaches -- 31px at the default
+     text size: the digits' line (1.3 times their size, see .verse-number)
+     where it stands, then 9.4px more, the notch's 6.4 of it, growing with the
+     number's size. Short enough for a note's icon under it (2px under, as tall
+     as 16/11 of the number's size -- see finalizeVerseNoteIconPlacement in
+     app.js) to end over the next verse's divider on a verse of two lines: on
+     larger text, where the lines don't grow as fast as the number and the
+     icon, it stops short enough for that. Or only to the row's foot: a
      one-line verse's row is a line and its room over and under it high (see
      .verse-group's padding), and the ribbon never runs on into the verse
      under it. */
   bottom: 0;
   height: auto;
-  max-height: calc(var(--verse-room-top) + var(--verse-number-top) + var(--verse-number-size) * 1.6467 + 5.587px);
+  max-height: min(
+    calc(var(--verse-room-top) + var(--verse-number-top) + var(--verse-number-size) * 1.6467 + 5.587px),
+    calc(var(--verse-room-top) + var(--verse-room-bottom) + var(--verse-line) * 2 - 2px - var(--verse-number-size) * 16 / 11)
+  );
   padding-top: calc(var(--verse-room-top) + var(--verse-number-top));
   background: var(--accent);
   color: white;

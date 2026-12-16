@@ -12314,13 +12314,15 @@ function buildVerseNoteIcon(book, chapter, verse, text) {
 // chip adds no row, so several chips with only one version showing count as
 // one. Solo, it goes beside the number instead, but only when this verse's
 // own divider (the boundary before the next verse) sits right at the
-// number's own bottom already -- if there's a real gap there (the text
-// wrapped to two-plus lines, or a linked partner's own row-height
-// equalization padded this row taller than its own single line needs -- see
-// equalizeGroupRowHeights), it goes below instead, same as the 2+
-// translation case. Versions side by side go as a solo one does: their first
-// lines are all the number's line. Below, it never runs past the verse's foot
-// over the next verse's divider; a row too short for it takes it inline.
+// number's own bottom already -- the foot of the line its digits stand on, a
+// bookmark's ribbon reaching on under them or not -- if there's a real gap
+// there (the text wrapped to two-plus lines, or a linked partner's own
+// row-height equalization padded this row taller than its own single line
+// needs -- see equalizeGroupRowHeights), it goes below instead, same as the
+// 2+ translation case. Versions side by side go as a solo one does: their
+// first lines are all the number's line. Below, it never runs past the
+// verse's foot over the next verse's divider; a row too short for it takes it
+// inline.
 function finalizeVerseNoteIconPlacement(icon) {
   // Re-run (see refinalizeGroupNoteIcons) on an icon already placed by an
   // earlier pass -- strip whatever that pass decided so only this pass's
@@ -12356,9 +12358,22 @@ function finalizeVerseNoteIconPlacement(icon) {
   // then; either branch below puts it back (in the text, or in the group).
   icon.remove();
 
+  // Measured to the fraction of a pixel, from the row's top (it has no border:
+  // its divider is a shadow): the icon goes as close under the number as the
+  // row leaves room for (see .verse-number--bookmarked's max-height), where a
+  // pixel rounded up would take it over the next verse's divider.
+  const groupBox = group.getBoundingClientRect();
+  const groupTop = groupBox.top;
+  const groupHeight = groupBox.height;
+  const numberBox = number.getBoundingClientRect();
+  const numberStyle = getComputedStyle(number);
   // A bookmark's ribbon is its box, notch and all (see
-  // .verse-number--bookmarked's clip-path in styles.css).
-  const numberBottom = number.offsetTop + number.offsetHeight;
+  // .verse-number--bookmarked's clip-path in styles.css) -- the icon goes
+  // under that -- and the number's own line ends a ribbon's padding down from
+  // its top, where its digits stand.
+  const numberBottom = numberBox.bottom - groupTop;
+  const digitsBottom = numberBox.top - groupTop + (Number.parseFloat(numberStyle.paddingTop) || 0)
+    + (Number.parseFloat(numberStyle.lineHeight) || numberBox.height);
 
   const field = group.querySelector(".translation-text, .translation-note-field");
   const shownCount = group.querySelectorAll(":scope > .translation-line").length;
@@ -12369,7 +12384,7 @@ function finalizeVerseNoteIconPlacement(icon) {
   let placeInline = false;
   if ((shownCount === 1 || sideBySide) && field) {
     const lineHeight = Number.parseFloat(getComputedStyle(field).lineHeight) || 20;
-    const gapBelowNumber = group.clientHeight - numberBottom;
+    const gapBelowNumber = groupHeight - digitsBottom;
     placeInline = gapBelowNumber < lineHeight * 0.9;
   }
 
@@ -12383,7 +12398,7 @@ function finalizeVerseNoteIconPlacement(icon) {
     // Never past the verse's foot, over the next one's divider: a row too short
     // for it there (a version's line shorter than a line of text -- HEB/GRK with
     // no words for the verse) takes it at the start of the text instead.
-    if (field && numberBottom + gap + icon.offsetHeight > group.clientHeight + 0.5) {
+    if (field && numberBottom + gap + icon.getBoundingClientRect().height > groupHeight + 0.05) {
       icon.remove();
       icon.classList.remove("verse-note-icon--below");
       placeInline = true;
