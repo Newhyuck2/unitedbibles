@@ -4209,9 +4209,9 @@ mark {
   gap: var(--toolbar-icon-gap);
 }
 
-/* Only the brand sits on the left; the icons (the ⋮ menu, search, add a
-   panel) cluster together on the right -- the panel count, text size and
-   theme live in the ⋮ menu (see .panel-options-dialog). */
+/* Only the brand sits on the left; the icons (search, add a panel, the ⋮
+   menu, in that order) cluster together on the right -- the panel count,
+   text size and theme live in the ⋮ menu (see .panel-options-dialog). */
 .compact-toolbar .header-actions {
   margin-left: auto;
 }

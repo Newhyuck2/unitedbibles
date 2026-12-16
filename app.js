@@ -17137,8 +17137,10 @@ function closeTskDialog() {
 // "every verse with one of these" list dialogs below, and dictionary/
 // cross-references/info, which open the Strong's/TSK/info dialogs.
 
-// Anchored directly under the ⋮ button (clamped to stay fully on screen
-// either way) rather than centered like a real dialog -- same clamping
+// Anchored directly under the ⋮ button, its right edge under the button's
+// own -- the header's last icon, as far from the screen's edge as the header
+// keeps it -- (clamped to stay fully on screen either way) rather than
+// centered like a real dialog -- same clamping
 // approach as positionTranslationPickerMenuFor, just simpler (this menu
 // never needs that one's dialog-aware escape hatch, since the ⋮ button
 // only ever lives in the page's own top-level header, never inside another
@@ -17152,7 +17154,7 @@ function positionPanelOptionsDialog() {
   const anchor = panelOptionsToggle.getBoundingClientRect();
   const rect = panelOptionsDialog.getBoundingClientRect();
   const gap = 6;
-  const left = Math.max(8, Math.min(anchor.right - rect.width, window.innerWidth - rect.width - 8));
+  const left = Math.max(8, Math.min(anchor.right, window.innerWidth) - rect.width);
   const below = window.innerHeight - anchor.bottom - gap - 8;
   const above = anchor.top - gap - 8;
   const openAbove = below < rect.height && above > below;
