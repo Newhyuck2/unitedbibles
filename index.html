@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-131" />
+    <meta name="asset-version" content="20261001-132" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-131" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-132" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1528,9 +1528,11 @@
                   <!-- Verse division (see setVerseDivision in app.js), on by
                        default: a page cut into three equal parts by two lines
                        running wall to wall; or off, the text running on as
-                       prose: three lines of it, each broken in two where a
-                       verse ends and the next begins, at a place of its own --
-                       no two of the six pieces as long. -->
+                       prose: the same page, three lines of text inside it, as
+                       far from one another as the first and last are from its
+                       top and bottom, and kept off its walls, each broken in
+                       two where a verse ends and the next begins, at a place
+                       of its own -- no two of the six pieces as long. -->
                   <div class="panel-more-row" role="none">
                     <span class="panel-more-label" aria-hidden="true">Verse Separation</span>
                     <div class="panel-verse-division-control panel-more-pill" role="group" aria-label="Verse separation">
@@ -1542,7 +1544,8 @@
                       </button>
                       <button class="panel-verse-division-off" type="button" role="menuitemradio" aria-label="Prose" aria-pressed="false">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M4 6h3M11.5 6H20M4 12h9M17.5 12H20M4 18h5.5M14 18h6"></path>
+                          <rect x="4" y="3" width="16" height="18" rx="2"></rect>
+                          <path d="M7.5 7.5h1.2M12.3 7.5H16.5M7.5 12h3.6M14.7 12H16.5M7.5 16.5h2.4M13.5 16.5H16.5"></path>
                         </svg>
                       </button>
                     </div>
@@ -1823,6 +1826,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-131"></script>
+    <script type="module" src="./app.js?v=20261001-132"></script>
   </body>
 </html>
