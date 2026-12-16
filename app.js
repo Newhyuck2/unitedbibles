@@ -5349,27 +5349,27 @@ function prefetchPanelTurn(panelState, direction) {
   }
 }
 
-// With verse selection off, a press on the text itself steps the panel, as an
-// e-reader turns its pages: on the panel's left third back, on its right third
-// on, the middle third nothing -- whatever the chevrons, which stay, step (see
-// stepPanel): a page in page mode, a chapter in the scrolling rows, a book in
-// the scrolling prose. (They sit outside the text box, so a press on one steps
-// once.) Whatever takes a press of its own -- a bookmark's ribbon, a note's
-// icon, a highlight, a HEB/GRK word -- keeps it (each stops its click going on
-// to the text box); so does a control, and a mouse drag that selected some
-// text, or a press on the text box's scrollbar, steps nothing. A study tool's
-// pane, or a panel with no text showing, takes no such press (see
-// panelShowsVerseText). A lone panel's text swiped across still turns as
-// before (see setupPanelSwipe); its finger lifting makes no click, nor does a
-// finger that scrolled the text. Full screen (see enterPanelFullscreen), where
-// verse selection starts off, the middle third brings the page's header, the
-// panel's selectors and chips and its chevrons in, or sends them away -- a
-// study tool's pane, or a panel with no text, too, though its sides step
-// nothing. With verse selection turned back on there, a press selects, as
-// anywhere, and the selection brings them (see showFullscreenChromeFor).
+// Full screen (see enterPanelFullscreen) with verse selection off -- as full
+// screen starts -- a press on the text itself steps the panel, as an e-reader
+// turns its pages: on the panel's left third back, on its right third on --
+// whatever the chevrons step (see stepPanel): a page in page mode, a chapter in
+// the scrolling rows, a book in the scrolling prose -- and on its middle third
+// brings the page's header, the panel's selectors and chips and its chevrons
+// in, or sends them away. (The chevrons sit outside the text box, so a press on
+// one steps once.) Whatever takes a press of its own -- a bookmark's ribbon, a
+// note's icon, a highlight, a HEB/GRK word -- keeps it (each stops its click
+// going on to the text box); so does a control, and a mouse drag that selected
+// some text, or a press on the text box's scrollbar, steps nothing. A study
+// tool's pane, or a panel with no text showing (see panelShowsVerseText), has
+// its middle third bring them in too, though its sides step nothing. With
+// verse selection turned back on there, a press selects, as anywhere, and the
+// selection brings them (see showFullscreenChromeFor). Outside full screen --
+// per explicit request -- verse selection turned off in a panel's settings
+// makes a press on its text do nothing at all, its sides included: its
+// chevrons, the arrow keys and a lone panel's swipe (see setupPanelSwipe) step
+// it, as they do with verse selection on.
 function pressTurnsPanel(panelState, event) {
-  const fullscreen = isPanelFullscreen(panelState);
-  if (verseSelectionOn(panelState) || (!fullscreen && !panelShowsVerseText(panelState))) return;
+  if (!isPanelFullscreen(panelState) || verseSelectionOn(panelState)) return;
   // A click the keyboard or a script made is no press on the text.
   if (event.detail === 0) return;
   const elements = panelElements.get(panelState.id);
@@ -5384,7 +5384,7 @@ function pressTurnsPanel(panelState, event) {
   const x = event.clientX - box.left;
   const direction = x < box.width / 3 ? -1 : x >= (box.width * 2) / 3 ? 1 : 0;
   if (!direction) {
-    if (fullscreen) toggleFullscreenChrome();
+    toggleFullscreenChrome();
     return;
   }
   if (!panelShowsVerseText(panelState) || (direction > 0 ? elements.next : elements.previous).disabled) return;
@@ -6936,9 +6936,9 @@ function createPanelElement(panelState) {
   // mode, turn pages (see stepPanel).
   previous.addEventListener("click", () => stepPanel(panelState, -1));
   next.addEventListener("click", () => stepPanel(panelState, 1));
-  // ...and so, with verse selection off, does a press on the text's left or
-  // right third (see pressTurnsPanel); the arrow keys press them for the
-  // active panel (see the keydown listener after it).
+  // ...and so, full screen with verse selection off, does a press on the
+  // text's left or right third (see pressTurnsPanel); the arrow keys press
+  // them for the active panel (see the keydown listener after it).
   content.addEventListener("click", (event) => pressTurnsPanel(panelState, event));
   setupPanelResize(panel, resizeHandle, panelState);
   setupPanelMoveReveal(panel, moveLeft, moveRight);
@@ -8083,10 +8083,11 @@ function clearPanelSelection(panelState) {
 // The settings popup's selection icon: a press on a verse selects it -- in
 // rows, on pages and in the prose -- or, turned off, does nothing at all (see
 // the clicks in buildVerseGroup and buildFlowContainer): no selection, no bar
-// of actions, the TSK views left on what they show -- a press on the text's
-// left or right third steps the panel instead, as its chevrons, which stay, do
-// (see pressTurnsPanel). A bookmark's ribbon, a note's icon, a highlight and
-// HEB/GRK's words keep their own clicks. Kept per panel, on unless turned off.
+// of actions, the TSK views left on what they show -- and, full screen only, a
+// press on the text's left or right third steps the panel instead, as its
+// chevrons do (see pressTurnsPanel). A bookmark's ribbon, a note's icon, a
+// highlight and HEB/GRK's words keep their own clicks. Kept per panel, on
+// unless turned off.
 // Full screen has a setting of its own instead, whatever the panel keeps: off
 // as it starts (see enterPanelFullscreen), the icon turning it on and off there
 // as anywhere, for as long as full screen lasts (see fullscreenVerseSelection).
@@ -9992,8 +9993,8 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 // (see verseRowCuts), and the rest of it goes on at the top of the next
 // column, or of the next page, without its number again.
 // The chevrons that step chapters (.chapter-jump) turn the page instead -- and,
-// verse selection off, so does a press on the page's left or right third (see
-// pressTurnsPanel), the chevrons staying; so do the arrow keys. A page is one
+// full screen with verse selection off, so does a press on the page's left or
+// right third (see pressTurnsPanel); so do the arrow keys. A page is one
 // column, or two side by side (pageMode 1 or 2) -- the right one going on from
 // where the left one ends. A page runs on from one chapter into the next; a
 // chapter's first verse shows the chapter's number in place of its own, in the

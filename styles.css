@@ -6790,9 +6790,9 @@ body * {
    that fit, so the panel never scrolls -- clipped, not just hidden, so
    nothing can scroll it from script either (a focused field, a
    scrollIntoView). The text box keeps its bottom padding: a page ends above
-   the strip the page-turn chevrons and the verse-actions bar float in. With
-   verse selection off the chevrons stay too, a press on the page's left or
-   right third turning it as well (see pressTurnsPanel in app.js). ---- */
+   the strip the page-turn chevrons and the verse-actions bar float in. Full
+   screen with verse selection off, a press on the page's left or right third
+   turns it as well (see pressTurnsPanel in app.js). ---- */
 .bible-panel.page-mode-active .panel-content {
   overflow: clip;
 }
