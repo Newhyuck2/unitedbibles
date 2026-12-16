@@ -14258,7 +14258,7 @@ function setPanelVerseLayout(panelState, layout) {
 // reading-mode/link-mode icons' old dedicated, count-gated header slots (see
 // the panel template) -- one small menu holding, a row each, top to bottom
 // with what each sets written beside it: the page option, the verse view
-// pair, the verse selection icon, the verse separation pair, the numbers and
+// pair, the verse separation pair, the verse selection icon, the numbers and
 // translation-name icons, the link icon and full screen. Mirrors the
 // translation-picker menu's own open/close mechanics (outside-pointerdown/
 // Escape-closes, temporarily lifting .panel-translation-controls' own

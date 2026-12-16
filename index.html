@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-130" />
+    <meta name="asset-version" content="20261001-131" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-130" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-131" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1525,23 +1525,6 @@
                       </button>
                     </div>
                   </div>
-                  <!-- Verse selection (see toggleVerseSelection in app.js), on
-                       by default; off, a press on a verse does nothing. The
-                       selection bar's individual-pick icon (.selection-mode-
-                       individual below) drawn with the popup's own line: three
-                       bars, rounded like the verse-separation icon's box, the
-                       top and bottom ones filled and the middle one left
-                       empty, one line's width (1.7) apart. -->
-                  <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Verse Selection</span>
-                    <button class="panel-verse-selection-toggle" type="button" role="menuitem" aria-label="Verse selection" aria-pressed="true">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <rect class="panel-verse-selection-fill" x="4" y="2.75" width="16" height="3.9" rx="1"></rect>
-                        <rect x="4" y="10.05" width="16" height="3.9" rx="1"></rect>
-                        <rect class="panel-verse-selection-fill" x="4" y="17.35" width="16" height="3.9" rx="1"></rect>
-                      </svg>
-                    </button>
-                  </div>
                   <!-- Verse division (see setVerseDivision in app.js), on by
                        default: a page cut into three equal parts by two lines
                        running wall to wall; or off, the text running on as
@@ -1563,6 +1546,23 @@
                         </svg>
                       </button>
                     </div>
+                  </div>
+                  <!-- Verse selection (see toggleVerseSelection in app.js), on
+                       by default; off, a press on a verse does nothing. The
+                       selection bar's individual-pick icon (.selection-mode-
+                       individual below) drawn with the popup's own line: three
+                       bars, rounded like the verse-separation icon's box, the
+                       top and bottom ones filled and the middle one left
+                       empty, one line's width (1.7) apart. -->
+                  <div class="panel-more-row" role="none">
+                    <span class="panel-more-label" aria-hidden="true">Verse Selection</span>
+                    <button class="panel-verse-selection-toggle" type="button" role="menuitem" aria-label="Verse selection" aria-pressed="true">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect class="panel-verse-selection-fill" x="4" y="2.75" width="16" height="3.9" rx="1"></rect>
+                        <rect x="4" y="10.05" width="16" height="3.9" rx="1"></rect>
+                        <rect class="panel-verse-selection-fill" x="4" y="17.35" width="16" height="3.9" rx="1"></rect>
+                      </svg>
+                    </button>
                   </div>
                   <!-- Chapter and verse numbers shown or hidden (see
                        toggleVerseNumbers in app.js), on by default: the
@@ -1823,6 +1823,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-130"></script>
+    <script type="module" src="./app.js?v=20261001-131"></script>
   </body>
 </html>
