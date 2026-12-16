@@ -10339,15 +10339,27 @@ function passageAfterChapter(book, chapter) {
 // through a version's name or the note icon under the number. The number
 // stands on the first line, and a bookmark's ribbon is cut with the row; a
 // note icon the cut comes above goes on with the rest of the verse, beside
-// its first lines there. Offsets from the row's top, in order, its top (0)
-// and its foot included. A version's lines are as tall as its line-height
+// its first lines there. Each cut is two offsets from the row's top: `at`,
+// where the rest goes on -- the top of a line (never of its first: nothing of
+// the row would be left over it), the row's own top or its foot -- and `end`,
+// where the column ending there stops showing the row: the foot of the line
+// before. That is `at` itself where the lines touch; between two versions, or
+// at the row's foot, it is the foot of the last line over the room there (see
+// .translation-line + .translation-line and .verse-group's padding), which
+// is shown neither at the column's foot nor at the next one's top. At the row's
+// top, `end` is 0: what is over it is the row before's. In order, the row's
+// top and foot included. A version's lines are as tall as its line-height
 // each (see .translation-text), so they are found from it rather than from
 // the glyphs.
 function verseRowCuts(row) {
   const box = row.getBoundingClientRect();
+  // What a cut never goes through, and where the lines start.
   const spans = [];
-  const add = (top, bottom) => {
-    if (bottom - top > 0.01) spans.push([top - box.top, bottom - box.top]);
+  const starts = [];
+  const add = (top, bottom, line = false) => {
+    if (bottom - top <= 0.01) return;
+    spans.push([top - box.top, bottom - box.top]);
+    if (line) starts.push(top - box.top);
   };
   for (const text of row.querySelectorAll(".translation-text")) {
     const rect = text.getBoundingClientRect();
@@ -10358,7 +10370,7 @@ function verseRowCuts(row) {
     const lineHeight = Number.parseFloat(style.lineHeight);
     const lines = lineHeight > 0 ? Math.max(1, Math.round((bottom - top) / lineHeight)) : 1;
     const step = (bottom - top) / lines;
-    for (let line = 0; line < lines; line += 1) add(top + line * step, top + (line + 1) * step);
+    for (let line = 0; line < lines; line += 1) add(top + line * step, top + (line + 1) * step, true);
   }
   // A row of word blocks wraps as a flex row does: each of its lines is the
   // blocks sharing a top.
@@ -10371,7 +10383,7 @@ function verseRowCuts(row) {
       if (line) line.bottom = Math.max(line.bottom, rect.bottom);
       else lines.push({ top: rect.top, bottom: rect.bottom });
     }
-    for (const line of lines) add(line.top, line.bottom);
+    for (const line of lines) add(line.top, line.bottom, true);
   }
   for (const label of row.querySelectorAll(".translation-label")) {
     const rect = label.getBoundingClientRect();
@@ -10379,11 +10391,22 @@ function verseRowCuts(row) {
   }
   const icon = row.querySelector(":scope > .verse-note-icon--below")?.getBoundingClientRect();
   if (icon) add(icon.top, icon.bottom);
+  const first = Math.min(...spans.map(([top]) => top));
   const marks = new Set([0, box.height]);
-  for (const [top, bottom] of spans) marks.add(top).add(bottom);
+  for (const y of starts) if (y > first + 0.5) marks.add(y);
   return [...marks]
     .filter((y) => y >= 0 && y <= box.height + 0.01 && !spans.some(([top, bottom]) => y > top + 0.5 && y < bottom - 0.5))
-    .sort((a, b) => a - b);
+    .sort((a, b) => a - b)
+    .map((at) => {
+      const above = spans.filter(([, bottom]) => bottom <= at + 0.5).map(([, bottom]) => bottom);
+      return { at, end: above.length ? Math.max(...above) : at };
+    });
+}
+
+// Where a column ending at the place `at` down a verse row (see verseRowCuts)
+// stops showing it: the foot of its line before.
+function rowCutEnd(row, at) {
+  return verseRowCuts(row).find((cut) => Math.abs(cut.at - at) < 0.5)?.end ?? at;
 }
 
 // What a verse row was laid out as when a place inside it was taken (see
@@ -10399,7 +10422,7 @@ function verseRowBasis(row) {
 function snapRowOffset(row, offset) {
   if (!(offset > 0)) return 0;
   const height = row.getBoundingClientRect().height;
-  return verseRowCuts(row).filter((cut) => cut <= offset + 0.5 && cut < height - 0.5).at(-1) ?? 0;
+  return verseRowCuts(row).filter((cut) => cut.at <= offset + 0.5 && cut.at < height - 0.5).at(-1)?.at ?? 0;
 }
 
 // How far into its first verse a page starts, once that verse's row is laid
@@ -10432,11 +10455,12 @@ function pagePiecePosition(layout, piece) {
 // into the column being filled, and on into the next column once it is full --
 // the row reaching past its foot cut after its last line that fits (see
 // verseRowCuts), the column ending there, and the rest of the row going on at
-// the top of the next column, or of the next page. Returns where the next page
-// starts once this one has no room left, or null while there's room. A piece
-// may end before its row does (`to`), the page set to end there (see
-// pageEnd). A line taller than the whole page still starts it, the page then
-// scrolling (see .page-overflowing).
+// the top of the next column, or of the next page. A row whose lines all fit,
+// only the room under them running past the foot, ends the column. Returns
+// where the next page starts once this one has no room left, or null while
+// there's room. A piece may end before its row does (`to`), the page set to
+// end there (see pageEnd). A line taller than the whole page still starts it,
+// the page then scrolling (see .page-overflowing).
 function placePageBatch(layout, batch) {
   let moving = batch;
   for (;;) {
@@ -10475,16 +10499,19 @@ function placePageBatch(layout, batch) {
       const last = placed.at(-1);
       if (last?.to != null) {
         const box = last.el.getBoundingClientRect();
-        if (last.to < box.height - 0.5) column.style.height = `${box.top + last.to - columnTop}px`;
+        if (last.to < box.height - 0.5) column.style.height = `${box.top + rowCutEnd(last.el, last.to) - columnTop}px`;
       }
       return null;
     }
     const piece = placed[at];
     const end = shownEnd(piece, rect);
-    const cuts = verseRowCuts(piece.el).filter((cut) => cut > piece.from + 0.5 && cut < end - 0.5);
-    let cut = cuts.filter((y) => rect.top + y <= foot + 0.5).at(-1);
+    const cuts = verseRowCuts(piece.el);
+    // All of it the page has room for, but for the room under its last line.
+    const whole = cuts.find((item) => Math.abs(item.at - end) < 0.5) ?? { at: end, end };
+    const inside = cuts.filter((item) => item.at > piece.from + 0.5 && item.at < end - 0.5);
+    let cut = rect.top + whole.end <= foot + 0.5 ? whole : inside.filter((item) => rect.top + item.end <= foot + 0.5).at(-1);
     if (cut == null && at === 0 && layout.index === 0) {
-      cut = cuts[0] ?? end;
+      cut = inside[0] ?? whole;
       layout.overflowing = true;
     }
     let left;
@@ -10492,12 +10519,12 @@ function placePageBatch(layout, batch) {
       // Not one more line of it fits: the row goes on whole.
       left = placed.splice(at);
     } else {
-      column.style.height = `${rect.top + cut - columnTop}px`;
+      column.style.height = `${rect.top + cut.end - columnTop}px`;
       left = placed.splice(at + 1);
-      if (cut < end - 0.5) {
+      if (cut.at < end - 0.5) {
         left.unshift({
           el: null, build: piece.build, chapter: piece.chapter, verse: piece.verse,
-          from: cut, to: piece.to, basis: verseRowBasis(piece.el),
+          from: cut.at, to: piece.to, basis: verseRowBasis(piece.el),
         });
       }
     }
@@ -10634,12 +10661,12 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
   let pieces = [];
   let chapter = Number.isFinite(end.chapter) ? end.chapter : manifest.books[book].chapters;
   let full = false;
-  // How far into the last verse measured the page ends, when it ends inside it.
+  // How far into the last verse measured the page ends, when it ends inside it,
+  // and how far down it its text then ends: the foot of the last line the page
+  // shows of it (see verseRowCuts).
   let endOffset = null;
-  const foot = () => {
-    const last = pieces.at(-1).el.getBoundingClientRect();
-    return endOffset != null ? last.top + endOffset : last.bottom;
-  };
+  let endShown = 0;
+  const foot = () => pieces.at(-1).el.getBoundingClientRect().top + endShown;
   while (!full) {
     const source = pageChapterSource(panelState, chapter);
     if (!source) return { pending: true };
@@ -10666,6 +10693,7 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
       if (!pieces.length) {
         const last = batch.at(-1);
         if (chapter === end.chapter && last.verse === end.verse && end.offset > 0) endOffset = snapRowOffset(last.el, end.offset);
+        endShown = endOffset != null ? rowCutEnd(last.el, endOffset) : verseRowCuts(last.el).at(-1).end;
       }
       pieces = [...batch, ...pieces];
       if (foot() - pieces[0].el.getBoundingClientRect().top > capacity + 0.5) {
@@ -10685,39 +10713,50 @@ function findPageTopBackward(panelState, content, enabled, metrics, columnCount)
     return { piece, top: rect.top - columnTop, bottom: rect.bottom - columnTop, cuts: null };
   });
   // The places a column can start at in a row (see verseRowCuts), from the
-  // column's top.
-  const cutsOf = (row) => {
-    row.cuts ??= verseRowCuts(row.piece.el).map((cut) => row.top + cut);
+  // column's top, each with where the column before it then stops showing the
+  // text: the foot of the line before -- at the row's top, of the row before's
+  // last line.
+  const cutsOf = (index) => {
+    const row = rows[index];
+    row.cuts ??= verseRowCuts(row.piece.el).map((cut) => ({
+      at: row.top + cut.at,
+      end: cut.at > 0.5 || index === 0 ? row.top + cut.end : cutsOf(index - 1).at(-1).end,
+    }));
     return row.cuts;
   };
   const first = rows[0].top;
-  let columnEnd = foot() - columnTop;
+  // Where the column being filled stops -- the next one, or the page after,
+  // going on from there -- and where its text ends, over that.
+  let stop = endOffset != null ? rows.at(-1).top + endOffset : rows.at(-1).bottom;
+  let columnFoot = foot() - columnTop;
   let top = first;
   for (let filled = 0; filled < columnCount; filled += 1) {
-    const want = columnEnd - metrics.limit;
+    const want = columnFoot - metrics.limit;
     // All that's left fits this column.
     if (want <= first + 0.5) {
       top = first;
       break;
     }
     let start = null;
-    for (const row of rows) {
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
       if (row.bottom < want - 0.5) continue;
-      if (row.top >= columnEnd - 0.5) break;
-      start = cutsOf(row).find((y) => y >= want - 0.5 && y < columnEnd - 0.5) ?? null;
+      if (row.top >= stop - 0.5) break;
+      start = cutsOf(index).find((cut) => cut.at >= want - 0.5 && cut.at < stop - 0.5) ?? null;
       if (start != null) break;
     }
     // Not one line fits a column here: the line right before where the column
-    // ends takes a column by itself (the page then scrolls, see placePageBatch).
+    // stops takes a column by itself (the page then scrolls, see placePageBatch).
     if (start == null) {
       for (let index = rows.length - 1; index >= 0 && start == null; index -= 1) {
-        if (rows[index].top >= columnEnd - 0.5) continue;
-        start = cutsOf(rows[index]).filter((y) => y < columnEnd - 0.5).at(-1) ?? null;
+        if (rows[index].top >= stop - 0.5) continue;
+        start = cutsOf(index).filter((cut) => cut.at < stop - 0.5).at(-1) ?? null;
       }
-      start ??= first;
+      start ??= { at: first, end: first };
     }
-    top = start;
-    columnEnd = start;
+    top = start.at;
+    stop = start.at;
+    columnFoot = start.end;
   }
   // The verse the page starts in, and how far into it.
   const row = rows.find((item) => top < item.bottom - 0.5) ?? rows.at(-1);

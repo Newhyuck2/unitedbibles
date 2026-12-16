@@ -52,17 +52,26 @@
   --verse-number-size: calc(var(--verse-font-size) - 3px);
   --verse-number-width: calc(var(--verse-number-size) * 20 / 11);
   /* A verse row's lines of text: 1.75 of the text's size apart, 24.5px at the
-     default 14px, on a computer and a phone alike -- every line of a verse's
-     text stands this far from the next, whichever verse or version it belongs
-     to (see .verse-group .translation-text). A verse's number, its versions'
-     names and a page's chapter number stand in the middle of its first line
-     (see .verse-number, .verse-group .translation-label and
+     default 14px, on a computer and a phone alike -- the lines of a version's
+     text in a verse (see .verse-group .translation-text). A verse's number,
+     its versions' names and a page's chapter number stand in the middle of its
+     first line (see .verse-number, .verse-group .translation-label and
      .verse-number--chapter), however tall that line is. */
   --verse-line-height: 1.75;
   --verse-line: calc(var(--verse-font-size) * var(--verse-line-height));
   /* A verse number's top: its own line (1.3 of its size, see .verse-number)
-     centred on the text's first line -- 5.1px at the default text size. */
+     centred on the text's first line -- 5.1px at the default text size, under
+     the room over the text (--verse-room-top). */
   --verse-number-top: calc((var(--verse-line) - var(--verse-number-size) * 1.3) / 2);
+  /* The room a verse row keeps over its text -- its divider drawn in the top
+     pixel of it (see .verse-group's box-shadow) -- and under it, and the room
+     between two of its versions: a verse's last line and the next verse's
+     first stand a line and 8px apart, a version's last line and the next
+     version's first a line and 3px, wider than a version's own lines (see
+     .verse-group's padding and .translation-line + .translation-line). */
+  --verse-room-top: 4px;
+  --verse-room-bottom: 4px;
+  --verse-version-gap: 3px;
   --toolbar-icon-gap: 4px;
   /* The gap between the controls of a Strong's nav row (the dialog's
      .strongs-nav, a panel's .panel-strongs-selectors) -- e.g. the
@@ -1249,9 +1258,10 @@ input:focus {
 .verse-group {
   position: relative;
   padding: 19px 0 20px 44px;
-  /* The divider over a verse is drawn in the top pixel of its first line,
-     taking no room of its own, so lines keep the same pitch from one verse
-     to the next (see the row's padding further down). */
+  /* The divider over a verse is drawn in the top pixel of the room over its
+     text (--verse-room-top, see the row's padding further down), so a row is
+     laid out the same with it or without it (a column's first row, see
+     .verse-group:first-child). */
   box-shadow: inset 0 1px 0 var(--hairline);
   scroll-margin-top: 12px;
   /* Clearance above the floating copy/cancel buttons when a tapped verse
@@ -4463,10 +4473,10 @@ mark {
   gap: 6px;
 }
 
-/* A verse's versions follow one another a line apart, as a version's own
-   lines do (see .verse-group's padding further down). */
+/* A verse's versions stand a little further apart than a version's own lines:
+   a version's last line and the next one's first a line and 3px. */
 .translation-line + .translation-line {
-  margin-top: 0;
+  margin-top: var(--verse-version-gap);
 }
 
 .translation-label {
@@ -4750,8 +4760,9 @@ body * {
    edge sits on the verse's divider line (top:0 -- the divider is drawn in
    the row's top pixel, see .verse-group's box-shadow), while the digits
    inside stay put at the exact same spot they render at unbookmarked: the
-   middle of the text's first line, --verse-number-top down, the top a
-   *later* .verse-number rule (further down this file) gives every number.
+   middle of the text's first line, --verse-number-top under that line's
+   top (--verse-room-top down), the top a *later* .verse-number rule
+   (further down this file) gives every number.
    box-sizing:border-box + that padding-top is what reconciles the two, so
    the digits stay where they are however tall the box below them is. Font
    size/weight are left untouched -- same digits, just recolored to read
@@ -4771,18 +4782,19 @@ body * {
      from it. */
   left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
   width: min(calc(var(--verse-number-width) * 1.2), calc(var(--verse-number-width) + 6px));
-  /* Down from the divider as far as the ribbon reaches -- 28.8px at the
+  /* Down from the divider as far as the ribbon reaches -- 32.8px at the
      default text size: the digits' line (1.3 times their size, see
      .verse-number) where it stands, then 9.4px more, the notch's 6.4 of it,
      growing with the number's size. Short enough for a note's icon under it
      (see finalizeVerseNoteIconPlacement in app.js) to end over the next
      verse's divider on a verse of two lines. Or only to the row's foot: a
-     one-line verse's row is a line high (see .verse-group's padding), and the
-     ribbon never runs on into the verse under it. */
+     one-line verse's row is a line and its room over and under it high (see
+     .verse-group's padding), and the ribbon never runs on into the verse
+     under it. */
   bottom: 0;
   height: auto;
-  max-height: calc(var(--verse-number-top) + var(--verse-number-size) * 1.6467 + 5.587px);
-  padding-top: var(--verse-number-top);
+  max-height: calc(var(--verse-room-top) + var(--verse-number-top) + var(--verse-number-size) * 1.6467 + 5.587px);
+  padding-top: calc(var(--verse-room-top) + var(--verse-number-top));
   background: var(--accent);
   color: white;
   /* The notch in its foot: 6.4px deep at the default text size, growing with
@@ -4792,7 +4804,7 @@ body * {
     0% 0%,
     100% 0%,
     100% 100%,
-    50% max(calc(100% - var(--verse-number-size) * 0.3467 - 2.587px), calc(var(--verse-number-top) + var(--verse-number-size) * 1.3)),
+    50% max(calc(100% - var(--verse-number-size) * 0.3467 - 2.587px), calc(var(--verse-room-top) + var(--verse-number-top) + var(--verse-number-size) * 1.3)),
     0% 100%
   );
 }
@@ -6997,13 +7009,13 @@ body * {
    4px. They stand in the middle of the text's first line, as far over its
    capitals as under its baseline (standing on the baseline, bigger than the
    text, they rose above it): the cell is set as that line is -- the same
-   top (the row's own, see .verse-group), the text's size, weight and
-   line-height (--verse-line-height, see .verse-group .translation-text) -- so
-   its baseline is the text's, and the digits (.verse-number-chapter-digits)
-   go down from it by the difference in size times 0.35, half a capital's or a
-   digit's height. */
+   top (under the row's room over its text, see --verse-room-top), the text's
+   size, weight and line-height (--verse-line-height, see .verse-group
+   .translation-text) -- so its baseline is the text's, and the digits
+   (.verse-number-chapter-digits) go down from it by the difference in size
+   times 0.35, half a capital's or a digit's height. */
 .verse-number.verse-number--chapter {
-  top: 0;
+  top: var(--verse-room-top);
   left: max(0px, calc(3px - var(--verse-number-width) * 0.1));
   box-sizing: border-box;
   width: auto;
@@ -7036,14 +7048,14 @@ body * {
 /* Bookmarked, its ribbon reaches a px past its digits on either side once
    they are wider than the ribbon -- still 4px short of the version names --
    its flat top on the row's divider as every ribbon's is, and its digits
-   still on the text's first line, which starts there too. Its notch keeps a
-   px under the digits, bigger than a verse number's: their middle on the
-   middle of that line (half of --verse-line), their foot 0.42 of their size
-   under it -- shallower than a verse number's ribbon on a verse of one line,
-   which has no more room. */
+   still on the text's first line, which starts the room over the text
+   (--verse-room-top) under it. Its notch keeps a px under the digits, bigger
+   than a verse number's: their middle on the middle of that line (half of
+   --verse-line), their foot 0.42 of their size under it -- shallower than a
+   verse number's ribbon on a verse of one line, which has no more room. */
 .verse-number.verse-number--chapter.verse-number--bookmarked {
   top: 0;
-  padding-top: 0;
+  padding-top: var(--verse-room-top);
   padding-right: 1px;
   padding-left: 1px;
   color: white;
@@ -7051,7 +7063,7 @@ body * {
     0% 0%,
     100% 0%,
     100% 100%,
-    50% max(calc(100% - var(--verse-number-size) * 0.3467 - 2.587px), calc(var(--verse-line) / 2 + var(--chapter-digits-size) * 0.42 + 1px)),
+    50% max(calc(100% - var(--verse-number-size) * 0.3467 - 2.587px), calc(var(--verse-room-top) + var(--verse-line) / 2 + var(--chapter-digits-size) * 0.42 + 1px)),
     0% 100%
   );
 }
@@ -8134,21 +8146,21 @@ body * {
   z-index: 5;
 }
 
-/* Lines keep one pitch all down the text: a verse's first line starts right
-   under the line before it, its divider drawn in that line's top pixel (see
-   the box-shadow on .verse-group), and its last line ends right over the next
-   verse's -- the room over and under the text there (3px and 4px, the divider
-   a pixel of its own between) taken down by the same 4px each. */
+/* A verse's text has room over it and under it (--verse-room-top and
+   --verse-room-bottom, 4px each), its divider drawn in the top pixel of the
+   room over it (see the box-shadow on .verse-group): a verse's last line and
+   the next verse's first stand a line and 8px apart, further than a version's
+   own lines. */
 .verse-group {
-  padding-top: 0;
-  padding-bottom: 0;
+  padding-top: var(--verse-room-top);
+  padding-bottom: var(--verse-room-bottom);
   border-radius: 0;
 }
 
-/* The rows' lines stand --verse-line-height apart, on a computer and a phone
-   alike (the text elsewhere -- a TSK verse's lines, a note's popup -- keeps
-   its own). A line of text is a line high even when it is the verse's only
-   one, or empty, a verse the version leaves out. */
+/* A version's lines in a verse stand --verse-line-height apart, on a computer
+   and a phone alike (the text elsewhere -- a TSK verse's lines, a note's
+   popup -- keeps its own). A line of text is a line high even when it is the
+   verse's only one, or empty, a verse the version leaves out. */
 .verse-group .translation-text {
   min-height: calc(var(--verse-line-height) * 1em);
   min-height: 1lh;
@@ -8173,8 +8185,9 @@ body * {
 }
 
 .verse-number {
-  /* Centered on the text's first line (see --verse-number-top). */
-  top: var(--verse-number-top);
+  /* Centered on the text's first line (see --verse-number-top), under the
+     room over the text. */
+  top: calc(var(--verse-room-top) + var(--verse-number-top));
   border-radius: 0;
 }
 
