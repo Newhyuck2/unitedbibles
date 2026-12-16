@@ -3442,7 +3442,8 @@ mark {
 
 /* The Light / Dark row (see applyTheme in app.js): a sun and a moon in a pill
    like the rows above, each drawn in a colour of its own, picked to read on
-   either theme's surface -- hollow, the one picked filled in with its colour. */
+   either theme's surface -- hollow, the one picked filled in with its colour
+   and set on the light green, as the Panel View row's pick is. */
 .theme-control {
   display: flex;
   flex: 0 0 auto;
@@ -3467,6 +3468,10 @@ mark {
 
 .theme-control button:hover:not(.selected) {
   background: var(--hover-bg);
+}
+
+.theme-control button.selected {
+  background: var(--accent-soft);
 }
 
 .theme-control .theme-light {
@@ -6281,14 +6286,16 @@ body * {
   opacity: 0.28;
 }
 
-/* Drawn the ⋮ button's own size (see .panel-options-dialog). */
+/* Per explicit request drawn larger than the popup's other icons (the ⋮
+   button's size, see .panel-options-dialog): as a panel's settings popup
+   draws its picks (see .panel-more-pill svg). */
 .panel-count-control svg {
   display: block;
-  width: 15px;
-  height: 15px;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.7;
 }
 
 /* The fit-count selector (see setDesktopPanelMode/panelFitCount) -- same

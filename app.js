@@ -4802,7 +4802,7 @@ function panelIndexAtViewportStart() {
 // isDisabled(item) marks options that are shown but can't be picked (faded, not
 // clickable, skipped by the arrow keys) -- re-asked every time the list is
 // rendered, so it can depend on the window's size at the moment it opens.
-function setupCombobox({ input, menu, items, selectedValue, matches, onSelect, selectOnFocus = true, isDisabled = () => false }) {
+function setupCombobox({ input, menu, items, selectedValue, matches, onSelect, selectOnFocus = true, isDisabled = () => false, closeOnRepress = false }) {
   let allItems = items;
   let selected = selectedValue;
   let filtered = [];
@@ -5095,10 +5095,24 @@ function setupCombobox({ input, menu, items, selectedValue, matches, onSelect, s
 
   let menuPointerActive = false;
 
+  // closeOnRepress (a list picked from only, never typed in -- the panel
+  // count's): the box pressed again with its list open closes the list.
+  // Whether the list was open is taken as the press starts, before the
+  // focus that the press brings opens it.
+  let pressFoundOpen = false;
+  function closeAndRestore() {
+    close();
+    const item = selectedItem();
+    input.value = item?.label ?? "";
+    updateBookDisplay(item);
+  }
+
   input.addEventListener("pointerdown", (event) => {
+    pressFoundOpen = !menu.hidden;
     if (event.pointerType !== "touch" || !mobileLayout.matches) return;
     event.preventDefault();
     if (menu.hidden) open(true);
+    else if (closeOnRepress) closeAndRestore();
     input.blur();
   });
   input.addEventListener("focus", () => {
@@ -5111,6 +5125,11 @@ function setupCombobox({ input, menu, items, selectedValue, matches, onSelect, s
     if (selectOnFocus) input.select();
   });
   input.addEventListener("click", () => {
+    if (closeOnRepress && pressFoundOpen) {
+      pressFoundOpen = false;
+      closeAndRestore();
+      return;
+    }
     if (menu.hidden) open();
   });
   input.addEventListener("input", () => {
@@ -18354,6 +18373,7 @@ async function init() {
         else setTouchPanelCount(2);
       },
       selectOnFocus: false,
+      closeOnRepress: true,
     });
     for (const panel of state.panels) createPanelElement(panel);
     if (desktopLikePanels()) applyDesktopPanelWidths();
