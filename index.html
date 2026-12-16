@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-134" />
+    <meta name="asset-version" content="20261001-135" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-134" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-135" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -381,15 +381,22 @@
                 <div class="translation-list-scrollbar-thumb"></div>
               </div>
             </div>
-            <!-- Verse division (see setCopyReadingModeOn in app.js), the
-                 panel popup's own icon: lit by default, the copy laid out
-                 verse by verse; off, it is copied as running prose, with
-                 or without its numbers. -->
-            <div class="panel-reading-mode-control copy-reading-mode-control" role="group" aria-label="Verse division">
-              <button class="panel-reading-mode-toggle selected" id="copy-reading-mode-toggle" type="button" aria-label="Verse division" aria-pressed="true">
+            <!-- Verse separation (see setCopyReadingModeOn in app.js),
+                 picked one of two as in the panel's settings popup (its
+                 Verse Separation row, the same icons): verses separated, the
+                 copy laid out verse by verse or version by version; or
+                 prose, the copy running on, with or without its numbers. -->
+            <div class="copy-reading-mode-control panel-more-pill" role="group" aria-label="Verse separation">
+              <button class="copy-division-on selected" id="copy-division-on" type="button" aria-label="Verses separated" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <rect x="4" y="3" width="16" height="18" rx="2"></rect>
                   <path d="M4 9h16M4 15h16"></path>
+                </svg>
+              </button>
+              <button class="copy-division-off" id="copy-division-off" type="button" aria-label="Prose" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="3" width="16" height="18" rx="2"></rect>
+                  <path d="M7.5 7.5h9M7.5 12h9M7.5 16.5h9"></path>
                 </svg>
               </button>
             </div>
@@ -1830,6 +1837,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-134"></script>
+    <script type="module" src="./app.js?v=20261001-135"></script>
   </body>
 </html>

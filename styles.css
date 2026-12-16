@@ -6663,13 +6663,14 @@ body * {
 /* The settings picked one of a few: the page option (scrolling, or pages of
    one or two columns -- see setPageMode in app.js), the verse view (a
    verse's versions one under another or side by side -- see
-   setPanelVerseLayout) and verse separation (see setVerseDivision). Per
-   explicit request the pick matches .panel-count-control's own segmented-pill
-   container (a bordered pill of borderless buttons, selected = accent-soft
-   fill/accent ink, not the individually-32x32-boxed look of the popup's
-   on/off icons), but each icon's own drawn size/stroke matches
-   .panel-reading-mode-toggle svg's below exactly, the same 32px height as
-   those icons. */
+   setPanelVerseLayout) and verse separation (see setVerseDivision) -- the
+   last also the copy window's, with the same icons (see
+   .copy-reading-mode-control). Per explicit request the pick matches
+   .panel-count-control's own segmented-pill container (a bordered pill of
+   borderless buttons, selected = accent-soft fill/accent ink, not the
+   individually-32x32-boxed look of the popup's on/off icons), but each icon's
+   own drawn size/stroke matches .panel-verse-selection-toggle svg's below
+   exactly, the same 32px height as those icons. */
 .panel-more-pill {
   display: flex;
   align-items: center;
@@ -6728,9 +6729,8 @@ body * {
    disabled treatment; only the .selected (verse-selection-on/numbers-shown/
    translation-names-shown/link-mode-on/full-screen) state departs from it,
    borrowing the picker-toggle's own open-state border/fill. Shared by this
-   popup's on/off icons and the copy dialog's verse-division toggle -- per
-   explicit request, each must be exactly this size. */
-.panel-reading-mode-toggle,
+   popup's on/off icons -- per explicit request, each must be exactly this
+   size. */
 .panel-verse-selection-toggle,
 .panel-numbering-toggle,
 .panel-link-mode-toggle,
@@ -6747,7 +6747,6 @@ body * {
   color: var(--muted);
 }
 
-.panel-reading-mode-toggle:hover,
 .panel-verse-selection-toggle:hover,
 .panel-numbering-toggle:hover,
 .panel-link-mode-toggle:hover,
@@ -6757,7 +6756,6 @@ body * {
   background: var(--hover-bg);
 }
 
-.panel-reading-mode-toggle svg,
 .panel-verse-selection-toggle svg,
 .panel-numbering-toggle svg,
 .panel-link-mode-toggle svg,
@@ -6771,8 +6769,6 @@ body * {
   stroke-width: 1.7;
 }
 
-.panel-reading-mode-toggle.selected,
-.panel-reading-mode-toggle.selected:hover,
 .panel-verse-selection-toggle.selected,
 .panel-verse-selection-toggle.selected:hover,
 .panel-numbering-toggle.selected,
@@ -6829,7 +6825,6 @@ body * {
   box-shadow: none;
 }
 
-.panel-reading-mode-toggle:disabled,
 .panel-verse-selection-toggle:disabled,
 .panel-link-mode-toggle:disabled,
 .panel-translation-name-toggle:disabled {
@@ -8058,11 +8053,12 @@ body * {
   width: 100%;
 }
 
-/* .translation-picker/.translation-list carry order: 0/1 from their shared
-   flex-header styling (see .panel-translation-controls .panel-reading-
-   mode-control above for the same fix) -- without order: 2 here, this
-   would land between the plus button and the chip list instead of at the
-   row's true right edge, past the flex: 1 chip list. */
+/* The copy window's verse separation pick (see setCopyReadingModeOn in
+   app.js), drawn as .panel-more-pill, the settings popup's picks.
+   .translation-picker/.translation-list carry order: 0/1 from their shared
+   flex-header styling -- without order: 2 here, this would land between the
+   plus button and the chip list instead of at the row's true right edge,
+   past the flex: 1 chip list. */
 .copy-reading-mode-control {
   display: flex;
   flex: 0 0 auto;
@@ -9172,8 +9168,8 @@ body * {
    app.js) -- same 26px box as the color circle beside them, but a
    rounded square rather than a circle so they read as controls, not color
    picks, and borderless like it (a plain hover/selected fill
-   instead -- see below) rather than the bordered .panel-reading-mode-toggle
-   look they used to share. line-height: 1 keeps the glyph's own line box
+   instead -- see below) rather than the bordered look of the settings
+   popup's on/off icons (.panel-verse-selection-toggle) they used to share. line-height: 1 keeps the glyph's own line box
    from adding invisible height around it that place-items: center would
    otherwise center *that* box, not the visible letter, within -- and the
    small padding-bottom corrects for this serif capital's own ink sitting
@@ -9189,8 +9185,8 @@ body * {
   border: 0;
   border-radius: 6px;
   background: var(--surface-strong);
-  /* Same base color as .panel-reading-mode-toggle's own glyph (see its own
-     shared rule) -- .selected below already matches its own .selected
+  /* Same base color as the settings popup's on/off icons' own glyph (see
+     .panel-verse-selection-toggle's shared rule) -- .selected below already matches its own .selected
      color (var(--accent)), so this makes the resting state consistent
      with it too. */
   color: var(--muted);

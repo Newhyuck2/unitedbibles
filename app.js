@@ -531,7 +531,8 @@ const copyTranslationPickerToggle = document.querySelector("#copy-translation-pi
 const copyTranslationPickerMenu = document.querySelector("#copy-translation-picker-menu");
 const copyStatus = document.querySelector("#copy-status");
 const copyOrderOptions = copyDialog.querySelectorAll(".copy-order-option[data-copy-order]");
-const copyReadingModeToggle = document.querySelector("#copy-reading-mode-toggle");
+const copyDivisionOn = document.querySelector("#copy-division-on");
+const copyDivisionOff = document.querySelector("#copy-division-off");
 const copyOrderLegendEl = document.querySelector("#copy-order-legend");
 const copyOrderGroupEl = document.querySelector("#copy-order-group");
 const copyNumberingGroupEl = document.querySelector("#copy-numbering-group");
@@ -11586,8 +11587,8 @@ async function openCopyDialog(panelState) {
   copyPanelState = panelState;
   copyStatus.textContent = "";
   // Verses picked in the prose (verse division off) are copied as prose to
-  // begin with: the window's verse-division icon starts off there, and lit for
-  // verses picked in rows.
+  // begin with: the window's verse separation pick starts on prose there, and
+  // on verses separated for verses picked in rows.
   setCopyReadingModeOn(isFlowing(panelState));
   // Offer the translations currently shown in this panel, in their reading
   // order -- HEB, GRK and LXX among them, copied as just the verse's original
@@ -18392,24 +18393,28 @@ for (const option of copyNumberingOptions) {
   option.addEventListener("click", () => setCopyReadingNumbering(option.dataset.copyNumbering));
 }
 
-// Reading mode for the copy: the passage as continuous prose. Its icon is the
-// panel popup's separated-verses pick, lit while verse division is on -- reading
-// mode off, the default, except for verses picked in the prose, which open it
-// on (see openCopyDialog). Turning reading mode on (the icon going off) swaps
-// the "Order" fieldset's own verse/version buttons for text-only/text-with-
-// numbers ones (see copySelectedVerses' matching branch) -- continuous prose
-// has no verse-by-verse interleaving to choose, so there's nothing left for
-// that fieldset to offer but numbering.
+// Reading mode for the copy: the passage as continuous prose. Picked one of
+// two, as the panel's settings popup picks its verse separation (the same two
+// icons): verses separated -- reading mode off, the default, except for
+// verses picked in the prose, which open it on prose (see openCopyDialog) --
+// or prose. The pick lit, pressed again, changes nothing. Prose (reading mode
+// on) swaps the "Order" fieldset's own verse/version buttons for text-only/
+// text-with-numbers ones (see copySelectedVerses' matching branch) --
+// continuous prose has no verse-by-verse interleaving to choose, so there's
+// nothing left for that fieldset to offer but numbering.
 function setCopyReadingModeOn(on) {
   copyReadingModeOn = on;
-  copyReadingModeToggle.classList.toggle("selected", !on);
-  copyReadingModeToggle.setAttribute("aria-pressed", String(!on));
+  copyDivisionOn.classList.toggle("selected", !on);
+  copyDivisionOn.setAttribute("aria-pressed", String(!on));
+  copyDivisionOff.classList.toggle("selected", on);
+  copyDivisionOff.setAttribute("aria-pressed", String(on));
   copyOrderGroupEl.hidden = on;
   copyNumberingGroupEl.hidden = !on;
   copyOrderLegendEl.textContent = on ? "Numbering" : "Order";
 }
 
-copyReadingModeToggle.addEventListener("click", () => setCopyReadingModeOn(!copyReadingModeOn));
+copyDivisionOn.addEventListener("click", () => setCopyReadingModeOn(false));
+copyDivisionOff.addEventListener("click", () => setCopyReadingModeOn(true));
 copyDialog.addEventListener("click", (event) => {
   if (event.target === copyDialog) closeCopyDialog();
 });
