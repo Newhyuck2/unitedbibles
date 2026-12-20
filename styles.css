@@ -41,14 +41,14 @@
   /* Delete actions: a trash icon's hover, and the check that confirms it (see
      .delete-confirm). */
   --danger: #b23b3b;
-  --verse-font-size: 14px;
-  /* A verse row's number follows the text size (see applyFontSize in app.js):
-     3px under it, the 11px it always was at the default 14px -- the size the
-     font-size control shows. Its column, 20px wide at that size, widens with
-     it (a bookmark's ribbon, the note icon under the number and the text after
-     it all go by this width), so a three-digit number still fits it. */
-  --verse-number-size: calc(var(--verse-font-size) - 3px);
-  --verse-number-width: calc(var(--verse-number-size) * 20 / 11);
+  /* The Bible text's size: the page's own -- what every window, a panel's STR
+     and TSK panes among them, shows it at -- and a panel's own, which its
+     settings popup's Font Size row sets on the panel (see applyPanelFontSize
+     in app.js) and its verse numbers, its versions' names and its verses go
+     by. The sizes going by it are worked out where it is set (see the rule
+     after this one). */
+  --page-font-size: 14px;
+  --verse-font-size: var(--page-font-size);
   /* A verse row's lines of text: 1.5 of the text's size apart, 21px at the
      default 14px, on a computer and a phone alike -- the lines of a version's
      text in a verse (see .verse-group .translation-text); from version to
@@ -58,11 +58,6 @@
      .translation-label and .verse-number--chapter), however tall that line
      is. */
   --verse-line-height: 1.5;
-  --verse-line: calc(var(--verse-font-size) * var(--verse-line-height));
-  /* A verse number's top: its own line (1.3 of its size, see .verse-number)
-     centred on the text's first line -- 3.35px at the default text size, under
-     the room over the text (--verse-room-top). */
-  --verse-number-top: calc((var(--verse-line) - var(--verse-number-size) * 1.3) / 2);
   /* The room a verse row keeps over its text -- its divider drawn in the top
      pixel of it (see .verse-group's box-shadow) -- and under it, and the room
      between two of its versions: a verse's last line and the next verse's
@@ -82,6 +77,28 @@
   font-family:
     Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", Inter, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* The sizes that go by the text's (--verse-font-size above), worked out
+   wherever it is set -- the page, a panel at its own size, a panel's STR or
+   TSK pane back at the page's (see .study-tool-pane) -- since a variable
+   worked out from another holds what that one was where it was worked out. */
+:root,
+.bible-panel,
+.study-tool-pane {
+  /* A verse row's number follows the text size: 3px under it, the 11px it
+     always was at the default 14px -- the size the font-size control shows.
+     Its column, 20px wide at that size, widens with it (a bookmark's ribbon,
+     the note icon under the number and the text after it all go by this
+     width), so a three-digit number still fits it. */
+  --verse-number-size: calc(var(--verse-font-size) - 3px);
+  --verse-number-width: calc(var(--verse-number-size) * 20 / 11);
+  /* A line of a verse row's text (see --verse-line-height above). */
+  --verse-line: calc(var(--verse-font-size) * var(--verse-line-height));
+  /* A verse number's top: its own line (1.3 of its size, see .verse-number)
+     centred on the text's first line -- 3.35px at the default text size, under
+     the room over the text (--verse-room-top). */
+  --verse-number-top: calc((var(--verse-line) - var(--verse-number-size) * 1.3) / 2);
 }
 
 /* Dark theme: redefines the same tokens :root sets above, so every rule
@@ -3375,71 +3392,6 @@ mark {
   fill: currentColor;
 }
 
-/* The Font Size row: the text a size smaller or larger, the size between --
-   a pill 32px high like the Panel View row's, its - and + drawn at the ⋮
-   button's size. */
-.font-size-control {
-  display: flex;
-  flex: 0 0 auto;
-  height: 32px;
-  align-items: center;
-  padding: 1px 3px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-strong);
-}
-
-.font-size-control button {
-  display: grid;
-  width: 29px;
-  height: 28px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink);
-}
-
-.font-size-control button svg {
-  display: block;
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 2;
-}
-
-.font-size-control button:hover:not(:disabled) {
-  background: var(--hover-bg);
-}
-
-.font-size-control button:disabled {
-  cursor: default;
-  opacity: 0.28;
-}
-
-/* readonly <input>, not editable -- purely a readout between the -/+
-   buttons; these reset its own default text-input chrome away so it reads
-   as plain text, not a text field, and pointer-events/caret-color keep it
-   from taking focus or showing a blinking caret when clicked. */
-#font-size-value {
-  display: block;
-  width: 17px;
-  min-width: 17px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-  pointer-events: none;
-  caret-color: transparent;
-}
-
 /* The Light / Dark row (see applyTheme in app.js): a sun and a moon in a pill
    like the rows above, each drawn in a colour of its own, picked to read on
    either theme's surface -- hollow, the one picked filled in with its colour
@@ -4943,6 +4895,14 @@ body * {
 
 .translation-line {
   grid-template-columns: 42px minmax(0, 1fr);
+}
+
+/* A panel's verse rows: the names' column widens and narrows with its
+   names, which grow and shrink with the panel's text (see .verse-group
+   .translation-label) -- 42px at the page's own 14px -- so a name stays on
+   one line as it did, 개역개정 among them, whatever the panel's size. */
+.verse-group .translation-line {
+  grid-template-columns: calc(var(--verse-font-size) * 3) minmax(0, 1fr);
 }
 
 /* Set on .translation-line whenever this panel's own translation-name
@@ -6632,6 +6592,73 @@ body * {
   opacity: 0.28;
 }
 
+/* The settings popup's Font Size row (see changePanelFontSize in app.js):
+   the panel's text a size smaller or larger, the size between -- a pill as
+   high as the popup's picks (see .panel-more-pill), its - and + in the
+   page's ink and drawn at the ⋮ button's size, just as the row was when it
+   stood in the ⋮ popup (per explicit request, the look unchanged). */
+.font-size-control {
+  display: flex;
+  flex: 0 0 auto;
+  height: 32px;
+  align-items: center;
+  padding: 1px 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+
+.font-size-control button {
+  display: grid;
+  width: 29px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.font-size-control button svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.font-size-control button:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+
+.font-size-control button:disabled {
+  cursor: default;
+  opacity: 0.28;
+}
+
+/* readonly <input>, not editable -- purely a readout between the -/+
+   buttons; these reset its own default text-input chrome away so it reads
+   as plain text, not a text field, and pointer-events/caret-color keep it
+   from taking focus or showing a blinking caret when clicked. */
+.font-size-value {
+  display: block;
+  width: 17px;
+  min-width: 17px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  caret-color: transparent;
+}
+
 /* Sized and bordered to match .translation-picker-toggle (the add-version
    "+" button) exactly -- same 32x32 box, border, radius and white/hover/
    disabled treatment; only the .selected (verse-selection-on/numbers-shown/
@@ -6973,8 +7000,11 @@ body * {
    as its chips wrap left that number stale; the pane then ran past its box,
    and anything that scrolled the box -- a linked panel's scroll position
    copied onto it, keyboard focus, a selection drag -- slid the pane up under
-   the header, cutting off its first rows.) */
+   the header, cutting off its first rows.) Its text is at the page's own size,
+   as the dialog's is, whatever size the panel's own text is at (per explicit
+   request; see applyPanelFontSize in app.js). */
 .study-tool-pane {
+  --verse-font-size: var(--page-font-size);
   min-height: 0;
   /* clip, not just hidden (which stays as the fallback where clip isn't
      known): hidden still makes the pane a scroll container, one that a focus,
@@ -8044,9 +8074,19 @@ body * {
 }
 
 /* A version's name stands in the middle of its text's first line (its own
-   line 1.4 of its 9px, see .translation-label). */
+   line 1.4 of its size, see .translation-label). */
 .verse-group .translation-label {
   margin-top: calc((var(--verse-line) - 1.4em) / 2);
+}
+
+/* A panel's version names -- beside its verses, and over its columns of
+   versions side by side (see .panel-column-header) -- grow and shrink with
+   its text, as its verse numbers do (per explicit request; see
+   applyPanelFontSize in app.js): the 9px they always were at the page's own
+   14px. (A TSK view's names, at the page's own size, keep their 9px.) */
+.verse-group .translation-label,
+.panel-column-header .translation-label {
+  font-size: calc(var(--verse-font-size) * 9 / 14);
 }
 
 /* HEB/GRK has no lines of text but rows of word blocks, each block's first

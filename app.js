@@ -511,9 +511,6 @@ const searchMeta = document.querySelector("#search-meta");
 const searchTranslationControls = document.querySelector("#search-translation-controls");
 const searchBookList = document.querySelector("#search-book-list");
 const searchResults = document.querySelector("#search-results");
-const fontSizeDownButton = document.querySelector("#font-size-down");
-const fontSizeUpButton = document.querySelector("#font-size-up");
-const fontSizeValue = document.querySelector("#font-size-value");
 const panelCountOneButton = document.querySelector("#panel-count-one");
 const panelCountTwoButton = document.querySelector("#panel-count-two");
 const panelFitCountInput = document.querySelector("#panel-fit-count-input");
@@ -816,7 +813,6 @@ function isPanelFitCount(value) {
 
 function freshState() {
   return {
-    fontSize: 14,
     theme: "light",
     touchPanelCount: null,
     desktopPanelMode: null,
@@ -861,6 +857,7 @@ function freshState() {
       verseSelection: true,
       translationNamesShown: true,
       verseLayout: "stacked",
+      fontSize: DEFAULT_FONT_SIZE,
       history: [{ book: 0, chapter: 1, verse: 1 }],
       historyIndex: 0,
     }],
@@ -902,7 +899,11 @@ function sanitizeState() {
   delete state.translationOrder;
   delete state.verseLayout;
 
-  state.fontSize = Math.max(10, Math.min(Number(state.fontSize) || 14, 23));
+  // The text's size was the page's until each panel got its own (see
+  // changePanelFontSize): a save from before that gives each of its panels
+  // the size it had.
+  const legacyFontSize = clampFontSize(state.fontSize);
+  delete state.fontSize;
   state.theme = state.theme === "dark" ? "dark" : "light";
   state.copySelectionMode = state.copySelectionMode === "individual" ? "individual" : "range";
   {
@@ -1092,6 +1093,7 @@ function sanitizeState() {
       // panel's settings popup).
       const translationNamesShown = panel.translationNamesShown !== false;
       const verseLayout = panel.verseLayout === "columns" ? "columns" : "stacked";
+      const fontSize = clampFontSize(panel.fontSize ?? legacyFontSize);
       return {
         book,
         chapter,
@@ -1115,6 +1117,7 @@ function sanitizeState() {
         verseSelection,
         translationNamesShown,
         verseLayout,
+        fontSize,
         linkGroupId,
       };
     })
@@ -1168,7 +1171,6 @@ function saveState() {
   localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({
-      fontSize: state.fontSize,
       theme: state.theme,
       touchPanelCount: state.touchPanelCount,
       desktopPanelMode: state.desktopPanelMode,
@@ -1201,6 +1203,7 @@ function saveState() {
         verseSelection,
         translationNamesShown,
         verseLayout,
+        fontSize,
         linkGroupId,
       }) => ({
         book,
@@ -1227,6 +1230,7 @@ function saveState() {
         verseSelection,
         translationNamesShown,
         verseLayout,
+        fontSize,
         linkGroupId,
       })),
     }),
@@ -2814,11 +2818,11 @@ function schedulePanelLayoutAlignment() {
 // translations/study-tool exactly as they already were -- every *other*
 // panel is discarded, and every study-tool lookup/history is cleared
 // alongside them. Unlike an actual factory reset, this never touches
-// localStorage wholesale (so font size, touch panel count, desktop panel
-// mode, and copy selection mode all survive exactly as they were) and
-// never clears the browser's own cache. Per explicit request: a quick way
-// back to a single panel specifically, not a wipe of its own content or
-// every preference along with it.
+// localStorage wholesale (so the panel's own font size, touch panel count,
+// desktop panel mode, and copy selection mode all survive exactly as they
+// were) and never clears the browser's own cache. Per explicit request: a
+// quick way back to a single panel specifically, not a wipe of its own
+// content or every preference along with it.
 function resetSite() {
   exitPanelFullscreen();
   if (searchDialog.open) closeSearch();
@@ -6589,6 +6593,9 @@ function createPanelElement(panelState) {
   const verseSelectionToggleEl = fragment.querySelector(".panel-verse-selection-toggle");
   const linkModeToggleEl = fragment.querySelector(".panel-link-mode-toggle");
   const fullscreenToggleEl = fragment.querySelector(".panel-fullscreen-toggle");
+  const fontSizeDownEl = fragment.querySelector(".panel-font-size-down");
+  const fontSizeUpEl = fragment.querySelector(".panel-font-size-up");
+  const fontSizeValueEl = fragment.querySelector(".panel-font-size-value");
   const translationNameToggleEl = fragment.querySelector(".panel-translation-name-toggle");
   const moreControlEl = fragment.querySelector(".panel-more-control");
   const moreToggleEl = fragment.querySelector(".panel-more-toggle");
@@ -6812,6 +6819,8 @@ function createPanelElement(panelState) {
     togglePanelFullscreen(panelState);
   });
   translationNameToggleEl.addEventListener("click", () => toggleTranslationNamesShown(panelState));
+  fontSizeDownEl.addEventListener("click", () => changePanelFontSize(panelState, -1));
+  fontSizeUpEl.addEventListener("click", () => changePanelFontSize(panelState, 1));
   moreToggleEl.addEventListener("click", () => togglePanelMoreMenu(panelState));
   linkVisibilityToggleEl.addEventListener("click", () => toggleLinkedPartnersVisibility(panelState));
   copy.addEventListener("click", () => openCopyDialog(panelState));
@@ -6994,7 +7003,12 @@ function createPanelElement(panelState) {
     linkVisibilityControl: linkVisibilityControlEl,
     linkVisibilityToggle: linkVisibilityToggleEl,
     linkOverlay,
+    fontSizeDown: fontSizeDownEl,
+    fontSizeUp: fontSizeUpEl,
+    fontSizeValue: fontSizeValueEl,
   });
+  // The text at the panel's own size before anything is laid out by it.
+  applyPanelFontSize(panelState);
   // Keeps updateActionBarScoping's column-width math correct through any
   // resize the panel's own box goes through -- window resize, the drag
   // handle, desktop preset width snapping, orientation change -- without
@@ -7143,6 +7157,9 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
     verseSelection: true,
     translationNamesShown: source?.translationNamesShown ?? true,
     verseLayout: source?.verseLayout === "columns" ? "columns" : "stacked",
+    // The text the size of the panel it copies -- the one it is added to the
+    // right of (see changePanelFontSize).
+    fontSize: clampFontSize(source?.fontSize),
   };
   // Run through the same clean-up a chip edit gets, so the copy obeys the
   // invariants a hand-built chip row does too -- dropping style picks for
@@ -7375,23 +7392,26 @@ function collapsePanel(panel, done) {
   window.setTimeout(finish, 460);
 }
 
-function movePanel(from, to, { animate = true } = {}) {
-  if (from === to || from < 0 || to < 0 || to >= state.panels.length) return;
+// Moves the panels state.panels holds from start to end, in their order, to
+// stand from index to on (counted once they are taken out).
+function movePanels(start, end, to, { animate = true } = {}) {
+  const count = end - start + 1;
+  if (to === start || start < 0 || count < 1 || end >= state.panels.length || to < 0 || to + count > state.panels.length) return;
   const previousLefts = new Map(
     state.panels.map((panelState) => [
       panelState.id,
       panelElements.get(panelState.id).panel.getBoundingClientRect().left,
     ]),
   );
-  const [moved] = state.panels.splice(from, 1);
-  state.panels.splice(to, 0, moved);
-  const movedPanel = panelElements.get(moved.id).panel;
-  const nextState = state.panels[to + 1];
+  const moved = state.panels.splice(start, count);
+  state.panels.splice(to, 0, ...moved);
+  const nextState = state.panels[to + count];
+  const nextPanel = nextState ? panelElements.get(nextState.id).panel : null;
   // Reordering must swap panels in place: browsers otherwise scroll to follow
   // the moved node (scroll anchoring / snap), dragging the whole view along.
   const savedScrollLeft = panelTrack.scrollLeft;
   panelTrack.classList.add("panel-count-changing");
-  panelTrack.insertBefore(movedPanel, nextState ? panelElements.get(nextState.id).panel : null);
+  for (const panelState of moved) panelTrack.insertBefore(panelElements.get(panelState.id).panel, nextPanel);
   panelTrack.scrollLeft = savedScrollLeft;
   requestAnimationFrame(() => {
     panelTrack.scrollLeft = savedScrollLeft;
@@ -7414,22 +7434,65 @@ function movePanel(from, to, { animate = true } = {}) {
   }
 }
 
+// A panel's move arrows (PC) swap it with the panel on screen beside it
+// that way: a linked partner its group's toggle hides (see
+// applyLinkedPartnersVisibility) isn't on screen to swap with -- the arrows
+// pass over it, and a panel left alone on the screen that way has no arrow
+// that way at all (see updatePanelMoveButtons). Its own hidden partners right
+// beside it go where it goes, and so do the other panel's, so a group stays
+// together for when they are shown again.
 function movePanelBy(panelState, direction) {
   if (panelMutationInProgress) return;
-  const from = state.panels.findIndex((item) => item.id === panelState.id);
-  movePanel(from, from + direction);
+  const from = state.panels.indexOf(panelState);
+  if (from < 0) return;
+  let other = from + direction;
+  while (state.panels[other] && panelHeldHidden(state.panels[other])) other += direction;
+  if (!state.panels[other]) return;
+  const [start, end] = panelMoveBlock(from);
+  const [otherStart, otherEnd] = direction > 0
+    ? panelMoveBlock(other, end + 1, state.panels.length - 1)
+    : panelMoveBlock(other, 0, start - 1);
+  movePanels(start, end, direction > 0 ? otherEnd - (end - start) : otherStart);
+}
+
+// Whether a panel is off the screen for now: hidden by its link group's
+// toggle -- already, or on its way there (see linkVisibilityTargetHidden).
+function panelHeldHidden(panelState) {
+  if (linkVisibilityTargetHidden.has(panelState.id)) return linkVisibilityTargetHidden.get(panelState.id);
+  return Boolean(panelElements.get(panelState.id)?.panel.hidden);
+}
+
+// The panel at index with the partners its link group's toggle hides right
+// beside it, [first, last] in state.panels, kept between low and high.
+function panelMoveBlock(index, low = 0, high = state.panels.length - 1) {
+  const { linkGroupId } = state.panels[index];
+  let first = index;
+  let last = index;
+  if (linkGroupId != null) {
+    const hiddenPartner = (at) => state.panels[at].linkGroupId === linkGroupId && panelHeldHidden(state.panels[at]);
+    while (first > low && hiddenPartner(first - 1)) first -= 1;
+    while (last < high && hiddenPartner(last + 1)) last += 1;
+  }
+  return [first, last];
 }
 
 function updatePanelNumbers() {
 }
 
+// A move arrow is there only with a panel on screen that way to swap with
+// (see movePanelBy): none on the first panel's left or the last one's right
+// -- and none at all on a panel left alone on the screen, its linked partners
+// hidden by its group's toggle (disabled, the arrows aren't shown at all --
+// see .panel-move:disabled).
 function updatePanelMoveButtons() {
-  state.panels.forEach((panelState, index) => {
+  const shown = state.panels.filter((panelState) => !panelHeldHidden(panelState));
+  for (const panelState of state.panels) {
     const elements = panelElements.get(panelState.id);
-    if (!elements) return;
-    elements.moveLeft.disabled = index === 0;
-    elements.moveRight.disabled = index === state.panels.length - 1;
-  });
+    if (!elements) continue;
+    const at = shown.indexOf(panelState);
+    elements.moveLeft.disabled = at <= 0;
+    elements.moveRight.disabled = at < 0 || at === shown.length - 1;
+  }
 }
 
 function updateRemoveButtons() {
@@ -11322,16 +11385,31 @@ async function navigateBook(panelState, direction) {
   return goToPassage(panelState, { book, chapter: 1, verse: 1 }, { record: true });
 }
 
-// state.fontSize is the actual CSS pixel size (unchanged, so the rendered
-// text stays exactly as tuned); the number shown next to the +/- buttons
-// is offset down by this much so the same default reads as 11 instead of 14.
+// A panel's text size (panelState.fontSize, see changePanelFontSize) is the
+// actual CSS pixel size, 14 the page's own (--page-font-size in styles.css);
+// the number shown between the - and + is offset down by this much, so the
+// page's own size reads as 11.
 const FONT_SIZE_DISPLAY_OFFSET = 3;
+const DEFAULT_FONT_SIZE = 14;
+const MIN_FONT_SIZE = 10;
+const MAX_FONT_SIZE = 23;
 
-function applyFontSize() {
-  document.documentElement.style.setProperty("--verse-font-size", `${state.fontSize}px`);
-  fontSizeValue.value = String(state.fontSize - FONT_SIZE_DISPLAY_OFFSET);
-  fontSizeDownButton.disabled = state.fontSize <= 10;
-  fontSizeUpButton.disabled = state.fontSize >= 23;
+function clampFontSize(size) {
+  return Math.max(MIN_FONT_SIZE, Math.min(Math.round(Number(size)) || DEFAULT_FONT_SIZE, MAX_FONT_SIZE));
+}
+
+// The panel's text at its size: --verse-font-size on the panel, which its
+// verse numbers, its versions' names and its verses go by -- in rows, on
+// pages and in the prose -- its STR and TSK panes keeping the page's own
+// (see .study-tool-pane in styles.css), as every window does. And its
+// settings popup's Font Size row showing it.
+function applyPanelFontSize(panelState) {
+  const elements = panelElements.get(panelState.id);
+  if (!elements) return;
+  elements.panel.style.setProperty("--verse-font-size", `${panelState.fontSize}px`);
+  elements.fontSizeValue.value = String(panelState.fontSize - FONT_SIZE_DISPLAY_OFFSET);
+  elements.fontSizeDown.disabled = panelState.fontSize <= MIN_FONT_SIZE;
+  elements.fontSizeUp.disabled = panelState.fontSize >= MAX_FONT_SIZE;
 }
 
 const THEME_COLOR_BY_THEME = { light: "#284f43", dark: "#15130f" };
@@ -11360,36 +11438,37 @@ function setTheme(theme) {
   saveState();
 }
 
-function changeFontSize(delta) {
-  state.fontSize = Math.max(10, Math.min(state.fontSize + delta, 23));
-  applyFontSize();
+// The settings popup's Font Size row: the panel's text a size smaller or
+// larger -- this panel's alone, per explicit request; a new panel starts with
+// its left neighbour's (see addPanel). The popup stays open, as for every
+// display setting.
+function changePanelFontSize(panelState, delta) {
+  const size = clampFontSize(panelState.fontSize + delta);
+  if (size === panelState.fontSize) return;
+  panelState.fontSize = size;
+  applyPanelFontSize(panelState);
   saveState();
-  // Font size is a bare CSS variable, not a re-render -- verse text
-  // reflows on its own with no renderPanelBody call to piggyback the
-  // usual row-height-sync hook on, so every currently-linked group needs
-  // telling explicitly here instead.
-  for (const groupId of new Set(state.panels.map((panel) => panel.linkGroupId).filter((id) => id != null))) {
-    scheduleGroupRowHeightSync(groupId);
-  }
+  // The size is a bare CSS variable, not a re-render -- the verse text
+  // reflows on its own with no renderPanelBody call to piggyback the usual
+  // row-height-sync hook on, so a linked group needs telling explicitly: its
+  // rows are evened out again, this panel's taller or shorter now.
+  if (panelState.linkGroupId != null) scheduleGroupRowHeightSync(panelState.linkGroupId);
   // A page holds what fits at the old size (see renderPage): larger text
-  // fits fewer verses, smaller text more, so every page is laid out again
-  // from its first verse.
-  for (const panel of state.panels) {
-    if (!isPaging(panel)) continue;
-    resetPageRun(panel);
-    renderPanelBody(panel);
+  // fits fewer verses, smaller text more, so the page is laid out again from
+  // its first verse.
+  if (isPaging(panelState)) {
+    resetPageRun(panelState);
+    renderPanelBody(panelState);
+    return;
   }
   // A verse row's number grows and shrinks with the text (see
   // --verse-number-size in styles.css), and a note icon under it was placed by
   // the number's measured box: each is placed again -- under the number as it
   // is now, or at the start of the text, the verse taking more lines or fewer.
-  // (A linked group's are, after its rows are evened out; a page was laid out
-  // afresh above.)
-  for (const panel of state.panels) {
-    if (isPaging(panel) || isFlowing(panel) || panel.linkGroupId != null) continue;
-    const content = panelElements.get(panel.id)?.content;
-    for (const icon of content?.querySelectorAll(".verse-note-icon") ?? []) finalizeVerseNoteIconPlacement(icon);
-  }
+  // (A linked group's are, after its rows are evened out.)
+  if (isFlowing(panelState) || panelState.linkGroupId != null) return;
+  const content = panelElements.get(panelState.id)?.content;
+  for (const icon of content?.querySelectorAll(".verse-note-icon") ?? []) finalizeVerseNoteIconPlacement(icon);
 }
 
 // ---- Verses as chapter:verse, and the windows' passage row -----------------
@@ -12876,6 +12955,8 @@ function applyLinkedPartnersVisibility(groupId, { centerPanelId = null } = {}) {
     const activeMember = members.find((panel) => panel.id === activePanelId);
     if (activeMember && !hidingLinkedPartners.has(activeMember.id)) setActivePanel(activeInitiator.id);
   }
+  // Who is on screen to swap places with has changed.
+  updatePanelMoveButtons();
 }
 
 function toggleLinkedPartnersVisibility(panelState) {
@@ -12919,6 +13000,7 @@ function clearLinkedPartnersHiding(panelState) {
   }
   linkVisibilityTargetHidden.set(panelState.id, false);
   hidingLinkedPartners.delete(panelState.id);
+  updatePanelMoveButtons();
 }
 
 // Scroll events fire asynchronously (not within the same call stack as
@@ -18250,7 +18332,6 @@ async function init() {
       if (panel.linkGroupId != null && panel.linkGroupId >= linkGroupIdCounter) linkGroupIdCounter = panel.linkGroupId;
     }
     applyTouchPanelCount();
-    applyFontSize();
     applyTheme();
     setupDialogChipRowScrollbar(copyTranslations);
     setupDialogChipRowScrollbar(searchTranslationList);
@@ -18413,8 +18494,6 @@ panelCountTwoButton.addEventListener("click", () => {
   if (desktopLikePanels()) setDesktopPanelMode(state.panelFitCount);
   else setTouchPanelCount(2);
 });
-fontSizeDownButton.addEventListener("click", () => changeFontSize(-1));
-fontSizeUpButton.addEventListener("click", () => changeFontSize(1));
 themeLightButton.addEventListener("click", () => setTheme("light"));
 themeDarkButton.addEventListener("click", () => setTheme("dark"));
 openSearchButton.addEventListener("click", openSearch);
