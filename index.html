@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-141" />
+    <meta name="asset-version" content="20261001-142" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-141" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-142" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -322,12 +322,12 @@
                 <div class="translation-list-scrollbar-thumb"></div>
               </div>
             </div>
-            <!-- Verse separation (see setCopyReadingModeOn in app.js),
+            <!-- Verse breaks (see setCopyReadingModeOn in app.js),
                  picked one of two as in the panel's settings popup (its
-                 Verse Separation row, the same icons): verses separated, the
+                 Verse Breaks row, the same icons): verses separated, the
                  copy laid out verse by verse or version by version; or
                  prose, the copy running on, with or without its numbers. -->
-            <div class="copy-reading-mode-control panel-more-pill" role="group" aria-label="Verse separation">
+            <div class="copy-reading-mode-control panel-more-pill" role="group" aria-label="Verse breaks">
               <button class="copy-division-on selected" id="copy-division-on" type="button" aria-label="Verses separated" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <rect x="4" y="3" width="16" height="18" rx="2"></rect>
@@ -1540,8 +1540,8 @@
                        page (one column) or on both. A phone held upright,
                        which only ever has one column, isn't offered two. -->
                   <div class="panel-more-row panel-more-row--page" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Page Option</span>
-                    <div class="panel-page-mode-control panel-more-pill" role="group" aria-label="Page option">
+                    <span class="panel-more-label" aria-hidden="true">Scroll / Page</span>
+                    <div class="panel-page-mode-control panel-more-pill" role="group" aria-label="Scroll / page">
                       <button class="panel-page-mode-scroll" type="button" role="menuitemradio" aria-label="Scroll" aria-pressed="true">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <path d="M12 3.5v17M8 7.5l4-4 4 4M8 16.5l4 4 4-4" stroke-linejoin="round"></path>
@@ -1589,8 +1589,8 @@
                        from its top and bottom, and kept the same distance off
                        either wall. -->
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Verse Separation</span>
-                    <div class="panel-verse-division-control panel-more-pill" role="group" aria-label="Verse separation">
+                    <span class="panel-more-label" aria-hidden="true">Verse Breaks</span>
+                    <div class="panel-verse-division-control panel-more-pill" role="group" aria-label="Verse breaks">
                       <button class="panel-verse-division-on" type="button" role="menuitemradio" aria-label="Verses separated" aria-pressed="true">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <rect x="4" y="3" width="16" height="18" rx="2"></rect>
@@ -1886,6 +1886,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-141"></script>
+    <script type="module" src="./app.js?v=20261001-142"></script>
   </body>
 </html>
