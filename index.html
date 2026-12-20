@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-142" />
+    <meta name="asset-version" content="20261001-143" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-142" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-143" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -322,12 +322,12 @@
                 <div class="translation-list-scrollbar-thumb"></div>
               </div>
             </div>
-            <!-- Verse breaks (see setCopyReadingModeOn in app.js),
+            <!-- Lines or paragraph (see setCopyReadingModeOn in app.js),
                  picked one of two as in the panel's settings popup (its
-                 Verse Breaks row, the same icons): verses separated, the
+                 Lines / Paragraph row, the same icons): verses separated, the
                  copy laid out verse by verse or version by version; or
                  prose, the copy running on, with or without its numbers. -->
-            <div class="copy-reading-mode-control panel-more-pill" role="group" aria-label="Verse breaks">
+            <div class="copy-reading-mode-control panel-more-pill" role="group" aria-label="Lines / paragraph">
               <button class="copy-division-on selected" id="copy-division-on" type="button" aria-label="Verses separated" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <rect x="4" y="3" width="16" height="18" rx="2"></rect>
@@ -1567,8 +1567,8 @@
                        -- or side by side: three standing (see
                        setPanelVerseLayout in app.js). -->
                   <div class="panel-more-row panel-more-row--layout" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Verse View</span>
-                    <div class="panel-verse-layout-control panel-more-pill" role="group" aria-label="Verse view">
+                    <span class="panel-more-label" aria-hidden="true">Interleaved / Parallel</span>
+                    <div class="panel-verse-layout-control panel-more-pill" role="group" aria-label="Interleaved / parallel">
                       <button class="panel-verse-layout-stacked" type="button" role="menuitemradio" aria-label="Stack translations vertically" aria-pressed="true">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <path d="M5 6h14M5 12h14M5 18h14" stroke-linecap="round"></path>
@@ -1589,8 +1589,8 @@
                        from its top and bottom, and kept the same distance off
                        either wall. -->
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Verse Breaks</span>
-                    <div class="panel-verse-division-control panel-more-pill" role="group" aria-label="Verse breaks">
+                    <span class="panel-more-label" aria-hidden="true">Lines / Paragraph</span>
+                    <div class="panel-verse-division-control panel-more-pill" role="group" aria-label="Lines / paragraph">
                       <button class="panel-verse-division-on" type="button" role="menuitemradio" aria-label="Verses separated" aria-pressed="true">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <rect x="4" y="3" width="16" height="18" rx="2"></rect>
@@ -1886,6 +1886,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-142"></script>
+    <script type="module" src="./app.js?v=20261001-143"></script>
   </body>
 </html>
