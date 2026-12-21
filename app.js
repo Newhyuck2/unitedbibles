@@ -3975,19 +3975,8 @@ function renderDialogTranslationPickerMenu({ menu, picker, getOrder, onToggle, o
   // here too since this menu can rebuild entirely on its own -- straight
   // from open(), or from picking an option inside it (rerender below) --
   // without translationControl's own render() ever running in between.
-  // The double-frame follow-up matches alignPanelsAfterLayoutChange's own:
-  // a single restore isn't reliably enough on every machine for whatever
-  // correction the browser itself makes next.
-  const savedScrollLeft = panelTrack.scrollLeft;
-  const restoreScrollLeft = () => {
-    panelTrack.scrollLeft = savedScrollLeft;
-    requestAnimationFrame(() => {
-      panelTrack.scrollLeft = savedScrollLeft;
-      requestAnimationFrame(() => {
-        panelTrack.scrollLeft = savedScrollLeft;
-      });
-    });
-  };
+  // Put back after the rebuild (see holdPanelTrackScroll).
+  const restoreScrollLeft = holdPanelTrackScroll();
   menu.replaceChildren();
   // A caller that offers no original languages never renders the second
   // "Original" column below -- the menu would otherwise sit at its fixed
@@ -4248,9 +4237,10 @@ function setupDialogTranslationControl({
     // removed/replaced node" behavior movePanel already works around for
     // reordering), which read as the whole panel row bouncing toward an
     // earlier panel and back whenever this fired from the last panel's own
-    // chip. Saving/restoring here is a harmless no-op for every dialog
-    // context (TSK/copy/search), which has no bearing on panelTrack at all.
-    const savedScrollLeft = panelTrack.scrollLeft;
+    // chip. Saving/restoring here (see holdPanelTrackScroll) is a harmless
+    // no-op for every dialog context (TSK/copy/search), which has no bearing
+    // on panelTrack at all.
+    const restoreScrollLeft = holdPanelTrackScroll();
     renderTranslationChipList({
       list,
       order,
@@ -4276,13 +4266,7 @@ function setupDialogTranslationControl({
       },
     });
     if (!menu.hidden) renderMenu();
-    panelTrack.scrollLeft = savedScrollLeft;
-    requestAnimationFrame(() => {
-      panelTrack.scrollLeft = savedScrollLeft;
-      requestAnimationFrame(() => {
-        panelTrack.scrollLeft = savedScrollLeft;
-      });
-    });
+    restoreScrollLeft();
   };
 
   // HEB/GRK/LXX occupy a single shared "original language" slot: picking
@@ -7322,11 +7306,45 @@ function removePanel(id) {
   }
 }
 
+// How many times animateTrackScroll has sent the row of panels somewhere, and
+// how many of those glides are still under way (see holdPanelTrackScroll).
+let panelTrackMoves = 0;
+let panelTrackGlides = 0;
+
+// Rebuilding part of a panel -- its text, its chip row, a version picker's
+// menu -- nudges the row of panels sideways on some browsers and machines, so
+// where the row stands is taken before the rebuild and put back after it with
+// what this returns: at once and on each of the next two frames, as a single
+// put-back isn't enough on every machine (the same double-frame follow-up as
+// alignPanelsAfterLayoutChange's). Never over a move of the row's own (see
+// animateTrackScroll), though: one started since, or one already gliding when
+// the place was taken, sets the row where it belongs every frame until it
+// lands, and a put-back would pull it back to where it stood -- as it did to
+// the row sliding to a panel just added to show a passage (see moveToPanel)
+// when that panel's text came in.
+function holdPanelTrackScroll() {
+  const scrollLeft = panelTrack.scrollLeft;
+  const moves = panelTrackMoves;
+  const gliding = panelTrackGlides > 0;
+  const putBack = () => {
+    if (gliding || panelTrackMoves !== moves) return;
+    panelTrack.scrollLeft = scrollLeft;
+  };
+  return () => {
+    putBack();
+    requestAnimationFrame(() => {
+      putBack();
+      requestAnimationFrame(putBack);
+    });
+  };
+}
+
 // Native scrollTo({behavior: "smooth"}) is unreliable mid-removal — snap
 // containers can cut it short and some browsers finish it instantly — so
 // the glide is driven by hand, which also lets the collapse chain exactly
 // when the scroll lands.
 function animateTrackScroll(targetLeft, duration, done) {
+  panelTrackMoves += 1;
   const startLeft = panelTrack.scrollLeft;
   const distance = targetLeft - startLeft;
   if (!distance || reducedMotion.matches) {
@@ -7347,6 +7365,7 @@ function animateTrackScroll(targetLeft, duration, done) {
   // Forced to instant for the duration of this hand-rolled animation, then
   // released back to the CSS default once it's done.
   panelTrack.style.scrollBehavior = "auto";
+  panelTrackGlides += 1;
   const startTime = performance.now();
   const easeOutCubic = (t) => 1 - (1 - t) ** 3;
   const step = (now) => {
@@ -7355,6 +7374,7 @@ function animateTrackScroll(targetLeft, duration, done) {
     if (progress < 1) {
       requestAnimationFrame(step);
     } else {
+      panelTrackGlides -= 1;
       panelTrack.style.scrollBehavior = "";
       done?.();
     }
@@ -9098,7 +9118,7 @@ async function openCrossReferencesFromPanel(panelState, book, chapter, verse) {
   const partner = linkedPanelShowingTsk(panelState);
   if (!partner) return openTskFromResult(book, chapter, verse, panelState);
   await pointTskAt(partner, { book, chapter, verse });
-  await scrollPanelIntoViewIfOffScreen(partner);
+  scrollPanelIntoViewIfOffScreen(partner);
 }
 
 // The linked panel a cross reference from panelState's STR pane shows in: one
@@ -9125,18 +9145,17 @@ function isPanelInSight(panelState) {
 }
 
 // A phone in portrait shows one panel at a time, and a long row of panels runs
-// past the screen anywhere else, so a linked panel showing TSK for another
-// one's cross reference can sit out of sight: slide the track to show it whole
-// instead of leaving the result waiting off to the side -- onto the panel's
-// start on a phone, like a swipe does, else just far enough from whichever side
-// it sticks out. Waits three frames first, and glides by hand
-// (animateTrackScroll): every render puts the track's scroll position back for
-// two frames (see restoreScrollLeft), which would undo a scroll started before
-// they have passed, and one landing mid-glide -- a panel's interlinear text
-// arriving late -- cuts a native smooth scroll short where this one re-asserts
-// its place on the next frame.
-async function scrollPanelIntoViewIfOffScreen(panelState) {
-  for (let frame = 0; frame < 3; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+// past the screen anywhere else, so a panel with something new in it can sit
+// out of sight -- a linked panel showing TSK for another one's cross reference,
+// a panel just added to show a passage moved from a list (see moveToPanel):
+// slide the track to show it whole instead of leaving the result waiting off to
+// the side -- onto the panel's start on a phone, like a swipe does, else just
+// far enough from whichever side it sticks out. Glides by hand
+// (animateTrackScroll): every render puts the track's scroll position back over
+// the next two frames (see holdPanelTrackScroll) -- one just done, or one
+// landing on the way, the panel's text or its interlinear words arriving --
+// which cuts a native smooth scroll short but stands aside for a glide.
+function scrollPanelIntoViewIfOffScreen(panelState) {
   const panel = panelElements.get(panelState.id)?.panel;
   if (!panel || panel.hidden || isPanelInSight(panelState)) return;
   const alignStart = phonePortraitLayout.matches || panel.getBoundingClientRect().left < panelTrack.getBoundingClientRect().left;
@@ -11035,18 +11054,8 @@ function renderPanelBody(panelState) {
   // activation, or an interlinear word click all call this directly
   // without going through that guard at all) -- guarding here once covers
   // all of them instead of needing the same guard repeated at each call
-  // site. Double-frame follow-up matches alignPanelsAfterLayoutChange's
-  // own -- a single restore isn't reliably enough on every machine.
-  const savedScrollLeft = panelTrack.scrollLeft;
-  const restoreScrollLeft = () => {
-    panelTrack.scrollLeft = savedScrollLeft;
-    requestAnimationFrame(() => {
-      panelTrack.scrollLeft = savedScrollLeft;
-      requestAnimationFrame(() => {
-        panelTrack.scrollLeft = savedScrollLeft;
-      });
-    });
-  };
+  // site (see holdPanelTrackScroll).
+  const restoreScrollLeft = holdPanelTrackScroll();
   // A study tool's own cached instance (see getStudyToolInstance) outlives
   // deactivation so its history/typed input/current word are all still
   // there if it's reactivated later -- pruneStudyToolInstances only drops
@@ -12589,19 +12598,24 @@ function exitMovePicking() {
   for (const elements of panelElements.values()) elements.moveOverlay.hidden = true;
 }
 
-function moveToPanel(targetPanelState) {
+// Shows the passage being moved in the panel picked for it. A panel added for
+// it (see moveToNewPanel) stands at the far end of the row, out of sight when
+// the row runs past the screen: the row slides to show it whole, on a phone and
+// a computer alike (see scrollPanelIntoViewIfOffScreen), the panel's text
+// coming in on the way not holding it back (see holdPanelTrackScroll).
+function moveToPanel(targetPanelState, { added = false } = {}) {
   if (!pendingMoveReference || !targetPanelState) return;
   const { bookId, chapter, verse } = pendingMoveReference;
   exitMovePicking();
   setActivePanel(targetPanelState.id);
-  const elements = panelElements.get(targetPanelState.id);
-  elements?.panel.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  if (added) scrollPanelIntoViewIfOffScreen(targetPanelState);
+  else panelElements.get(targetPanelState.id)?.panel.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   goToPassage(targetPanelState, { book: bookId, chapter, verse }, { record: true });
 }
 
 function moveToNewPanel() {
   if (!pendingMoveReference) return;
-  moveToPanel(addPanel({ suppressScroll: true, openBookPicker: false }));
+  moveToPanel(addPanel({ suppressScroll: true, openBookPicker: false }), { added: true });
 }
 
 document.addEventListener("keydown", (event) => {
