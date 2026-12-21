@@ -7103,8 +7103,6 @@ function inheritedTranslationSettings(source) {
 
 function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
   if (panelMutationInProgress) return;
-  const previousCount = state.panels.length;
-  const viewportStart = panelIndexAtViewportStart();
   // Always the rightmost panel specifically (not whichever happens to be
   // active) -- per explicit request, a freshly added panel always starts
   // from the same book/chapter/verse as whatever was already at the far
@@ -7188,31 +7186,32 @@ function addPanel({ suppressScroll = false, openBookPicker = true } = {}) {
       ],
       { duration: reducedMotion.matches ? 0 : 280, easing: "cubic-bezier(.2,.75,.25,1)" },
     );
-    // A caller that's about to take over activation/scrolling itself (see
-    // moveToNewPanel) needs this suppressed -- otherwise this fires a
-    // *second*, later smooth-scroll one animation frame after that caller's
-    // own, targeting whatever pair-reveal index made sense for the plain
-    // add-panel button (not necessarily this new panel's actual index), and
-    // being later it wins the race, silently redirecting the screen away
-    // from the panel the caller meant to land on.
-    if (suppressScroll) {
-      openPicker();
-    } else {
-      const targetIndex = previousCount < 2 ? 0 : Math.min(viewportStart + 1, state.panels.length - 1);
-      animateTrackScroll(panelScrollLeft(targetIndex), 280, openPicker);
-    }
-  } else if (suppressScroll) {
-    openPicker();
-  } else {
-    // Aligns the new (always rightmost) panel's own right edge flush with
-    // the track's -- exactly maxScroll, since nothing sits to its right --
-    // which reveals it in full while still showing as much of whatever
-    // came before it as still fits, same as the plain scrollIntoView this
-    // replaced, but driven by hand so openPicker only ever fires once the
-    // scroll has actually finished (see the comment on openPicker above).
-    const targetLeft = Math.max(0, panelTrack.scrollWidth - panelTrack.clientWidth);
-    animateTrackScroll(targetLeft, 280, openPicker);
   }
+  // A caller that scrolls to the new panel itself (see moveToNewPanel) has
+  // this function's own scroll suppressed: two glides at once would fight
+  // over the row.
+  if (suppressScroll) {
+    openPicker();
+    return panelState;
+  }
+  // A panel added is always brought into sight, per explicit request: the
+  // row glides until the new panel -- always the rightmost -- stands whole on
+  // the screen, its right edge flush with the row's right end and as much of
+  // the panels before it showing as still fits. So on a computer, a phone
+  // held upright or sideways and a tablet alike, from wherever along the row
+  // the reader was: a touch screen showing two panels at a time used to slide
+  // the row on by one panel only, which reached the new panel only from the
+  // row's right end. Measured from the panel's own box, not the row's scroll
+  // width, which the slide-in above still widens; driven by hand so
+  // openPicker only ever fires once the scroll has actually finished (see the
+  // comment on openPicker above).
+  const paddingRight = Number.parseFloat(getComputedStyle(panelTrack).paddingRight) || 0;
+  const maxScroll = Math.max(0, panelTrack.scrollWidth - panelTrack.clientWidth);
+  const targetLeft = Math.min(
+    maxScroll,
+    Math.max(0, panel.offsetLeft + panel.offsetWidth + paddingRight - panelTrack.clientWidth),
+  );
+  animateTrackScroll(targetLeft, 280, openPicker);
   return panelState;
 }
 
