@@ -43,10 +43,10 @@
   --danger: #b23b3b;
   /* The Bible text's size: the page's own -- what every window, a panel's STR
      and TSK panes among them, shows it at -- and a panel's own, which its
-     settings popup's Font Size row sets on the panel (see applyPanelFontSize
-     in app.js) and its verse numbers, its versions' names and its verses go
-     by. The sizes going by it are worked out where it is set (see the rule
-     after this one). */
+     settings popup's Font Size row, or the ⋮ popup's for every panel at once,
+     sets on the panel (see applyPanelFontSize in app.js) and its verse
+     numbers, its versions' names and its verses go by. The sizes going by it
+     are worked out where it is set (see the rule after this one). */
   --page-font-size: 14px;
   --verse-font-size: var(--page-font-size);
   /* A verse row's lines of text: 1.5 of the text's size apart, 21px at the
@@ -6592,11 +6592,11 @@ body * {
   opacity: 0.28;
 }
 
-/* The settings popup's Font Size row (see changePanelFontSize in app.js):
-   the panel's text a size smaller or larger, the size between -- a pill as
-   high as the popup's picks (see .panel-more-pill), its - and + in the
-   page's ink and drawn at the ⋮ button's size, just as the row was when it
-   stood in the ⋮ popup (per explicit request, the look unchanged). */
+/* The Font Size row of a panel's settings popup, that panel's text a size
+   smaller or larger (see changePanelFontSize in app.js), and of the ⋮ popup,
+   every panel's at once (see changePageFontSize): the size stands between --
+   a pill as high as the popups' picks (see .panel-more-pill), its - and + in
+   the page's ink and drawn at the ⋮ button's size, the same look in both. */
 .font-size-control {
   display: flex;
   flex: 0 0 auto;

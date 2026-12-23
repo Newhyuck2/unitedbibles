@@ -496,6 +496,9 @@ const cancelMovePickingButton = document.querySelector("#cancel-move-picking");
 const searchDialog = document.querySelector("#search-dialog");
 const themeLightButton = document.querySelector("#theme-light");
 const themeDarkButton = document.querySelector("#theme-dark");
+const pageFontSizeDownButton = document.querySelector("#font-size-down");
+const pageFontSizeUpButton = document.querySelector("#font-size-up");
+const pageFontSizeValue = document.querySelector("#font-size-value");
 const openSearchButton = document.querySelector("#open-search");
 const closeSearchButton = document.querySelector("#close-search");
 const searchForm = document.querySelector("#search-form");
@@ -835,8 +838,9 @@ function freshState() {
     // Per-verse notes -- keyed by book/chapter/verse only (see noteKey),
     // independent of translation and panel, same shape as bookmarks above.
     notes: {},
-    // lastRead (where each book was last read) is left out here on purpose:
-    // its absence is how sanitizeState tells a save from before it existed.
+    // lastRead (where each book was last read) and fontSize (the ⋮ popup's
+    // text size) are left out here on purpose: their absence is how
+    // sanitizeState tells a save from before they existed.
     panels: [{
       book: 0,
       chapter: 1,
@@ -899,11 +903,10 @@ function sanitizeState() {
   delete state.translationOrder;
   delete state.verseLayout;
 
-  // The text's size was the page's until each panel got its own (see
+  // The text's size was the page's alone until each panel got its own (see
   // changePanelFontSize): a save from before that gives each of its panels
   // the size it had.
   const legacyFontSize = clampFontSize(state.fontSize);
-  delete state.fontSize;
   state.theme = state.theme === "dark" ? "dark" : "light";
   state.copySelectionMode = state.copySelectionMode === "individual" ? "individual" : "range";
   {
@@ -1123,6 +1126,12 @@ function sanitizeState() {
     })
     .slice(0, 12);
   if (!state.panels.length) state.panels = freshState().panels;
+  // The size the ⋮ popup's Font Size row stands at (see changePageFontSize):
+  // a panel on its own has it at that panel's (see syncPageFontSize), and a
+  // save from when only the panels had one starts it at the leftmost's.
+  state.fontSize = state.panels.length === 1 || state.fontSize == null
+    ? state.panels[0].fontSize
+    : clampFontSize(state.fontSize);
   // Where each book was last read on this device, keyed by book index:
   // { chapter, verse } -- what a book picked from a panel's book selector opens
   // on (see lastReadPassage). Global rather than per-panel, like highlights,
@@ -1172,6 +1181,7 @@ function saveState() {
     STORAGE_KEY,
     JSON.stringify({
       theme: state.theme,
+      fontSize: state.fontSize,
       touchPanelCount: state.touchPanelCount,
       desktopPanelMode: state.desktopPanelMode,
       panelFitCount: state.panelFitCount,
@@ -2818,11 +2828,11 @@ function schedulePanelLayoutAlignment() {
 // translations/study-tool exactly as they already were -- every *other*
 // panel is discarded, and every study-tool lookup/history is cleared
 // alongside them. Unlike an actual factory reset, this never touches
-// localStorage wholesale (so the panel's own font size, touch panel count,
-// desktop panel mode, and copy selection mode all survive exactly as they
-// were) and never clears the browser's own cache. Per explicit request: a
-// quick way back to a single panel specifically, not a wipe of its own
-// content or every preference along with it.
+// localStorage wholesale (so the panel's own font size, which the ⋮ popup's
+// then goes by, touch panel count, desktop panel mode, and copy selection mode
+// all survive exactly as they were) and never clears the browser's own cache.
+// Per explicit request: a quick way back to a single panel specifically, not a
+// wipe of its own content or every preference along with it.
 function resetSite() {
   exitPanelFullscreen();
   if (searchDialog.open) closeSearch();
@@ -2863,6 +2873,8 @@ function resetSite() {
   activePanelId = undefined;
   for (const panel of state.panels) createPanelElement(panel);
   if (desktopLikePanels()) applyDesktopPanelWidths();
+  // One panel left: the ⋮ popup's text size is its (see sanitizeState).
+  applyPageFontSize();
   saveState();
 
   searchInput.value = "";
@@ -7268,6 +7280,7 @@ function removePanel(id) {
   }
   if (activePanelId === id) setActivePanel(state.panels[Math.min(index, state.panels.length - 1)].id);
   scheduleLinkedScrollRefresh();
+  syncPageFontSize();
   saveState();
   updatePanelNumbers();
   updateRemoveButtons();
@@ -11446,16 +11459,57 @@ function setTheme(theme) {
   saveState();
 }
 
+// The ⋮ popup's Font Size row, showing the size every panel was last set to
+// from it (state.fontSize).
+function applyPageFontSize() {
+  pageFontSizeValue.value = String(state.fontSize - FONT_SIZE_DISPLAY_OFFSET);
+  pageFontSizeDownButton.disabled = state.fontSize <= MIN_FONT_SIZE;
+  pageFontSizeUpButton.disabled = state.fontSize >= MAX_FONT_SIZE;
+}
+
+// The ⋮ popup's Font Size row: every panel's text at once, a size smaller or
+// larger than the row's own number and all of them the same, whatever size each
+// had -- the linked partners a group's toggle hides among them. The popup stays
+// open, as for every display setting.
+function changePageFontSize(delta) {
+  const size = clampFontSize(state.fontSize + delta);
+  if (size === state.fontSize) return;
+  state.fontSize = size;
+  applyPageFontSize();
+  for (const panelState of state.panels) setPanelFontSize(panelState, size);
+  saveState();
+}
+
+// A panel sized by itself leaves the ⋮ popup's number as it is -- unless it is
+// the only panel there is to see, the others closed or, linked with it, hidden
+// by its group's toggle: per explicit request the two numbers are then one, so
+// the ⋮ popup's goes by the panel's -- as it is sized, and from the moment it
+// is left alone.
+function syncPageFontSize() {
+  const shown = state.panels.filter((panelState) => !panelHeldHidden(panelState));
+  if (shown.length !== 1 || shown[0].fontSize === state.fontSize) return;
+  state.fontSize = shown[0].fontSize;
+  applyPageFontSize();
+  saveState();
+}
+
 // The settings popup's Font Size row: the panel's text a size smaller or
-// larger -- this panel's alone, per explicit request; a new panel starts with
-// its left neighbour's (see addPanel). The popup stays open, as for every
-// display setting.
+// larger -- this panel's alone, per explicit request (every panel's at once is
+// the ⋮ popup's, see changePageFontSize); a new panel starts with its left
+// neighbour's (see addPanel). The popup stays open, as for every display
+// setting.
 function changePanelFontSize(panelState, delta) {
-  const size = clampFontSize(panelState.fontSize + delta);
+  setPanelFontSize(panelState, clampFontSize(panelState.fontSize + delta));
+  syncPageFontSize();
+  saveState();
+}
+
+// One panel's text at a size of its own, from either row. Saving is left to the
+// caller.
+function setPanelFontSize(panelState, size) {
   if (size === panelState.fontSize) return;
   panelState.fontSize = size;
   applyPanelFontSize(panelState);
-  saveState();
   // The size is a bare CSS variable, not a re-render -- the verse text
   // reflows on its own with no renderPanelBody call to piggyback the usual
   // row-height-sync hook on, so a linked group needs telling explicitly: its
@@ -12968,8 +13022,10 @@ function applyLinkedPartnersVisibility(groupId, { centerPanelId = null } = {}) {
     const activeMember = members.find((panel) => panel.id === activePanelId);
     if (activeMember && !hidingLinkedPartners.has(activeMember.id)) setActivePanel(activeInitiator.id);
   }
-  // Who is on screen to swap places with has changed.
+  // Who is on screen to swap places with has changed, and with one panel left
+  // there the ⋮ popup's text size is its.
   updatePanelMoveButtons();
+  syncPageFontSize();
 }
 
 function toggleLinkedPartnersVisibility(panelState) {
@@ -13014,6 +13070,7 @@ function clearLinkedPartnersHiding(panelState) {
   linkVisibilityTargetHidden.set(panelState.id, false);
   hidingLinkedPartners.delete(panelState.id);
   updatePanelMoveButtons();
+  syncPageFontSize();
 }
 
 // Scroll events fire asynchronously (not within the same call stack as
@@ -17281,10 +17338,10 @@ function closeTskDialog() {
 
 // ---- Panel options menu (header ⋮ button) ---------------------------------
 // A small fixed menu, not tied to any one panel, a row each (see index.html):
-// the panels to the screen, the text size and light or dark, set right there
-// with the menu left open; then highlight/bookmark/memo, which open their own
-// "every verse with one of these" list dialogs below, and dictionary/
-// cross-references/info, which open the Strong's/TSK/info dialogs.
+// the panels to the screen, every panel's text size and light or dark, set
+// right there with the menu left open; then highlight/bookmark/memo, which
+// open their own "every verse with one of these" list dialogs below, and
+// dictionary/cross-references/info, which open the Strong's/TSK/info dialogs.
 
 // Anchored directly under the ⋮ button, its right edge under the button's
 // own -- the header's last icon, as far from the screen's edge as the header
@@ -18399,6 +18456,7 @@ async function init() {
     }
     applyTouchPanelCount();
     applyTheme();
+    applyPageFontSize();
     setupDialogChipRowScrollbar(copyTranslations);
     setupDialogChipRowScrollbar(searchTranslationList);
     setupDialogChipRowScrollbar(highlightTranslations);
@@ -18562,6 +18620,8 @@ panelCountTwoButton.addEventListener("click", () => {
 });
 themeLightButton.addEventListener("click", () => setTheme("light"));
 themeDarkButton.addEventListener("click", () => setTheme("dark"));
+pageFontSizeDownButton.addEventListener("click", () => changePageFontSize(-1));
+pageFontSizeUpButton.addEventListener("click", () => changePageFontSize(1));
 openSearchButton.addEventListener("click", openSearch);
 closeSearchButton.addEventListener("click", closeSearch);
 searchDialog.addEventListener("click", (event) => {

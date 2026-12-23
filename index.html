@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-148" />
+    <meta name="asset-version" content="20261001-149" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +32,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-148" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-149" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -863,10 +863,9 @@
          as a panel's settings popup is: one thing to a row, top to bottom --
          what it is on the left, its icon, or the icons to pick one of, on
          the right (see .panel-more-row). The words are for the eye alone:
-         each icon, or pick, carries its own name. The first two rows set
+         each icon, or pick, carries its own name. The first three rows set
          how the page looks and leave the popup open; each of the rest opens
-         a window of its own. (The text's size is a panel's own, set in its
-         settings popup -- see .panel-font-size-control.) -->
+         a window of its own. -->
     <dialog class="panel-options-dialog" id="panel-options-dialog" aria-label="More options">
       <div class="panel-options-menu">
         <!-- Panels to the screen (see setDesktopPanelMode in app.js): one, or
@@ -901,6 +900,36 @@
               />
               <div class="combo-menu" role="listbox"></div>
             </div>
+          </div>
+        </div>
+        <!-- Every panel's text a size smaller or larger at once (see
+             changePageFontSize in app.js), the size between them. One panel's
+             alone is set in its settings popup (see
+             .panel-font-size-control). -->
+        <div class="panel-more-row">
+          <span class="panel-more-label" aria-hidden="true">Font Size</span>
+          <div class="font-size-control" role="group" aria-label="Bible text size, every panel">
+            <button id="font-size-down" type="button" aria-label="Decrease text size">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14"></path>
+              </svg>
+            </button>
+            <input
+              class="font-size-value"
+              id="font-size-value"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              aria-label="Text size"
+              value="11"
+              readonly
+              tabindex="-1"
+            />
+            <button id="font-size-up" type="button" aria-label="Increase text size">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+            </button>
           </div>
         </div>
         <!-- Light or dark (see applyTheme in app.js): a sun and a moon, each
@@ -1886,6 +1915,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-148"></script>
+    <script type="module" src="./app.js?v=20261001-149"></script>
   </body>
 </html>
