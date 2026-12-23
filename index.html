@@ -8,12 +8,7 @@
     />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta name="description" content="A compact multi-panel Bible reader" />
-    <!-- Without an explicit og:image, link-preview bots that don't run the
-         page's JS fall back to grabbing the first sizeable <img> in the raw
-         HTML -- which was the Font Size control's small screenshot deep in
-         the (hidden-by-default) Info dialog markup, blown up to thumbnail
-         size and looking oddly zoomed. Pointing these at the actual app
-         icon/name directly avoids that guesswork. -->
+
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://unitedbibles.org/" />
     <meta property="og:title" content="United Bibles" />
@@ -23,7 +18,9 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-151" />
+
+    <meta name="asset-version" content="20261001-152" />
+    <meta name="data-version" content="20261001-151" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,11 +29,26 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-151" />
-    <!-- Applies the saved theme before first paint so a dark-theme visitor
-         never sees a light-theme flash while app.js's module script (and
-         its manifest.json fetch) is still loading. Reads the same
-         localStorage blob/key app.js's state uses -- see STORAGE_KEY. -->
+
+    <script>
+      (function () {
+        try {
+          var version = document.querySelector('meta[name="data-version"]').content;
+          var noted = localStorage.getItem("side-by-side-bible:start-files");
+          var files = noted ? JSON.parse(noted) : localStorage.getItem("side-by-side-bible:v1") ? [] : ["chapters/01-genesis/1"];
+          window.earlyFetches = new Map();
+          ["manifest"].concat(files).forEach(function (file) {
+            var url = "./data/" + file + ".json?v=" + version;
+            var answer = fetch(url);
+            answer.catch(function () {});
+            window.earlyFetches.set(url, answer);
+          });
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="modulepreload" href="./app.js?v=20261001-152" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-152" />
+
     <script>
       (function () {
         try {
@@ -219,7 +231,7 @@
               <div class="combo-menu" role="listbox"></div>
             </div>
           </div>
-          <!-- start chapter:verse - end chapter:verse (see createPassageRange in app.js) -->
+
           <div class="copy-range-span">
             <div class="selector-control chapter-selector copy-range-chapter-selector">
               <div class="combo chapter-combo">
@@ -322,11 +334,7 @@
                 <div class="translation-list-scrollbar-thumb"></div>
               </div>
             </div>
-            <!-- Lines or paragraph (see setCopyReadingModeOn in app.js),
-                 picked one of two as in the panel's settings popup (its
-                 Lines / Paragraph row, the same icons): verses separated, the
-                 copy laid out verse by verse or version by version; or
-                 prose, the copy running on, with or without its numbers. -->
+
             <div class="copy-reading-mode-control panel-more-pill" role="group" aria-label="Lines / paragraph">
               <button class="copy-division-on selected" id="copy-division-on" type="button" aria-label="Verses separated" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -406,7 +414,7 @@
               <div class="combo-menu" role="listbox"></div>
             </div>
           </div>
-          <!-- start chapter:verse - end chapter:verse (see createPassageRange in app.js) -->
+
           <div class="copy-range-span">
             <div class="selector-control chapter-selector copy-range-chapter-selector">
               <div class="combo chapter-combo">
@@ -514,9 +522,7 @@
 
         <fieldset>
           <legend>Color</legend>
-          <!-- The 8 x 10 highlight palette (HIGHLIGHT_PALETTE_COLORS in app.js:
-               the very same cells as the text-color palette); its 80 cell
-               buttons are built by app.js. -->
+
           <div class="highlight-color-grid" id="highlight-color-grid" role="radiogroup" aria-label="Highlight color"></div>
         </fieldset>
 
@@ -565,7 +571,7 @@
               <div class="combo-menu" role="listbox"></div>
             </div>
           </div>
-          <!-- start chapter:verse - end chapter:verse (see createPassageRange in app.js) -->
+
           <div class="copy-range-span">
             <div class="selector-control chapter-selector copy-range-chapter-selector">
               <div class="combo chapter-combo">
@@ -726,9 +732,7 @@
           </button>
         </div>
 
-        <!-- Relocated into the Original Word field's own row by
-             appendOriginalWordField every time showEntry re-renders --
-             this starting position is never actually seen. -->
+
         <a class="biblehub-link" id="strongs-biblehub-link" target="_blank" rel="noopener noreferrer" aria-label="View on Bible Hub" hidden>
           <span class="biblehub-link-label">Bible Hub</span>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -848,9 +852,7 @@
           </div>
         </div>
 
-        <!-- The verse text (KJV, then 개역개정) and, right under it, the fold bar
-             that hides it (added by setupTskControls): together one row of the
-             shell's grid. -->
+
         <div class="tsk-verse-section" id="tsk-verse-section">
           <div class="tsk-verse-text" id="tsk-verse-text"></div>
         </div>
@@ -859,18 +861,10 @@
       </div>
     </dialog>
 
-    <!-- The header's ⋮ popup (see openPanelOptionsDialog in app.js), laid out
-         as a panel's settings popup is: one thing to a row, top to bottom --
-         what it is on the left, its icon, or the icons to pick one of, on
-         the right (see .panel-more-row). The words are for the eye alone:
-         each icon, or pick, carries its own name. The first three rows set
-         how the page looks and leave the popup open; each of the rest opens
-         a window of its own. -->
+
     <dialog class="panel-options-dialog" id="panel-options-dialog" aria-label="More options">
       <div class="panel-options-menu">
-        <!-- Panels to the screen (see setDesktopPanelMode in app.js): one, or
-             as many as the number beside them picks. A phone held upright,
-             always one panel to the screen, leaves this row out. -->
+
         <div class="panel-more-row panel-options-row--panels">
           <span class="panel-more-label" aria-hidden="true">Panel View</span>
           <div class="panel-count-control" role="group" aria-label="Panels per screen">
@@ -902,10 +896,7 @@
             </div>
           </div>
         </div>
-        <!-- Every panel's text a size smaller or larger at once (see
-             changePageFontSize in app.js), the size between them. One panel's
-             alone is set in its settings popup (see
-             .panel-font-size-control). -->
+
         <div class="panel-more-row">
           <span class="panel-more-label" aria-hidden="true">Font Size</span>
           <div class="font-size-control" role="group" aria-label="Bible text size, every panel">
@@ -932,8 +923,7 @@
             </button>
           </div>
         </div>
-        <!-- Light or dark (see applyTheme in app.js): a sun and a moon, each
-             drawn in its own colour, the one picked filled in with it. -->
+
         <div class="panel-more-row">
           <span class="panel-more-label" aria-hidden="true">Light / Dark</span>
           <div class="theme-control" role="group" aria-label="Theme">
@@ -1516,26 +1506,16 @@
                 </button>
               </div>
               <div class="panel-more-control" role="group" aria-label="Panel settings">
-                <!-- The panel's settings: a gear of six teeth round a hole,
-                     its teeth reaching 8.2 units out from the middle (the
-                     body 6.15, the hole 2.56) -- a little smaller than the
-                     popup's icons, see .panel-more-toggle svg. -->
+
                 <button class="panel-more-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Panel settings">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M9.9 6.22L10.3 3.98A8.2 8.2 0 0 1 13.7 3.98L14.1 6.22A6.15 6.15 0 0 1 15.95 7.29L18.09 6.51A8.2 8.2 0 0 1 19.8 9.47L18.06 10.93A6.15 6.15 0 0 1 18.06 13.07L19.8 14.53A8.2 8.2 0 0 1 18.09 17.49L15.95 16.71A6.15 6.15 0 0 1 14.1 17.78L13.7 20.02A8.2 8.2 0 0 1 10.3 20.02L9.9 17.78A6.15 6.15 0 0 1 8.05 16.71L5.91 17.49A8.2 8.2 0 0 1 4.2 14.53L5.94 13.07A6.15 6.15 0 0 1 5.94 10.93L4.2 9.47A8.2 8.2 0 0 1 5.91 6.51L8.05 7.29A6.15 6.15 0 0 1 9.9 6.22Z" stroke-linejoin="round"></path>
                     <circle cx="12" cy="12" r="2.56"></circle>
                   </svg>
                 </button>
-                <!-- One setting to a row, top to bottom: what it sets on the
-                     left, its icon -- or the icons to pick one of -- on the
-                     right (see .panel-more-row). The words are for the eye
-                     alone: each icon, or pick, carries its own name. -->
+
                 <div class="panel-more-menu" role="menu" hidden>
-                  <!-- The panel's text a size smaller or larger (see
-                       changePanelFontSize in app.js), the size between them:
-                       its verse numbers, its versions' names and its verses,
-                       HEB/GRK and NOTE among them -- the panel's own size, a
-                       new panel taking its left neighbour's. -->
+
                   <div class="panel-more-row" role="none">
                     <span class="panel-more-label" aria-hidden="true">Font Size</span>
                     <div class="font-size-control panel-font-size-control" role="group" aria-label="Bible text size">
@@ -1561,13 +1541,7 @@
                       </button>
                     </div>
                   </div>
-                  <!-- Page mode (see setPageMode in app.js): the text
-                       scrolling -- an arrow pointing up and down -- or in pages
-                       of one column or two: an open book, two pages meeting at
-                       the spine, each page's top and bottom edge an arch (^),
-                       with two lines of text bent like the edges on its left
-                       page (one column) or on both. A phone held upright,
-                       which only ever has one column, isn't offered two. -->
+
                   <div class="panel-more-row panel-more-row--page" role="none">
                     <span class="panel-more-label" aria-hidden="true">Scroll / Page</span>
                     <div class="panel-page-mode-control panel-more-pill" role="group" aria-label="Scroll / page">
@@ -1592,9 +1566,7 @@
                       </button>
                     </div>
                   </div>
-                  <!-- A verse's versions one under another -- three lines lying
-                       -- or side by side: three standing (see
-                       setPanelVerseLayout in app.js). -->
+
                   <div class="panel-more-row panel-more-row--layout" role="none">
                     <span class="panel-more-label" aria-hidden="true">Interleaved / Parallel</span>
                     <div class="panel-verse-layout-control panel-more-pill" role="group" aria-label="Interleaved / parallel">
@@ -1610,13 +1582,7 @@
                       </button>
                     </div>
                   </div>
-                  <!-- Verse division (see setVerseDivision in app.js), on by
-                       default: a page cut into three equal parts by two lines
-                       running wall to wall; or off, the text running on as
-                       prose: the same page, three whole lines of text inside
-                       it, as far from one another as the first and last are
-                       from its top and bottom, and kept the same distance off
-                       either wall. -->
+
                   <div class="panel-more-row" role="none">
                     <span class="panel-more-label" aria-hidden="true">Lines / Paragraph</span>
                     <div class="panel-verse-division-control panel-more-pill" role="group" aria-label="Lines / paragraph">
@@ -1634,13 +1600,7 @@
                       </button>
                     </div>
                   </div>
-                  <!-- Verse selection (see toggleVerseSelection in app.js), on
-                       by default; off, a press on a verse does nothing. The
-                       selection bar's individual-pick icon (.selection-mode-
-                       individual below), drawn just as it is there: three
-                       bars, rounded like the verse-separation icon's box, the
-                       top and bottom ones filled and the middle one left
-                       empty, one line's width (1.7) apart. -->
+
                   <div class="panel-more-row" role="none">
                     <span class="panel-more-label" aria-hidden="true">Verse Selection</span>
                     <button class="panel-verse-selection-toggle" type="button" role="menuitem" aria-label="Verse selection" aria-pressed="true">
@@ -1651,10 +1611,7 @@
                       </svg>
                     </button>
                   </div>
-                  <!-- Chapter and verse numbers shown or hidden (see
-                       toggleVerseNumbers in app.js), on by default: the
-                       name toggle's list under it, numbered 1, 2, 3 in
-                       place of its squares. -->
+
                   <div class="panel-more-row" role="none">
                     <span class="panel-more-label" aria-hidden="true">Verse Numbers</span>
                     <button class="panel-numbering-toggle" type="button" role="menuitem" aria-label="Verse numbers" aria-pressed="true">
@@ -1666,9 +1623,7 @@
                       </svg>
                     </button>
                   </div>
-                  <!-- Translation names shown or hidden: a list like the
-                       numbers icon over it -- the same rows -- with a solid
-                       square, about a digit's size, in place of each number. -->
+
                   <div class="panel-more-row" role="none">
                     <span class="panel-more-label" aria-hidden="true">Version Labels</span>
                     <button class="panel-translation-name-toggle" type="button" role="menuitem" aria-label="Version labels" aria-pressed="true">
@@ -1690,8 +1645,7 @@
                       </svg>
                     </button>
                   </div>
-                  <!-- Full screen (see enterPanelFullscreen in app.js): four
-                       right-angled corners, one at each corner of a square. -->
+
                   <div class="panel-more-row" role="none">
                     <span class="panel-more-label" aria-hidden="true">Full Screen</span>
                     <button class="panel-fullscreen-toggle" type="button" role="menuitem" aria-label="Full screen" aria-pressed="false">
@@ -1704,11 +1658,7 @@
               </div>
             </div>
           </div>
-          <!-- Invisible: lets a press just below the chip row's drag scrollbar
-               (down into the verse text) drag it too. A direct child of the
-               header, right under .panel-translation-controls, because that row
-               clips and contains whatever is inside it -- see its rule in
-               styles.css. -->
+
           <div class="translation-list-scrollbar-reach" aria-hidden="true"></div>
           <div class="panel-column-header"></div>
         </header>
@@ -1770,11 +1720,7 @@
               </svg>
             </button>
           </div>
-          <!-- The range and individual picks (see setPanelSelectionMode in
-               app.js), drawn as the settings popup's Verse Selection icon
-               is: three rounded bars one line's width apart, all three
-               filled in for a range of verses, the middle one left empty
-               for verses picked one by one. -->
+
           <div class="selection-mode-control" role="group" aria-label="Verse selection mode">
             <button class="selection-mode-button selection-mode-range" type="button" aria-label="Select verse range">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1836,8 +1782,7 @@
       </article>
     </template>
 
-    <!-- The color circle opens the highlight palette (#highlight-color-popup,
-         right below) -- same cells as the dialog's Color grid. -->
+
     <div class="highlight-manage-popup" id="highlight-manage-popup" hidden>
       <button class="highlight-manage-swatch" id="highlight-manage-swatch" type="button" aria-label="Change highlight color" aria-haspopup="true" aria-expanded="false" aria-controls="highlight-color-popup"></button>
       <button class="highlight-manage-remove" id="highlight-manage-remove" type="button" aria-label="Remove highlight">
@@ -1850,8 +1795,7 @@
       </button>
     </div>
 
-    <!-- The 8 x 10 highlight palette as a floating card (same look as
-         #chip-color-popup); its 80 cell buttons are built by app.js. -->
+
     <div class="chip-color-popup" id="highlight-color-popup" hidden role="radiogroup" aria-label="Highlight color"></div>
 
     <div class="bookmark-manage-popup" id="bookmark-manage-popup" hidden>
@@ -1866,37 +1810,25 @@
     </div>
 
     <div class="chip-mode-popup" id="chip-mode-popup" hidden role="menu" aria-label="Translation text style">
-      <!-- Independent text-style toggles (see TEXT_STYLE_FIELDS in app.js),
-           wired up by their data-style, in the usual B / I / U order. Only B
-           is drawn heavy; I is slanted (in a serif face, so it keeps its top
-           and bottom serifs rather than reading as a bare bar) and U
-           underlined, both at regular weight, so the three never read
-           alike. -->
+
       <button type="button" class="chip-mode-style chip-mode-bold" id="chip-mode-bold" data-style="bold" aria-label="Bold" aria-pressed="false">B</button>
       <button type="button" class="chip-mode-style chip-mode-italic" id="chip-mode-italic" data-style="italic" aria-label="Italic" aria-pressed="false">I</button>
       <button type="button" class="chip-mode-style chip-mode-underline" id="chip-mode-underline" data-style="underline" aria-label="Underline" aria-pressed="false">U</button>
-      <!-- The text-color icon (the same look as Google Docs'): an "A" with a
-           thin bar under it painted in the translation's current text color
-           (.chip-mode-swatch); it opens the palette grid (#chip-color-popup)
-           right below this popup. -->
+
       <button type="button" class="chip-mode-color" id="chip-mode-color" aria-label="Text color" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-color-popup">
         <svg class="chip-mode-color-a" viewBox="0 0 12 11" aria-hidden="true">
           <path d="M2.1 9.95 6 .8l3.9 9.15M3.36 7h5.28"></path>
         </svg>
         <span class="chip-mode-swatch"></span>
       </button>
-      <!-- HEB/GRK/LXX only (see showChipModePopup): show/hide the interlinear
-           row's own pronunciation (TRL) and English gloss (ENG) lines -- each
-           label in the color of the line it controls, faded while that line
-           is hidden. -->
+
       <span class="chip-mode-parts" id="chip-mode-parts" hidden>
         <button type="button" class="chip-mode-part chip-mode-part--translit" data-part="translit" title="Transliteration" aria-label="Transliteration" aria-pressed="true">TRL</button>
         <button type="button" class="chip-mode-part chip-mode-part--gloss" data-part="gloss" title="English meaning" aria-label="English meaning" aria-pressed="true">ENG</button>
       </span>
     </div>
 
-    <!-- The 8 x 10 text-color palette (TEXT_COLOR_PALETTE in app.js, the
-         Google Docs standard palette); its 80 cell buttons are built by app.js. -->
+
     <div class="chip-color-popup" id="chip-color-popup" hidden role="menu" aria-label="Text color"></div>
 
     <div class="note-view-popup" id="note-view-popup" hidden>
@@ -1915,6 +1847,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-151"></script>
+    <script type="module" src="./app.js?v=20261001-152"></script>
   </body>
 </html>
