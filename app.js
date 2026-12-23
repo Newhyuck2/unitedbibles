@@ -1446,12 +1446,15 @@ async function setVerseDivision(panelState, on) {
 // with them). A display preference applied on the spot, so the settings popup
 // stays open.
 function toggleVerseNumbers(panelState) {
+  // The numbers go from the text on screen before it is built afresh.
+  const putPlaceBack = keepReadingPlace(panelState);
   panelState.verseNumbers = !panelState.verseNumbers;
   saveState();
   updateVerseDivisionControls(panelState);
   // A page holds what fits, and the numbers took room.
   if (isPaging(panelState)) resetPageRun(panelState);
   renderPanelBody(panelState);
+  putPlaceBack();
 }
 
 const NBSP = "\u00A0";
@@ -1763,7 +1766,7 @@ function renderFlowScroll(panelState, elements, translationId) {
   const target = panelState.scrollTargetVerse ?? null;
   // Where the reader is, to be kept through the redraw -- and, for HEB/GRK's
   // stretch of the book, the chapters on screen it is to be laid out around.
-  const anchor = target == null ? captureFlowAnchor(content) : null;
+  const anchor = target == null ? captureFlowAnchor(content, panelState) : null;
   const inView = target == null && flowShowsWholeBook(panelState, content) ? flowChaptersInView(content) : null;
   let sources = [];
   let whole = false;
@@ -1819,7 +1822,7 @@ function renderFlowScroll(panelState, elements, translationId) {
     // scheduleFlowScrollCheck).
     if (whole || !translationId) panelState.scrollTargetVerse = null;
   } else {
-    restoreFlowAnchor(content, anchor);
+    restoreFlowAnchor(content, anchor, panelState);
   }
 }
 
@@ -1976,13 +1979,6 @@ function nextFlowVerse(element) {
     ?? null;
 }
 
-// The first verse of the scrolling prose with a line below the top of the text
-// box, and its line fragments.
-function flowVerseAtTop(content) {
-  const element = flowFirstVerseBelow(content, content.getBoundingClientRect().top);
-  return element ? { element, rects: element.getClientRects() } : null;
-}
-
 // The verse the reader is at in the scrolling prose, as { chapter, verse }: the
 // first one with a line at the top of the text box -- or, when only its last
 // line is still there, the next one, which starts on that line (or right below
@@ -2002,23 +1998,73 @@ function flowTopVerse(content) {
   return flowTopRef(content)?.verse ?? null;
 }
 
-function captureFlowAnchor(content) {
-  const found = flowVerseAtTop(content);
-  if (!found) return null;
-  return {
-    chapter: Number(found.element.dataset.chapter),
-    verse: Number(found.element.dataset.verse),
-    offset: found.rects[0].top - content.getBoundingClientRect().top,
+// The scrolling prose's own captureVerseAnchor and restoreVerseAnchor: the same
+// verse picked the same way (see pickHeldVerse) and held as long (see
+// heldPlace), out of the verses with a line on screen -- where a verse stands
+// being where its first line does.
+function captureFlowAnchor(content, panelState) {
+  const key = flowPlaceKey(panelState);
+  // Its text gone, or its chapter not in yet (see restoreFlowAnchor).
+  const waiting = placeWithTextGone(panelState, key);
+  if (waiting) return waiting;
+  const box = content.getBoundingClientRect();
+  const first = flowFirstVerseBelow(content, box.top);
+  if (!first) return null;
+  const selected = new Set(selectedVerseRefs(panelState).map(verseRefKey));
+  const verses = [];
+  for (let element = first; element; element = nextFlowVerse(element)) {
+    const stand = flowVerseStand(element, box.top);
+    if (!stand) continue;
+    if (stand.top > box.height - PLACE_EDGE) break;
+    const ref = { chapter: Number(element.dataset.chapter), verse: Number(element.dataset.verse) };
+    verses.push({ ...ref, ...stand, selected: selected.has(verseRefKey(ref)) });
+  }
+  // The place held already -- or the verse the panel was sent to, still where
+  // that put it, even on a line whole verses before it share.
+  const standOf = (place) => {
+    const element = place && flowVerseElement(content, place);
+    return element ? flowVerseStand(element, box.top) : null;
   };
+  let held = panelState.heldPlace?.key === key ? panelState.heldPlace : null;
+  if (!stillHeld(held, standOf(held)?.top)) {
+    const put = flowStillWherePut(panelState) ? panelState.flowScrollPut : null;
+    const stand = standOf(put);
+    held = stand && { key, chapter: put.chapter, verse: put.verse, offset: stand.top, depth: null };
+  }
+  return pickHeldVerse(verses, box.height, key, held);
 }
 
-function restoreFlowAnchor(content, anchor) {
+function restoreFlowAnchor(content, anchor, panelState) {
   if (!anchor || content.offsetParent === null) return;
-  const selector = `.flow-verse[data-chapter="${anchor.chapter}"][data-verse="${anchor.verse}"]`;
-  const rect = content.querySelector(selector)?.getClientRects()[0];
-  if (!rect) return;
-  const drift = rect.top - content.getBoundingClientRect().top - anchor.offset;
+  const element = flowVerseElement(content, anchor);
+  if (!element) {
+    // The rest of the book still coming in, its chapter with it: put there
+    // then, unless the reader scrolls on meanwhile (see
+    // scheduleFlowScrollCheck).
+    holdPlace(panelState, { ...anchor, waitingAt: content.scrollTop }, null);
+    return;
+  }
+  const stand = () => flowVerseStand(element, content.getBoundingClientRect().top);
+  const before = stand();
+  if (!before) return;
+  const drift = before.top - heldTop(anchor, before);
   if (Math.abs(drift) > 1) content.scrollTop += drift;
+  holdPlace(panelState, anchor, stand().top);
+}
+
+function flowPlaceKey(panelState) {
+  return `prose:${panelState.book}`;
+}
+
+function flowVerseElement(content, { chapter, verse }) {
+  return content.querySelector(`.flow-verse[data-chapter="${chapter}"][data-verse="${verse}"]`);
+}
+
+// Where a verse of the prose stands, from its first line's top to its last
+// one's foot, measured from `top`.
+function flowVerseStand(element, top) {
+  const rects = element.getClientRects();
+  return rects.length ? { top: rects[0].top - top, bottom: rects[rects.length - 1].bottom - top } : null;
 }
 
 // Brings the line a verse starts on to the top of the scrolling prose -- all
@@ -2026,6 +2072,7 @@ function restoreFlowAnchor(content, anchor) {
 // (see noteFlowPut): until the reader scrolls on, the panel's verse is that
 // one, even where the book's end keeps it from reaching the top.
 function scrollFlowVerseToTop(panelState, chapter, verse) {
+  panelState.heldPlace = null;
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
   const { content } = elements;
@@ -2081,8 +2128,8 @@ function flowStillWherePut(panelState) {
 
 // The scrolling prose scrolled, looked at on the next frame (once per frame
 // however many scroll events come in): once the reader has scrolled on from
-// where the panel put it, a verse the panel was still to be put on as the rest
-// of the book came in is let go of, and HEB/GRK's stretch of the book moves
+// where the panel put it, a verse or a place the panel was still to be put on as
+// the rest of the book came in is let go of, and HEB/GRK's stretch of the book moves
 // along (see keepFlowWindowAhead); the selectors stay as they were.
 function scheduleFlowScrollCheck(panelState) {
   if (panelState.flowScrollCheckScheduled) return;
@@ -2095,6 +2142,8 @@ function scheduleFlowScrollCheck(panelState) {
       panelState.flowScrollPut = null;
       panelState.scrollTargetVerse = null;
     }
+    const waitingAt = placeWithTextGone(panelState, flowPlaceKey(panelState))?.waitingAt;
+    if (waitingAt != null && Math.abs(elements.content.scrollTop - waitingAt) >= 2) panelState.heldPlace = null;
     keepFlowWindowAhead(panelState, elements);
   });
 }
@@ -8033,10 +8082,17 @@ function panelShowsVerseText(panelState) {
 // What a panel showing no text (see panelShowsNoText) has in place of it:
 // nothing, and nothing selected -- so no bar of actions either. The verse the
 // reader was at in the scrolling chapter is what the panel stays on (a page's
-// first verse already is), to be at the top again once a version shows (see
-// showsBlank in renderPanelBody); a page then starts afresh from it. A linked
-// panel keeps the passage its group shows, and comes back where the group is.
+// first verse already is), and the place its text was at is kept, the prose's
+// too, to come back to once a version shows (see showsBlank in
+// renderPanelBody); a page then starts afresh from it. A linked panel keeps the
+// passage its group shows, and comes back where the group is.
 function renderBlankPanel(panelState, elements) {
+  if (panelState.linkGroupId == null && !panelState.pageMode && !elements.showsBlank) {
+    const anchor = isFlowing(panelState)
+      ? captureFlowAnchor(elements.content, panelState)
+      : captureVerseAnchor(elements.content, panelState);
+    if (anchor) holdPlace(panelState, anchor, null);
+  }
   if (panelState.linkGroupId == null && !isFlowing(panelState) && !panelState.pageMode
     && elements.content.querySelector(".verse-group[data-verse]")) {
     settleTopVerse(panelState);
@@ -8282,6 +8338,8 @@ function selectVerse(panelState, verse, chapter = panelState.chapter) {
 }
 
 function scrollVerseToTop(panelState, verse) {
+  // The panel is sent somewhere: the place held until now is let go of.
+  panelState.heldPlace = null;
   if (isFlowing(panelState)) {
     scrollFlowVerseToTop(panelState, panelState.chapter, verse);
     return;
@@ -8310,8 +8368,8 @@ function scrollVerseToTop(panelState, verse) {
   setTimeout(stopSuppressing, 500);
   group.scrollIntoView({ behavior: "auto", block: "start" });
   // Remembered so a later captureVerseAnchor call (see its own comment) can
-  // re-pin on this exact verse instead of falling back to "nearest visual
-  // center" -- most load-bearing for a linked group's own row-height sync
+  // re-pin on this exact verse, wherever it could be scrolled to, instead of
+  // picking one itself -- most load-bearing for a linked group's own row-height sync
   // (see scheduleGroupRowHeightSync), which can run *after* this scroll and
   // grow rows enough to otherwise read as visual drift. The offset is
   // recorded rather than assumed to be 0 -- .verse-group's own
@@ -8329,6 +8387,7 @@ async function loadPanel(panelState, targetVerse = null) {
   if (!elements) return false;
   const requestKey = `${panelState.book}:${panelState.chapter}:${Date.now()}`;
   elements.panel.dataset.requestKey = requestKey;
+  panelState.heldPlace = null;
   clearPanelSelection(panelState);
   clearWordLookup(panelState);
   // A page on screen stays there until the next one is ready to take its
@@ -8481,54 +8540,126 @@ function navigatePanelHistory(panelState, direction) {
   goToPassage(panelState, panelState.history[nextIndex], { record: false });
 }
 
-// Re-rendering replaces the verse nodes while scrollTop stays put, so when
-// row heights change (enabling another translation, switching layouts) the
-// reader loses their place. Anchor on a visible selected verse when there is
-// one, else the verse nearest the panel's vertical center, and restore its
-// on-screen position after the swap.
+// ---- The verse held in place ----------------------------------------------
+// The scrolling text getting longer or shorter -- a version added or taken
+// off, the text's size changed, the versions laid side by side -- moves all of
+// it, the scroll position staying put, and the reader loses their place. Where
+// they are reading there is no telling, so per explicit request one verse is
+// held where it stands on screen, picked for being easy to go by:
+//  - a selected verse, the one way a reader says which it is -- on a linked
+//    panel, one selected in any panel of its group;
+//  - otherwise the first verse whose first line shows: longer text then runs
+//    off the foot of the panel only, so whatever was being read is there or
+//    further down. A verse cut off at the top is passed over, unless it is so
+//    long that the next one only starts in the panel's lower half: then it is
+//    held itself, by the share of it that is past the top.
+// Once picked, the verse stays the one held, at the place it was picked at,
+// until the reader scrolls or the panel is moved: a version added and taken
+// off again, or the size taken up and back down, ends just where it began,
+// even where the text in between couldn't be scrolled far enough to hold it
+// (a chapter's end). Told by the verse standing where it was last left (see
+// stillHeld) -- anything else having moved it, a new one is picked.
+//
+// panelState.heldPlace (runtime only) is that place: { key, chapter, verse,
+// offset, depth, landed }. key is the text it is a place in -- a chapter's
+// verse rows, or a book of prose; offset, how far below the top of the text
+// box the verse is held; depth, for one cut off at the top, the share of it
+// above that instead; landed, where it was really left standing, or null with
+// the text gone for now, no version showing (see renderBlankPanel).
+
+// The room over a verse's first line (--verse-room-top in styles.css): cut off
+// by no more than that, the line still shows whole.
+const PLACE_EDGE = 4;
+
+// The verse to hold out of the ones on screen, in order: { chapter, verse,
+// top, bottom, selected }, measured from the top of a text box `height` tall.
+// `held` is the place held already, if it still is (see stillHeld).
+function pickHeldVerse(verses, height, key, held) {
+  if (!verses.length) return null;
+  const starts = (item) => item.top >= -PLACE_EDGE;
+  const selected = verses.filter((item) => item.selected);
+  if (held && (!selected.length || selected.some((item) => sameVerseRef(item, held)))) return held;
+  const picked = selected.length
+    ? selected.find(starts) ?? selected[0]
+    : verses.find((item) => starts(item) && item.top <= height / 2) ?? verses[0];
+  return {
+    key,
+    chapter: picked.chapter,
+    verse: picked.verse,
+    offset: picked.top,
+    depth: starts(picked) ? null : -picked.top / (picked.bottom - picked.top),
+  };
+}
+
+// Where a held verse belongs, now that it reaches from stand.top to
+// stand.bottom.
+function heldTop(place, stand) {
+  return place.depth == null ? place.offset : -place.depth * (stand.bottom - stand.top);
+}
+
+function stillHeld(place, top) {
+  return Boolean(place) && place.landed != null && top != null && Math.abs(top - place.landed) <= 1.5;
+}
+
+function holdPlace(panelState, place, landed) {
+  if (panelState) panelState.heldPlace = { ...place, landed };
+}
+
+// The place a panel showing no version is to come back to, its text still the
+// one `key` names.
+function placeWithTextGone(panelState, key) {
+  const place = panelState.heldPlace;
+  return place?.key === key && place.landed == null ? place : null;
+}
+
+function rowPlaceKey(panelState) {
+  return `rows:${panelState.book}:${panelState.chapter}`;
+}
+
+// The place to hold in the scrolling chapter's verse rows, taken before they
+// change, for restoreVerseAnchor to put back after.
 function captureVerseAnchor(content, panelState) {
   const contentRect = content.getBoundingClientRect();
   if (!contentRect.height) return null;
+  const key = rowPlaceKey(panelState);
+  const groups = content.querySelectorAll(".verse-group");
+  if (!groups.length) return placeWithTextGone(panelState, key);
   // The scrolling chapter's rows are its own chapter's verses.
-  const selected = new Set(selectedVerseRefs(panelState)
-    .filter((ref) => ref.chapter === panelState.chapter)
+  const { chapter } = panelState;
+  const selected = new Set([panelState, ...linkGroupPartners(panelState)]
+    .filter((panel) => panel.book === panelState.book && !isLinkedPanelLeftOut(panel))
+    .flatMap(selectedVerseRefs)
+    .filter((ref) => ref.chapter === chapter)
     .map((ref) => ref.verse));
-  const middle = contentRect.top + contentRect.height / 2;
-  let anchor = null;
-  let bestDistance = Number.POSITIVE_INFINITY;
   // A verse this panel was just explicitly scrolled to the top for (see
-  // scrollVerseToTop) is a stronger, more specific signal than "nearest to
-  // center" once a fresh chapter has just loaded -- preferring it (when
-  // it's still actually sitting flush against the top) keeps that verse
-  // pinned there even if a later same-tick pass (most notably
-  // scheduleGroupRowHeightSync, triggered by a linked partner's own taller
-  // rows -- e.g. an original-language panel's interlinear tokens) grows
-  // rows above or at it. Still only a fallback below "selected", same as
-  // before -- an explicitly selected verse in view is a stronger signal
-  // still.
-  const lastTopAnchor = panelState.lastTopAnchor;
-  let topAnchor = null;
-  for (const group of content.querySelectorAll(".verse-group")) {
+  // scrollVerseToTop) and that still stands where that left it is the one to
+  // hold, wherever that is -- a chapter's last verses can't reach the top --
+  // even if a later same-tick pass (most notably scheduleGroupRowHeightSync,
+  // triggered by a linked partner's own taller rows -- e.g. an
+  // original-language panel's interlinear tokens) grows rows above or at it.
+  // Still only a fallback below "selected" -- an explicitly selected verse in
+  // view is a stronger signal still.
+  const { heldPlace, lastTopAnchor } = panelState;
+  let held = null;
+  let put = null;
+  const verses = [];
+  for (const group of groups) {
     const rect = group.getBoundingClientRect();
-    if (rect.bottom <= contentRect.top || rect.top >= contentRect.bottom) continue;
     const verse = Number(group.dataset.verse);
-    if (selected.has(verse)) {
-      return { verse, offset: rect.top - contentRect.top };
+    const top = rect.top - contentRect.top;
+    if (heldPlace?.key === key && heldPlace.verse === verse && stillHeld(heldPlace, top)) held = heldPlace;
+    if (rect.bottom <= contentRect.top + PLACE_EDGE || rect.top >= contentRect.bottom - PLACE_EDGE) continue;
+    if (lastTopAnchor && verse === lastTopAnchor.verse && Math.abs(top - lastTopAnchor.offset) <= 2) {
+      put = { key, chapter, verse, offset: top, depth: null };
     }
-    const offset = rect.top - contentRect.top;
-    if (lastTopAnchor && verse === lastTopAnchor.verse && Math.abs(offset - lastTopAnchor.offset) <= 2) {
-      topAnchor = { verse, offset };
-    }
-    const distance = Math.abs((rect.top + rect.bottom) / 2 - middle);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      anchor = { verse, offset };
-    }
+    verses.push({ chapter, verse, top, bottom: rect.bottom - contentRect.top, selected: selected.has(verse) });
   }
-  return topAnchor ?? anchor;
+  return pickHeldVerse(verses, contentRect.height, key, held ?? put);
 }
 
-function restoreVerseAnchor(content, anchor) {
+// Puts an anchor's verse back where it stood -- and, given the panel, notes it
+// as the place it holds (see heldPlace).
+function restoreVerseAnchor(content, anchor, panelState = null) {
   if (!anchor) return;
   // A panel hidden in the meantime (see applyLinkedPartnersVisibility) has
   // no layout box at all -- every rect below would come back zeroed,
@@ -8541,8 +8672,48 @@ function restoreVerseAnchor(content, anchor) {
   if (content.offsetParent === null) return;
   const group = content.querySelector(`.verse-group[data-verse="${anchor.verse}"]`);
   if (!group) return;
-  const drift = group.getBoundingClientRect().top - content.getBoundingClientRect().top - anchor.offset;
+  const stand = () => {
+    const rect = group.getBoundingClientRect();
+    const { top } = content.getBoundingClientRect();
+    return { top: rect.top - top, bottom: rect.bottom - top };
+  };
+  const before = stand();
+  const drift = before.top - heldTop(anchor, before);
   if (Math.abs(drift) > 1) content.scrollTop += drift;
+  holdPlace(panelState, anchor, stand().top);
+}
+
+// The place a panel's scrolling text holds, taken now -- before something about
+// to change how tall the text is without laying it out afresh -- as a function
+// that puts it back. A page has none: it is laid out from its first verse.
+function keepReadingPlace(panelState) {
+  const content = panelElements.get(panelState.id)?.content;
+  if (!content || isPaging(panelState) || !panelShowsVerseText(panelState)) return () => {};
+  if (isFlowing(panelState)) {
+    const anchor = captureFlowAnchor(content, panelState);
+    return () => restoreFlowAnchor(content, anchor, panelState);
+  }
+  const anchor = captureVerseAnchor(content, panelState);
+  return () => {
+    if (anchor) leadGroupPlace(panelState);
+    restoreVerseAnchor(content, anchor, panelState);
+  };
+}
+
+// A linked panel whose own text has just grown or shrunk is the one its group
+// goes by: the rows are evened out on the next frame (see
+// scheduleGroupRowHeightSync), and only then does the same scroll position
+// mean the same verse in every one of them, so until that has passed the
+// panel's scrolling isn't passed on, and it then puts the others where it is
+// (see alignGroupScroll). Not while the group is being scrolled: it goes where
+// that takes it.
+function leadGroupPlace(panelState) {
+  const { linkGroupId, id } = panelState;
+  if (linkGroupId == null || isLinkedGlideActive(panelState)) return;
+  if (!pendingGroupScrollAlignment.has(linkGroupId)) pendingGroupScrollAlignment.set(linkGroupId, id);
+  beginSuppressingGroupScrollSync(id);
+  // The pass's own scroll events come a frame after it.
+  requestAnimationFrame(() => requestAnimationFrame(() => endSuppressingGroupScrollSync(id)));
 }
 
 // Whether `panel` has any verse of book/chapter on screen -- the test for
@@ -8565,8 +8736,8 @@ function panelShowsChapter(panel, book, chapter) {
 // call, most visibly when one panel in the group is showing the original
 // language (its own row heights don't move in lockstep with a modern-
 // language partner's). Anchoring explicitly on verseNumber rather than
-// relying on renderPanelBody's own generic scroll anchor (whichever verse
-// is closest to the panel's vertical center) matters here too: a highlight
+// relying on renderPanelBody's own generic scroll anchor (the first verse
+// starting on screen, see pickHeldVerse) matters here too: a highlight
 // or bookmark being added/removed/recolored changes that exact verse's
 // own row height, not necessarily the one the generic heuristic would
 // have picked, so the edited verse itself could still drift otherwise.
@@ -11110,10 +11281,11 @@ function renderPanelBody(panelState) {
     restoreScrollLeft();
     return;
   }
-  // Back from showing nothing: the verse the panel is on -- which its
-  // selectors may have moved within the chapter meanwhile -- at the top; a
-  // linked panel, wherever its group has been scrolled to meanwhile (see
-  // alignGroupScroll), once its rows are evened out with the group's.
+  // Back from showing nothing: the place its text was at -- or, the panel
+  // moved within the chapter or its text now another view of it, the verse it
+  // is on at the top; a linked panel, wherever its group has been scrolled to
+  // meanwhile (see alignGroupScroll), once its rows are evened out with the
+  // group's.
   if (elements.showsBlank) {
     elements.showsBlank = false;
     const partner = panelState.linkGroupId == null
@@ -11122,6 +11294,8 @@ function renderPanelBody(panelState) {
     if (partner) {
       panelState.scrollTargetVerse = null;
       pendingGroupScrollAlignment.set(panelState.linkGroupId, partner.id);
+    } else if (placeWithTextGone(panelState, isFlowing(panelState) ? flowPlaceKey(panelState) : rowPlaceKey(panelState))) {
+      panelState.scrollTargetVerse = null;
     } else {
       panelState.scrollTargetVerse = panelState.verse;
     }
@@ -11286,7 +11460,8 @@ function renderPanelBody(panelState) {
     scrollVerseToTop(panelState, pendingScrollVerse);
     if (!interlinearLoadPending) panelState.scrollTargetVerse = null;
   } else {
-    restoreVerseAnchor(elements.content, anchor);
+    if (anchor) leadGroupPlace(panelState);
+    restoreVerseAnchor(elements.content, anchor, panelState);
   }
   updatePanelSelection(panelState);
   updatePanelControls(panelState);
@@ -11508,6 +11683,7 @@ function changePanelFontSize(panelState, delta) {
 // caller.
 function setPanelFontSize(panelState, size) {
   if (size === panelState.fontSize) return;
+  const putPlaceBack = keepReadingPlace(panelState);
   panelState.fontSize = size;
   applyPanelFontSize(panelState);
   // The size is a bare CSS variable, not a re-render -- the verse text
@@ -11528,9 +11704,11 @@ function setPanelFontSize(panelState, size) {
   // the number's measured box: each is placed again -- under the number as it
   // is now, or at the start of the text, the verse taking more lines or fewer.
   // (A linked group's are, after its rows are evened out.)
-  if (isFlowing(panelState) || panelState.linkGroupId != null) return;
-  const content = panelElements.get(panelState.id)?.content;
-  for (const icon of content?.querySelectorAll(".verse-note-icon") ?? []) finalizeVerseNoteIconPlacement(icon);
+  if (!isFlowing(panelState) && panelState.linkGroupId == null) {
+    const content = panelElements.get(panelState.id)?.content;
+    for (const icon of content?.querySelectorAll(".verse-note-icon") ?? []) finalizeVerseNoteIconPlacement(icon);
+  }
+  putPlaceBack();
 }
 
 // ---- Verses as chapter:verse, and the windows' passage row -----------------
@@ -14269,12 +14447,12 @@ function scheduleGroupRowHeightSync(groupId) {
       if (panel.linkGroupId !== groupId || isLinkedPanelLeftOut(panel)) continue;
       const elements = panelElements.get(panel.id);
       if (!elements) continue;
-      anchors.push({ content: elements.content, anchor: captureVerseAnchor(elements.content, panel) });
+      anchors.push({ panel, content: elements.content, anchor: captureVerseAnchor(elements.content, panel) });
     }
     equalizeGroupHeaderHeights(groupId);
     equalizeGroupRowHeights(groupId);
     refinalizeGroupNoteIcons(groupId);
-    for (const { content, anchor } of anchors) restoreVerseAnchor(content, anchor);
+    for (const { panel, content, anchor } of anchors) restoreVerseAnchor(content, anchor, panel);
     const alignTo = pendingGroupScrollAlignment.get(groupId);
     if (alignTo != null) {
       pendingGroupScrollAlignment.delete(groupId);
@@ -14290,7 +14468,8 @@ function scheduleGroupRowHeightSync(groupId) {
 
 // Link group id -> id of the panel whose scroll position the rest of the group
 // is to be put on once the next pass of scheduleGroupRowHeightSync has settled.
-// Set when hidden members are brought back (see applyLinkedPartnersVisibility
+// Set when a member's own text has grown or shrunk (see leadGroupPlace), and
+// when hidden members are brought back (see applyLinkedPartnersVisibility
 // and animateLinkedPanelShow): a panel that was hidden kept the scrollTop it
 // had, while the group moved on without it (setting a hidden panel's scrollTop
 // does nothing), and nothing else lines it up with the panel the reader is on
@@ -14311,7 +14490,16 @@ function alignGroupScroll(groupId, preferredPanelId) {
   ));
   const source = candidates.find((panel) => panel.id === preferredPanelId) ?? candidates[0];
   const content = source ? panelElements.get(source.id)?.content : null;
-  if (content && content.offsetParent !== null) syncGroupScroll(source, content.scrollTop);
+  if (!content || content.offsetParent === null) return;
+  syncGroupScroll(source, content.scrollTop);
+  // They all hold the one place from here on (see heldPlace).
+  const place = source.heldPlace;
+  for (const panel of candidates) {
+    if (panel === source || !place) continue;
+    const box = panelElements.get(panel.id)?.content;
+    const row = box?.querySelector(`.verse-group[data-verse="${place.verse}"]`);
+    if (row) holdPlace(panel, place, row.getBoundingClientRect().top - box.getBoundingClientRect().top);
+  }
 }
 
 function updateLinkModeControls(panelState) {
@@ -14420,10 +14608,13 @@ function updatePanelVerseLayoutControls(panelState) {
 // than a toggle, matching the pill's own two-button "pick one" shape.
 function setPanelVerseLayout(panelState, layout) {
   if (layout !== "stacked" && layout !== "columns") return;
+  // The rows on screen take the new layout before they are built afresh.
+  const putPlaceBack = keepReadingPlace(panelState);
   panelState.verseLayout = layout;
   updatePanelVerseLayoutControls(panelState);
   saveState();
   renderPanelBody(panelState);
+  putPlaceBack();
 }
 
 // The settings popup (the gear at the panel's top right) replacing the
