@@ -16061,7 +16061,8 @@ function escapeRegExp(value) {
 const APOSTROPHE_RE = /['‘’]/g;
 const APOSTROPHE_CLASS = "['‘’]";
 
-// Finds `needle` as whole word(s) in `text` -- a plain substring search
+// Finds every place `needle` stands as whole word(s) in `text`, as
+// [start, end] pairs in reading order -- a plain substring search
 // would also match "me" inside "come"/"came"/"comest", "he" inside "the",
 // and so on, so this requires a non-word boundary (or start/end of
 // string) on both sides instead. \b is an ASCII-word-character boundary,
@@ -16077,17 +16078,16 @@ const APOSTROPHE_CLASS = "['‘’]";
 // to match at all. Only asking for a boundary on the sides that actually
 // end on a word character avoids that false negative without losing the
 // original word-boundary guard where it's still needed.
-function findWordMatch(text, needle) {
-  if (!needle) return null;
+function findWordMatches(text, needle) {
+  if (!needle) return [];
   const escaped = escapeRegExp(needle).replace(APOSTROPHE_RE, APOSTROPHE_CLASS);
   const leadBoundary = /^\w/.test(needle) ? "\\b" : "";
   const trailBoundary = /\w$/.test(needle) ? "\\b" : "";
-  const pattern = new RegExp(`${leadBoundary}${escaped}${trailBoundary}`, "i");
-  const match = pattern.exec(text);
-  return match ? [match.index, match.index + match[0].length] : null;
+  const pattern = new RegExp(`${leadBoundary}${escaped}${trailBoundary}`, "gi");
+  return Array.from(text.matchAll(pattern), (match) => [match.index, match.index + match[0].length]);
 }
 
-// Same idea as findWordMatch but a plain substring search -- for scripts
+// Same idea as findWordMatches but a plain substring search -- for scripts
 // (Korean's GAE text, here) where \b's ASCII-only definition of "word
 // character" never brackets a real word boundary at all.
 function findPhraseMatch(text, needle) {
@@ -16942,21 +16942,74 @@ function buildTskLinkButton(bookId, chapter, verse) {
   return button;
 }
 
-// Wraps each word matching a TSK anchor (case-insensitively, ignoring
-// leading/trailing punctuation) in a highlight span; only meaningful for the
-// KJV line, since TSK's anchors are themselves KJV words.
-// TSK anchors are often whole phrases ("Let there", or even a full clause),
-// not single words, so they're matched as substrings of the verse text
-// rather than token-by-token -- but still on word boundaries (see
-// findWordMatch), so a short anchor like "he" doesn't also light up inside
+// The words of the verse an anchor marks: its own, or -- where those are not in
+// the KJV line word for word (another spelling or name, "..., etc", a marginal
+// reading, an editor's remark) -- the ones its entry names as a third element,
+// [anchor, refs, words] (see scripts/fix_tsk_anchor_marks.py). The list of
+// anchors always shows the anchor itself.
+function anchorWords([anchor, , words]) {
+  return (words ?? anchor).trim();
+}
+
+// Where in the verse each anchor stands, as unsorted [start, end] pairs.
+// TSK lists a verse's anchors in the verse's own order, and an anchor is often a
+// word or phrase the verse has more than once: 2 Samuel 7:14 lists "I will be",
+// "If he", "I will", and that last one is the "I will chasten" after "If he", not
+// the start of "I will be". So each anchor goes to the first place it stands at
+// past the anchor before it, choosing the places so that as many anchors as
+// possible stand in order, none on another. The few that can't (one listed
+// inside a longer one, or out of order) take a place nobody else has if there is
+// one, or else share.
+// A second name for the words the anchor before it marks already ("Jehoshabeath"
+// after "Jehosheba") is a note on that same place: it takes none of its own, or
+// it would mark the name again further on.
+function placeAnchors(text, anchors) {
+  const matches = anchors
+    .filter((entry, index) => !(
+      index > 0 && entry[2] && findWordMatches(anchorWords(anchors[index - 1]), anchorWords(entry)).length
+    ))
+    .map((entry) => findWordMatches(text, anchorWords(entry)));
+  // Every place of every anchor as the last one of a run of anchors in order:
+  // how many the best such run has, how far along the verse its places lie in
+  // all (the less the better, so each is the earliest it can be), and the step
+  // before it.
+  const steps = [];
+  let best = null;
+  matches.forEach((places, anchor) => {
+    for (const range of places) {
+      const step = { anchor, range, count: 1, sum: range[0], previous: null };
+      for (const earlier of steps) {
+        if (earlier.anchor === anchor || earlier.range[1] > range[0]) continue;
+        const count = earlier.count + 1;
+        const sum = earlier.sum + range[0];
+        if (count > step.count || (count === step.count && sum < step.sum)) {
+          Object.assign(step, { count, sum, previous: earlier });
+        }
+      }
+      steps.push(step);
+      if (!best || step.count > best.count || (step.count === best.count && step.sum < best.sum)) best = step;
+    }
+  });
+  const placed = new Map();
+  for (let step = best; step; step = step.previous) placed.set(step.anchor, step.range);
+  matches.forEach((places, anchor) => {
+    if (placed.has(anchor) || !places.length) return;
+    const taken = [...placed.values()];
+    placed.set(anchor, places.find(([start, end]) => taken.every((range) => end <= range[0] || start >= range[1])) ?? places[0]);
+  });
+  return [...placed.values()];
+}
+
+// The stretches of the KJV line to mark for a verse's TSK anchors (see
+// placeAnchors); only meaningful for the KJV line, since TSK's anchors are
+// themselves KJV words. They are often whole phrases ("Let there", or even a
+// full clause), not single words, so they're matched as phrases of the verse
+// text rather than token-by-token -- but still on word boundaries (see
+// findWordMatches), so a short anchor like "he" doesn't also light up inside
 // "the" or "she". Overlapping/adjacent matches are merged into one
 // highlighted run.
 function findAnchorRanges(text, anchors) {
-  const ranges = [];
-  for (const [anchor] of anchors) {
-    const range = findWordMatch(text, anchor.trim());
-    if (range) ranges.push(range);
-  }
+  const ranges = placeAnchors(text, anchors).map((range) => [...range]);
   if (!ranges.length) return ranges;
   ranges.sort((a, b) => a[0] - b[0]);
   const merged = [ranges[0]];
