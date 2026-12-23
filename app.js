@@ -2007,6 +2007,7 @@ function captureFlowAnchor(content, panelState) {
   // Its text gone, or its chapter not in yet (see restoreFlowAnchor).
   const waiting = placeWithTextGone(panelState, key);
   if (waiting) return waiting;
+  if (placeAwaitsBox(panelState.heldPlace, key, content)) return panelState.heldPlace;
   const box = content.getBoundingClientRect();
   const first = flowFirstVerseBelow(content, box.top);
   if (!first) return null;
@@ -2029,9 +2030,9 @@ function captureFlowAnchor(content, panelState) {
   if (!stillHeld(held, standOf(held)?.top)) {
     const put = flowStillWherePut(panelState) ? panelState.flowScrollPut : null;
     const stand = standOf(put);
-    held = stand && { key, chapter: put.chapter, verse: put.verse, offset: stand.top, depth: null };
+    held = stand && { key, chapter: put.chapter, verse: put.verse, offset: stand.top, depth: null, landed: stand.top };
   }
-  return pickHeldVerse(verses, box.height, key, held);
+  return pickHeldVerse(verses, box.height, key, held, [...selected].join());
 }
 
 function restoreFlowAnchor(content, anchor, panelState) {
@@ -6946,6 +6947,7 @@ function createPanelElement(panelState) {
   content.addEventListener("scroll", () => {
     // Where the reader comes to rest is where the book was last read.
     scheduleReadingNote(panelState);
+    letPlaceScroll(panelState, content);
     // Every member of a group being moved is put on the same position in the
     // same frame; none of their scroll events is a reader's own to pass on.
     if (isLinkedGlideActive(panelState)) {
@@ -7077,8 +7079,15 @@ function createPanelElement(panelState) {
   // A page holds what fits the text box (see renderPage), so a box that comes
   // out another size -- a window resize, the drag handle, the header gaining
   // or losing a row of chips -- lays the page out again from its first verse.
+  // Scrolling text is scrolled to keep its place instead.
+  let laidOutWidth = 0;
   const pageResizeObserver = new ResizeObserver(() => {
-    if (!isPaging(panelState)) return;
+    if (!isPaging(panelState)) {
+      const reflowed = content.clientWidth !== laidOutWidth;
+      laidOutWidth = content.clientWidth;
+      holdPlaceThroughResize(panelState, reflowed);
+      return;
+    }
     // Full screen's chrome on the move: laid out once it has arrived (see
     // moveFullscreenChrome).
     if (fullscreenMoving && isPanelFullscreen(panelState)) return;
@@ -7965,6 +7974,8 @@ function updatePanelSelection(panelState) {
   elements.verseActionsOptions.setAttribute("aria-expanded", "false");
   selectionModeButtonState(elements, panelState.selectionMode);
   updateActionBarScoping(panelState);
+  // A verse selected is the one to hold, in every panel of a linked group.
+  for (const panel of [panelState, ...linkGroupPartners(panelState)]) schedulePlaceNote(panel);
 }
 
 // The prose's share of updatePanelSelection: each selected verse tinted (its
@@ -8212,7 +8223,11 @@ function holdVerseAboveActions(panelState, target) {
       const below = new DOMMatrixReadOnly(getComputedStyle(verseActions).transform).m42;
       const overlap = rect.bottom - (contentRect.bottom - clearance + below);
       const maxUpward = Math.max(0, rect.top - contentRect.top - 8);
-      if (overlap > 0.5 && maxUpward > 0) content.scrollTop += Math.min(overlap, maxUpward);
+      if (overlap > 0.5 && maxUpward > 0) {
+        // Not to be put back as the box shrinks (see holdPlaceThroughResize).
+        panelState.heldPlace = null;
+        content.scrollTop += Math.min(overlap, maxUpward);
+      }
     }
     if (fullscreenMoving && isPanelFullscreen(panelState) && target.isConnected) {
       requestAnimationFrame(step);
@@ -8542,8 +8557,9 @@ function navigatePanelHistory(panelState, direction) {
 
 // ---- The verse held in place ----------------------------------------------
 // The scrolling text getting longer or shorter -- a version added or taken
-// off, the text's size changed, the versions laid side by side -- moves all of
-// it, the scroll position staying put, and the reader loses their place. Where
+// off, the text's size changed, the versions laid side by side, its box made
+// wider or narrower -- moves all of it, the scroll position staying put, and
+// the reader loses their place. Where
 // they are reading there is no telling, so per explicit request one verse is
 // held where it stands on screen, picked for being easy to go by:
 //  - a selected verse, the one way a reader says which it is -- on a linked
@@ -8554,31 +8570,50 @@ function navigatePanelHistory(panelState, direction) {
 //    long that the next one only starts in the panel's lower half: then it is
 //    held itself, by the share of it that is past the top.
 // Once picked, the verse stays the one held, at the place it was picked at,
-// until the reader scrolls or the panel is moved: a version added and taken
-// off again, or the size taken up and back down, ends just where it began,
-// even where the text in between couldn't be scrolled far enough to hold it
-// (a chapter's end). Told by the verse standing where it was last left (see
-// stillHeld) -- anything else having moved it, a new one is picked.
+// until the reader scrolls or the panel is moved, or a verse is selected: a
+// version added and taken off again, or the size taken up and back down, ends
+// just where it began, even where the text in between couldn't be scrolled far
+// enough to hold it (a chapter's end). Told by the verse standing where it was
+// last left (see stillHeld) -- anything else having moved it, a new one is
+// picked.
+//
+// What the app changes itself takes the place just before (captureVerseAnchor,
+// captureFlowAnchor) and puts it back right after. A box coming out another
+// size -- the panel dragged wider, the window resized, a phone turned, full
+// screen -- is only heard of once the text has been laid out anew, so the place
+// is noted ahead, whenever the text has come to rest (see schedulePlaceNote),
+// and put back from that, before the frame is drawn (see
+// holdPlaceThroughResize).
 //
 // panelState.heldPlace (runtime only) is that place: { key, chapter, verse,
-// offset, depth, landed }. key is the text it is a place in -- a chapter's
-// verse rows, or a book of prose; offset, how far below the top of the text
-// box the verse is held; depth, for one cut off at the top, the share of it
-// above that instead; landed, where it was really left standing, or null with
-// the text gone for now, no version showing (see renderBlankPanel).
+// offset, depth, selection, landed, scrollTop, width, height, moved }. key is
+// the text it is a place in -- a chapter's verse rows, or a book of prose;
+// offset, how far below the top of the text box the verse is held; depth, for
+// one cut off at the top, the share of it above that instead; selection, the
+// verses selected when it was picked; landed, where it was really left
+// standing, or null with the text gone for now, no version showing (see
+// renderBlankPanel); scrollTop, width and height, the text box as it was then;
+// moved, that the text has been scrolled since.
 
 // The room over a verse's first line (--verse-room-top in styles.css): cut off
 // by no more than that, the line still shows whole.
 const PLACE_EDGE = 4;
 
+// How long the text has to be still before the place it holds is noted.
+const PLACE_NOTE_DELAY = 100;
+
 // The verse to hold out of the ones on screen, in order: { chapter, verse,
 // top, bottom, selected }, measured from the top of a text box `height` tall.
-// `held` is the place held already, if it still is (see stillHeld).
-function pickHeldVerse(verses, height, key, held) {
+// `held` is the place held already, if it still is (see stillHeld): it stays
+// the one, unless a verse on screen has been selected since. `selection` names
+// the verses selected now.
+function pickHeldVerse(verses, height, key, held, selection) {
   if (!verses.length) return null;
   const starts = (item) => item.top >= -PLACE_EDGE;
   const selected = verses.filter((item) => item.selected);
-  if (held && (!selected.length || selected.some((item) => sameVerseRef(item, held)))) return held;
+  if (held && (!selected.length || held.selection === selection || selected.some((item) => sameVerseRef(item, held)))) {
+    return { ...held, selection };
+  }
   const picked = selected.length
     ? selected.find(starts) ?? selected[0]
     : verses.find((item) => starts(item) && item.top <= height / 2) ?? verses[0];
@@ -8588,6 +8623,8 @@ function pickHeldVerse(verses, height, key, held) {
     verse: picked.verse,
     offset: picked.top,
     depth: starts(picked) ? null : -picked.top / (picked.bottom - picked.top),
+    selection,
+    landed: picked.top,
   };
 }
 
@@ -8602,7 +8639,114 @@ function stillHeld(place, top) {
 }
 
 function holdPlace(panelState, place, landed) {
-  if (panelState) panelState.heldPlace = { ...place, landed };
+  const content = panelState && panelElements.get(panelState.id)?.content;
+  if (!content) return;
+  const { scrollTop, clientWidth: width, clientHeight: height } = content;
+  panelState.heldPlace = { ...place, landed, scrollTop, width, height, moved: false };
+}
+
+// Whether the text has been scrolled since the place was noted -- not by the
+// browser, as the box came out another size: one wider or narrower has it lay
+// the text out anew and move it as it sees fit, and one with more room under
+// the text's end than there was scrolls it back down to that.
+function scrolledFromPlace(place, content) {
+  const { scrollTop } = content;
+  if (place.moved) return true;
+  if (Math.abs(scrollTop - place.scrollTop) <= 1 || content.clientWidth !== place.width) return false;
+  return scrollTop > place.scrollTop || scrollTop < content.scrollHeight - content.clientHeight - 1;
+}
+
+// Whether the text box has come out another size since the place was noted,
+// the place not put back yet: wherever its verse stands now, it is still the
+// one to hold.
+function placeAwaitsBox(place, key, content) {
+  return place?.key === key && place.landed != null
+    && (content.clientWidth !== place.width || content.clientHeight !== place.height)
+    && !scrolledFromPlace(place, content);
+}
+
+// The text scrolled, by the reader or for them: the place noted is let go of,
+// and the one it comes to rest at noted in turn. Not for a scroll event only
+// telling of the place being put back.
+function letPlaceScroll(panelState, content) {
+  if (!panelShowsVerseText(panelState)) return;
+  const place = panelState.heldPlace;
+  if (place?.landed != null) {
+    if (!scrolledFromPlace(place, content)) return;
+    place.moved = true;
+  }
+  schedulePlaceNote(panelState);
+}
+
+// Notes the place the text holds once it has been still for a moment: after
+// scrolling, and after a render or a verse selected (see updatePanelSelection).
+function schedulePlaceNote(panelState) {
+  window.clearTimeout(panelState.placeNoteTimer);
+  panelState.placeNoteTimer = window.setTimeout(() => {
+    // Full screen's chrome still on the move, the text may be with it (see
+    // holdVerseAboveActions).
+    if (fullscreenMoving && isPanelFullscreen(panelState)) schedulePlaceNote(panelState);
+    else if (state.panels.includes(panelState)) notePlace(panelState);
+  }, PLACE_NOTE_DELAY);
+}
+
+function notePlace(panelState) {
+  const content = panelElements.get(panelState.id)?.content;
+  if (!content || content.offsetParent === null || !panelShowsVerseText(panelState)) return;
+  if (isPaging(panelState) || isLinkedPanelLeftOut(panelState)) {
+    panelState.heldPlace = null;
+    return;
+  }
+  const place = isFlowing(panelState)
+    ? captureFlowAnchor(content, panelState)
+    : captureVerseAnchor(content, panelState);
+  // One with its text gone waits as it is.
+  if (place && place.landed != null) holdPlace(panelState, place, place.landed);
+}
+
+// Safari takes a verse's row to a panel's new width but keeps it as tall as its
+// text was at the old one (see setDesktopPanelMode, which builds the rows
+// afresh for it), so the text runs over the next verse or leaves a gap, until
+// something has the text itself laid out again. The width of a tab, of which it
+// has none, changed by next to nothing does, for all of it at once.
+function layTextOutAfresh(content) {
+  if (navigator.vendor !== "Apple Computer, Inc.") return;
+  content.style.tabSize = content.style.tabSize ? "" : "7.99";
+}
+
+// The text box has come out another size (see the ResizeObserver on it in
+// createPanelElement) -- `reflowed`, wider or narrower than it was, its text
+// laid out anew: the verse held is put back where it stood, before the frame is
+// drawn, and a linked group's rows are evened out again and lined up with this
+// panel's. Not while something else is moving the text, nor on a page, which is
+// laid out from its first verse, nor for a panel its group's toggle is squeezing
+// away or bringing back, which is lined up with the others once it is in (see
+// alignGroupScroll).
+function holdPlaceThroughResize(panelState, reflowed) {
+  const content = panelElements.get(panelState.id)?.content;
+  if (!content || content.offsetParent === null || !panelShowsVerseText(panelState)) return;
+  const place = panelState.heldPlace;
+  const flowing = isFlowing(panelState);
+  // Told before Safari's rows are laid out again, which has it scroll them.
+  const held = place?.landed != null && !scrolledFromPlace(place, content)
+    && place.key === (flowing ? flowPlaceKey : rowPlaceKey)(panelState)
+    && !isPaging(panelState) && !isLinkedGlideActive(panelState) && !isLinkedPanelLeftOut(panelState);
+  if (reflowed) layTextOutAfresh(content);
+  if (place && place.landed == null) return;
+  if (!held) {
+    panelState.heldPlace = null;
+    schedulePlaceNote(panelState);
+    return;
+  }
+  if (flowing) {
+    restoreFlowAnchor(content, place, panelState);
+    return;
+  }
+  if (panelState.linkGroupId != null && reflowed) {
+    leadGroupPlace(panelState);
+    scheduleGroupRowHeightSync(panelState.linkGroupId);
+  }
+  restoreVerseAnchor(content, place, panelState);
 }
 
 // The place a panel showing no version is to come back to, its text still the
@@ -8624,6 +8768,7 @@ function captureVerseAnchor(content, panelState) {
   const key = rowPlaceKey(panelState);
   const groups = content.querySelectorAll(".verse-group");
   if (!groups.length) return placeWithTextGone(panelState, key);
+  if (placeAwaitsBox(panelState.heldPlace, key, content)) return panelState.heldPlace;
   // The scrolling chapter's rows are its own chapter's verses.
   const { chapter } = panelState;
   const selected = new Set([panelState, ...linkGroupPartners(panelState)]
@@ -8650,11 +8795,11 @@ function captureVerseAnchor(content, panelState) {
     if (heldPlace?.key === key && heldPlace.verse === verse && stillHeld(heldPlace, top)) held = heldPlace;
     if (rect.bottom <= contentRect.top + PLACE_EDGE || rect.top >= contentRect.bottom - PLACE_EDGE) continue;
     if (lastTopAnchor && verse === lastTopAnchor.verse && Math.abs(top - lastTopAnchor.offset) <= 2) {
-      put = { key, chapter, verse, offset: top, depth: null };
+      put = { key, chapter, verse, offset: top, depth: null, landed: top };
     }
     verses.push({ chapter, verse, top, bottom: rect.bottom - contentRect.top, selected: selected.has(verse) });
   }
-  return pickHeldVerse(verses, contentRect.height, key, held ?? put);
+  return pickHeldVerse(verses, contentRect.height, key, held ?? put, [...selected].join());
 }
 
 // Puts an anchor's verse back where it stood -- and, given the panel, notes it
@@ -11456,6 +11601,8 @@ function renderPanelBody(panelState) {
   elements.panel.classList.toggle("no-plain-text-column", hasNoPlainTextColumn(panelState));
   elements.panel.classList.toggle("study-tool-active", Boolean(panelState.activeStudyTool));
   elements.panel.classList.toggle("panel-no-translations", panelHasNoTranslations(panelState));
+  // Its linked group is read on without it: no place of its own to come back to.
+  if (panelState.activeStudyTool && panelState.linkGroupId != null) panelState.heldPlace = null;
   if (pendingScrollVerse != null) {
     scrollVerseToTop(panelState, pendingScrollVerse);
     if (!interlinearLoadPending) panelState.scrollTargetVerse = null;
