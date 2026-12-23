@@ -1,10 +1,10 @@
-// The asset version this worker was started with (the page loads it as
-// search-worker.js?v=<version>), so the index files below are requested at, and
-// cached under, the same version as the rest of the site. (It used to carry a
-// hard-coded version of its own that nothing kept up to date.)
-const ASSET_VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
+// The data version this worker was started with (the page loads it as
+// search-worker.js?v=<the app's version>&data=<the data's>), so the index files
+// below are requested at, and cached under, the same version as the rest of the
+// data -- and stay good through a build that leaves the data alone.
+const DATA_VERSION = new URL(self.location.href).searchParams.get("data") || "dev";
 const CACHE_PREFIX = "search-index:";
-const CACHE_NAME = `${CACHE_PREFIX}${ASSET_VERSION}`;
+const CACHE_NAME = `${CACHE_PREFIX}${DATA_VERSION}`;
 
 // translation -> Promise of { rows, normalized }. Kept as the promise itself so
 // two searches in a row (or one asking for the same version twice) share one
@@ -15,8 +15,8 @@ let cachePromise = null;
 
 // Each translation's search index is 4-6 MB (1.2-1.5 MB on the wire). Besides
 // the browser's own HTTP cache, they are kept in Cache Storage under the
-// current asset version, so a later visit reads them from disk instead of
-// downloading them again; a new asset version starts a fresh cache and drops
+// current data version, so a later visit reads them from disk instead of
+// downloading them again; a new data version starts a fresh cache and drops
 // the old ones. Where Cache Storage isn't available this is just a fetch.
 function openIndexCache() {
   if (!cachePromise) {
@@ -90,7 +90,7 @@ function foldOriginal(text) {
 // shares its original string instead of holding a second copy.
 function loadTranslation(translation) {
   if (!loaded.has(translation)) {
-    const promise = fetchIndexRows(`./data/search/${translation}.json?v=${ASSET_VERSION}`, translation).then((rows) => {
+    const promise = fetchIndexRows(`./data/search/${translation}.json?v=${DATA_VERSION}`, translation).then((rows) => {
       const normalized = new Array(rows.length);
       const original = ORIGINAL_LANGUAGES.has(translation);
       for (let index = 0; index < rows.length; index += 1) {

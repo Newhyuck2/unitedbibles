@@ -23,7 +23,11 @@
     <meta name="twitter:title" content="United Bibles" />
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
-    <meta name="asset-version" content="20261001-151" />
+    <!-- asset-version goes up with every build, along with the ?v= of app.js
+         and styles.css below and version.json; data-version only with one that
+         changes something under data/ (scripts/deploy.py holds to both). -->
+    <meta name="asset-version" content="20261001-152" />
+    <meta name="data-version" content="20261001-151" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" /> 
@@ -32,7 +36,29 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-151" />
+    <!-- What the app will ask for first -- the list of books and the chapters
+         its panels were left on (see noteStartFiles in app.js), or Genesis 1
+         on a first visit -- is asked for right here, side by side with the app
+         itself rather than after it (see fetchData there). Ahead of the
+         stylesheet, which a script further down would wait for. -->
+    <script>
+      (function () {
+        try {
+          var version = document.querySelector('meta[name="data-version"]').content;
+          var noted = localStorage.getItem("side-by-side-bible:start-files");
+          var files = noted ? JSON.parse(noted) : localStorage.getItem("side-by-side-bible:v1") ? [] : ["chapters/01-genesis/1"];
+          window.earlyFetches = new Map();
+          ["manifest"].concat(files).forEach(function (file) {
+            var url = "./data/" + file + ".json?v=" + version;
+            var answer = fetch(url);
+            answer.catch(function () {});
+            window.earlyFetches.set(url, answer);
+          });
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="modulepreload" href="./app.js?v=20261001-152" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-152" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -1915,6 +1941,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-151"></script>
+    <script type="module" src="./app.js?v=20261001-152"></script>
   </body>
 </html>

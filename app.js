@@ -458,7 +458,12 @@ function setTranslationColor(element, id) {
   element.style.setProperty("--translation-color", TRANSLATION_COLORS[id]);
   element.style.setProperty("--translation-color-dark", TRANSLATION_COLORS_DARK[id]);
 }
+// Two versions: the app's own files change with every build, what is under
+// data/ only now and then. Each data file is asked for at its own version, so
+// a build that leaves the data alone leaves everything a reader has already
+// downloaded of it good.
 const ASSET_VERSION = document.querySelector('meta[name="asset-version"]').content;
+const DATA_VERSION = document.querySelector('meta[name="data-version"]').content;
 const MOBILE_LAYOUT_QUERY = "(max-width: 820px), (max-width: 1366px) and (any-pointer: coarse)";
 const mobileLayout = window.matchMedia(MOBILE_LAYOUT_QUERY);
 const landscapeMobile = window.matchMedia(
@@ -803,7 +808,7 @@ let strongsDataPromise = null;
 const englishmansCache = new Map();
 const tskCache = new Map();
 const panelElements = new Map();
-const searchWorker = new Worker(`./search-worker.js?v=${ASSET_VERSION}`);
+const searchWorker = new Worker(`./search-worker.js?v=${ASSET_VERSION}&data=${DATA_VERSION}`);
 
 // The most panels the header's fit-count selector can split the screen into
 // (see setDesktopPanelMode): 1 is the single-panel preset, 2..this the
@@ -1245,6 +1250,7 @@ function saveState() {
       })),
     }),
   );
+  noteStartFiles();
 }
 
 // Phones in landscape and tablets use the exact desktop panel mechanism
@@ -7593,15 +7599,41 @@ function updateRemoveButtons() {
 }
 
 function chapterPath(bookIndex, chapter) {
-  return `./data/chapters/${manifest.books[bookIndex].slug}/${chapter}.json?v=${ASSET_VERSION}`;
+  return `./data/chapters/${manifest.books[bookIndex].slug}/${chapter}.json?v=${DATA_VERSION}`;
 }
 
-// Every data file below is requested at a URL that carries the asset version
-// (?v=), so the browser's own HTTP cache is safe to use for them: a file that
-// changes ships with a new version and so a new URL. They used to be fetched
-// with cache: "no-store", which made every lookup download its files again --
-// including anything that had already fallen out of the small in-memory
-// caches below -- and left no repeat visit anything to reuse.
+// Every data file below is requested at a URL that carries the data version
+// (?v=), so the browser's own HTTP cache, and sw.js's, are safe to use for
+// them: a file that changes ships with a new version and so a new URL.
+
+// The files the page's first panels need are asked for by index.html itself
+// (see its earlyFetches), while this script is still on its way: whoever wants
+// one of them here first takes that answer over. One that failed is asked for
+// again.
+function fetchData(url) {
+  const early = window.earlyFetches?.get(url);
+  if (!early) return fetch(url);
+  window.earlyFetches.delete(url);
+  return early.catch(() => fetch(url));
+}
+
+// Which files those are, for the next visit: what the panels show now, noted
+// as index.html asks for them (under data/, without ".json" and the version).
+const START_FILES_KEY = "side-by-side-bible:start-files";
+const MAX_START_FILES = 6;
+
+function noteStartFiles() {
+  const files = new Set();
+  for (const panel of state.panels) {
+    files.add(chapterPath(panel.book, panel.chapter));
+    for (const id of panel.enabledTranslations) {
+      if (ORIGINAL_LANGUAGE_IDS.includes(id)) files.add(interlinearPath(panel.book, panel.chapter, id));
+    }
+  }
+  const noted = JSON.stringify([...files].slice(0, MAX_START_FILES).map((url) => url.slice("./data/".length, url.indexOf(".json"))));
+  if (localStorage.getItem(START_FILES_KEY) !== noted) localStorage.setItem(START_FILES_KEY, noted);
+}
+
 // A chapter asked for again while it is still on its way -- one a swipe
 // fetched ahead (see prefetchPanelTurn) and then turned to, most often -- waits
 // for the same fetch.
@@ -7612,7 +7644,7 @@ function getChapter(bookIndex, chapter) {
   if (chapterCache.has(key)) return Promise.resolve(chapterCache.get(key));
   if (!chapterFetches.has(key)) {
     const fetching = (async () => {
-      const response = await fetch(chapterPath(bookIndex, chapter));
+      const response = await fetchData(chapterPath(bookIndex, chapter));
       if (!response.ok) throw new Error(`Could not load this chapter (${response.status})`);
       const data = await response.json();
       chapterCache.set(key, data);
@@ -7634,7 +7666,7 @@ function getChapter(bookIndex, chapter) {
 // has two different interlinears to choose between, not one.
 function interlinearPath(bookIndex, chapter, langId) {
   const dir = langId === "LXX" ? "interlinear-lxx" : "interlinear";
-  return `./data/${dir}/${manifest.books[bookIndex].slug}/${chapter}.json?v=${ASSET_VERSION}`;
+  return `./data/${dir}/${manifest.books[bookIndex].slug}/${chapter}.json?v=${DATA_VERSION}`;
 }
 
 // Not every chapter has interlinear tokens exported yet, so a 404 is treated
@@ -7651,7 +7683,7 @@ function interlinearPath(bookIndex, chapter, langId) {
 async function getInterlinearChapter(bookIndex, chapter, langId = originalLanguageForTestament(testamentForBook(bookIndex))) {
   const key = `${langId}:${bookIndex}:${chapter}`;
   if (interlinearCache.has(key)) return interlinearCache.get(key);
-  const response = await fetch(interlinearPath(bookIndex, chapter, langId));
+  const response = await fetchData(interlinearPath(bookIndex, chapter, langId));
   const data = response.ok ? await response.json() : { v: [] };
   interlinearCache.set(key, data);
   if (interlinearCache.size > 40) interlinearCache.delete(interlinearCache.keys().next().value);
@@ -7717,7 +7749,7 @@ function interlinearTokensForVerse(panelState, verseNumber, translationId) {
 // decide their own per-call fallback on rejection (see e.g. renderStrongsDialog).
 function getStrongsData() {
   if (!strongsDataPromise) {
-    strongsDataPromise = fetchJsonPersisted(`./data/strongs.json?v=${ASSET_VERSION}`)
+    strongsDataPromise = fetchJsonPersisted(`./data/strongs.json?v=${DATA_VERSION}`)
       .catch((error) => {
         strongsDataPromise = null;
         throw error;
@@ -7727,15 +7759,15 @@ function getStrongsData() {
 }
 
 // The Strong's dictionary is 3 MB (about 0.9 MB on the wire) and every lookup
-// needs it, so it is also kept in Cache Storage under the current asset
+// needs it, so it is also kept in Cache Storage under the current data
 // version: a later visit reads it from disk instead of downloading it again,
-// and a new asset version starts a fresh cache and drops the old ones. Where
+// and a new data version starts a fresh cache and drops the old ones. Where
 // Cache Storage isn't available (or fails) this is a plain fetch.
 const DATA_CACHE_PREFIX = "data-v:";
 let dataCachePruned = false;
 
 async function fetchJsonPersisted(url) {
-  const cacheName = `${DATA_CACHE_PREFIX}${ASSET_VERSION}`;
+  const cacheName = `${DATA_CACHE_PREFIX}${DATA_VERSION}`;
   let cache = null;
   try {
     if (typeof caches !== "undefined") {
@@ -7771,14 +7803,14 @@ async function fetchJsonPersisted(url) {
 async function getEnglishmansEntry(code) {
   if (!isClassicalStrongsCode(code)) return null;
   if (englishmansCache.has(code)) return englishmansCache.get(code);
-  const response = await fetch(`./data/englishmans/${code}.json?v=${ASSET_VERSION}`);
+  const response = await fetch(`./data/englishmans/${code}.json?v=${DATA_VERSION}`);
   const data = response.ok ? await response.json() : null;
   englishmansCache.set(code, data);
   return data;
 }
 
 function tskPath(bookIndex, chapter) {
-  return `./data/tsk/${manifest.books[bookIndex].slug}/${chapter}.json?v=${ASSET_VERSION}`;
+  return `./data/tsk/${manifest.books[bookIndex].slug}/${chapter}.json?v=${DATA_VERSION}`;
 }
 
 // Not every chapter has TSK entries, so a 404 is treated as "no entries"
@@ -18778,9 +18810,31 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+// Has the browser keep the site on the device (see sw.js), once the page has
+// loaded and so out of its way. Not at localhost: there the files change under
+// the same version while being worked on.
+function keepFilesOnDevice() {
+  if (!("serviceWorker" in navigator) || window.location.hostname === "localhost") return;
+  const { serviceWorker } = navigator;
+  const firstVisit = !serviceWorker.controller;
+  const start = async () => {
+    try {
+      await serviceWorker.register("./sw.js");
+      if (!firstVisit) return;
+      // It wasn't there yet while this page loaded.
+      const { active } = await serviceWorker.ready;
+      active.postMessage({ type: "keep", urls: performance.getEntriesByType("resource").map(({ name }) => name) });
+    } catch {
+      // Without it the site loads from the server every time.
+    }
+  };
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
+}
+
 async function init() {
   try {
-    const response = await fetch(`./data/manifest.json?v=${ASSET_VERSION}`);
+    const response = await fetchData(`./data/manifest.json?v=${DATA_VERSION}`);
     if (!response.ok) throw new Error(`Could not load site data (${response.status})`);
     manifest = await response.json();
     state = loadState();
@@ -18924,6 +18978,7 @@ async function init() {
     for (const panel of state.panels) createPanelElement(panel);
     if (desktopLikePanels()) applyDesktopPanelWidths();
     saveState();
+    keepFilesOnDevice();
   } catch (error) {
     panelTrack.innerHTML = `<div class="panel-message error">Could not start the site: ${escapeHtml(error.message)}<br />Use a local HTTP server when previewing.</div>`;
   }
