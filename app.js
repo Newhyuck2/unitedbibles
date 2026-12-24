@@ -763,8 +763,6 @@ const closeNoteListButton = document.querySelector("#close-note-list");
 const noteListBody = document.querySelector("#note-list-body");
 const infoDialog = document.querySelector("#info-dialog");
 const closeInfoButton = document.querySelector("#close-info");
-const infoNav = document.querySelector("#info-nav");
-const infoContent = document.querySelector("#info-content");
 
 let manifest;
 let state;
@@ -15484,10 +15482,7 @@ window.addEventListener("resize", () => {
   if (highlightListDialog.open) syncDialogHeightToPanel(highlightListDialog);
   if (bookmarkListDialog.open) syncDialogHeightToPanel(bookmarkListDialog);
   if (noteListDialog.open) syncDialogHeightToPanel(noteListDialog);
-  if (infoDialog.open) {
-    syncDialogHeightToPanel(infoDialog);
-    alignInfoIcons();
-  }
+  if (infoDialog.open) syncDialogHeightToPanel(infoDialog);
 });
 
 // Shared by the two ways this dialog gets its content: clicking an
@@ -18319,59 +18314,22 @@ function buildNoteResultRow({ book: bookId, chapter, verse, text }) {
 // other panel-options-menu dialog above, opening this one needs no render
 // step -- just show it and wire the nav once. Same word-search-style
 // master/detail click-to-scroll as the TSK cross-reference list's own
-// .tsk-word-nav (see renderTskReferenceList): clicking a nav item scrolls
-// its matching section into view rather than swapping content in/out.
-// Every icon paragraph's own float+negative-margin-top (see .info-icon/
-// .info-chip-icon/.info-screenshot--icon-row) centers the icon against a
-// single line of text -- correct only when the description actually IS
-// one line. Whether it wraps to two or more depends on the dialog's own
-// responsive width (a phone-width dialog wraps far more of these than a
-// desktop one), so it can't be baked into a single static CSS value --
-// this re-checks live, per paragraph, every time the dialog's width could
-// have changed. Once wrapped, that same centering offset just leaves the
-// icon floating oddly high above a taller block of text; top-aligning it
-// with the paragraph's own first line instead reads far better.
-function alignInfoIcons() {
-  const paragraphs = infoDialog.querySelectorAll(".info-body-text");
-  for (const paragraph of paragraphs) {
-    const img = paragraph.querySelector(".info-icon, .info-chip-icon, .info-screenshot--icon-row");
-    if (!img) continue;
-    // Captured once, from whatever CSS/inline value was already centering
-    // it -- so this works regardless of each icon's own tuned offset
-    // (-4px, -6px, -8px, ...) without hardcoding any of them here.
-    if (img.dataset.centeredMarginTop === undefined) {
-      img.dataset.centeredMarginTop = getComputedStyle(img).marginTop;
-    }
-    // Counts the description text's own wrapped line fragments directly,
-    // rather than inferring line count from the paragraph's overall
-    // height -- flow-root containment stretches that height to fit
-    // whichever is taller, the text or the (variously sized) float
-    // itself, which makes height alone an unreliable one-vs-many-lines
-    // signal.
-    const range = document.createRange();
-    range.setStartAfter(img);
-    range.setEndAfter(paragraph.lastChild);
-    const wraps = range.getClientRects().length > 1;
-    img.style.marginTop = wraps ? "0px" : img.dataset.centeredMarginTop;
-  }
-}
-
+// .tsk-word-nav (see renderTskReferenceList): clicking a nav item, or a
+// section's number where another one mentions it (.info-link), scrolls that
+// section into view rather than swapping content in/out.
 function openInfoDialog() {
   infoDialog.showModal();
   infoDialog.focus();
   syncDialogHeightToPanel(infoDialog);
-  alignInfoIcons();
 }
 
 function closeInfoDialog() {
   infoDialog.close();
 }
 
-infoNav.addEventListener("click", (event) => {
-  const navButton = event.target.closest(".info-nav-item");
-  if (!navButton) return;
-  const target = document.getElementById(navButton.dataset.infoTarget);
-  target?.scrollIntoView({ behavior: "smooth", block: "start" });
+infoDialog.addEventListener("click", (event) => {
+  const { infoTarget } = event.target.closest("[data-info-target]")?.dataset ?? {};
+  if (infoTarget) document.getElementById(infoTarget).scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 function openSearch() {

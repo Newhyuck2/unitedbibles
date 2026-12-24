@@ -3830,7 +3830,7 @@ mark {
 
 /* The divider line itself is reserved for a genuine new top-level number
    (e.g. 2.5 -> 3), not every sub-section bump within the same one (2.1 ->
-   2.2) -- .info-section--top marks the five bare-number sections (see
+   2.2) -- .info-section--top marks the bare-number sections (see
    index.html) the same way .info-nav-item--top already marks their nav
    buttons. */
 .info-section--top:not(:first-child) {
@@ -3838,36 +3838,91 @@ mark {
 }
 
 .info-section-heading {
-  margin-bottom: 8px;
+  margin: 0 0 8px;
   color: var(--ink);
   font-size: 15px;
   font-weight: 700;
 }
 
 /* Matches the dialog's own "Information" title size (.lookup-header h2) --
-   the five bare-number headings (1. through 5.) read as the dialog's own
+   the bare-number headings (1., 2. and so on) read as the dialog's own
    top-level outline, not just another sub-heading a size down from it. */
 .info-section--top > .info-section-heading {
   font-size: 19px;
 }
 
-/* Not flex: a flex row's align-items centers/tops an icon against the
-   row's whole cross-axis size, which for wrapped text means the *entire*
-   multi-line block -- not what "level with the line this sentence starts
-   on" means once a description wraps to 2-3 lines. float: left instead
-   (below) reads as a small hanging-indent paragraph: the icon sits beside
-   the first line same as inline flow would, but every wrapped line after
-   it also stays indented to the right of the icon's own column instead of
-   returning to the paragraph's left edge -- flow-root here contains that
-   float to this paragraph's own box (both so its height grows to fit a
-   float taller than one line, and so the float can never bleed down into
-   the next .info-body-text below it). */
 .info-body-text {
-  display: flow-root;
   margin: 8px 0;
   color: var(--ink);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* A number of a section, where another one mentions it: goes there. */
+.info-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Lines beside the icons they are about: icons in one column, texts in the
+   other, so that every text of a section starts at the same place however many
+   icons stand before it. An icon is level with its text's first line, which
+   the padding puts half the difference between the two heights lower. */
+.info-lines {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: start;
+  margin: 8px 0;
+}
+
+.info-lines .info-body-text {
+  margin: 0;
+  padding-top: 4px;
+}
+
+.info-icons {
+  display: flex;
+  gap: 4px;
+}
+
+/* A button of the app, a little smaller than there; its drawing is the app's
+   own, colors included (see scripts/info.py). */
+.info-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.info-icon--solid {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* A version's chip, by its name alone. */
+.info-chip {
+  display: inline-grid;
+  place-items: center;
+  height: 28px;
+  padding: 0 9px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 /* Matches .translation-picker-group-label's own look (the real
@@ -3876,6 +3931,7 @@ mark {
    spacing, uppercase transform and muted color, but keeping .info-body-text's
    13px size rather than the picker's own smaller 10px. */
 .info-group-label {
+  margin: 6px 0 0;
   color: var(--muted);
   font-weight: 800;
   font-size: 12px;
@@ -3883,30 +3939,29 @@ mark {
   text-transform: uppercase;
 }
 
-/* margin-top nudges each float up by half of its own height's overhang
-   past a single 19.5px (13px * 1.5) line, so it lands centered on the
-   first line instead of merely top-aligned with the paragraph itself --
-   the same reasoning as align-items: center vs. flex-start, just done by
-   hand since a float has no vertical-align/align-items of its own. */
-.info-icon {
-  float: left;
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-  margin: -4px 8px 0 0;
+/* The versions and their full names, as many to a row as fit, under the
+   heading of their language. */
+.info-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 14px;
 }
 
-/* A translation chip is a wide rectangle (label plus drag handle and
-   remove button), not a square glyph -- forcing it into .info-icon's 28x28
-   box via object-fit: contain shrank it down to fit that box's width,
-   leaving barely a sliver of its actual height. A fixed height with
-   width: auto keeps its own real aspect ratio instead. */
-.info-chip-icon {
-  float: left;
-  width: auto;
-  height: 28px;
-  object-fit: contain;
-  margin: -4px 8px 0 0;
+.info-versions .info-group-label {
+  grid-column: 1 / -1;
+}
+
+.info-version {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.info-version .info-chip {
+  min-width: 62px;
 }
 
 .info-screenshot {
@@ -3918,60 +3973,45 @@ mark {
   border-radius: 8px;
 }
 
-.info-screenshot--inline {
-  max-width: 320px;
-}
-
-/* Two related panel screenshots (e.g. before/after a reorder, or a
-   highlighted vs. a muted version) shown side by side instead of stacked --
-   each image's own 8px vertical margin would double up between them and
-   against the row itself, so it's zeroed here in favor of the row's own
-   gap/margin. min-width: 0 lets an image shrink below its intrinsic size
-   (the flex default is auto, which would otherwise refuse to shrink and
-   overflow the row on a narrow/mobile dialog). */
+/* Two pictures to compare, side by side where each gets a legible width, one
+   under the other on a phone. */
 .info-screenshot-row {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
   margin: 8px 0;
 }
 
-.info-screenshot-row .info-screenshot {
+.info-figure {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 400px;
   margin: 0;
-  min-width: 0;
-  flex: 1 1 0;
 }
 
-/* A row can also hold a caption above each image (see .info-caption) --
-   each [caption, image] pair wrapped in a plain div takes the same
-   even flex share the row's own bare-<img> children already get. */
-.info-screenshot-row > div {
-  flex: 1 1 0;
-  min-width: 0;
+.info-figure .info-screenshot {
+  margin: 0;
 }
 
-.info-caption {
+.info-figure figcaption {
   margin: 0 0 4px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
-  text-align: center;
 }
 
-/* An in-flow control screenshot (font-size control, many-panel selector)
-   sitting inline with its own description text, at its true captured size
-   (via the width/height attributes on the <img> itself) rather than
-   .info-screenshot's own block margin/max-width, which would either shrink
-   or needlessly enlarge a control this small. */
-.info-screenshot--icon-row {
-  float: left;
-  max-width: none;
-  height: auto;
-  margin: 0 8px 0 0;
-  /* Unlike a full panel/dialog screenshot, this control's own captured
-     pixels already include its real rounded border -- .info-screenshot's
-     border above would just draw a second frame around it. */
-  border: none;
-  border-radius: 0;
+/* Text as the app copies it. */
+.info-sample {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-subtle-bg);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-line;
 }
 
 /* Fills the #strongs-dialog-body grid's second (1fr) row -- see that rule
@@ -4079,6 +4119,11 @@ mark {
      item down out of line with its row siblings instead. */
   .info-nav-item--top {
     margin-top: 0;
+  }
+
+  /* Clear of the row above, which is right over it here. */
+  .info-content {
+    padding-top: 12px;
   }
 
   /* Word dictionary: the Strong's fields and the book-name nav row both
