@@ -26,7 +26,7 @@
     <!-- asset-version goes up with every build, along with the ?v= of app.js
          and styles.css below and version.json; data-version only with one that
          changes something under data/ (scripts/deploy.py holds to both). -->
-    <meta name="asset-version" content="20261001-153" />
+    <meta name="asset-version" content="20261001-154" />
     <meta name="data-version" content="20261001-151" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -57,8 +57,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="modulepreload" href="./app.js?v=20261001-153" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-153" />
+    <link rel="modulepreload" href="./app.js?v=20261001-154" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-154" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -549,12 +549,11 @@
         <div class="copy-actions">
           <span class="copy-status" id="highlight-status" aria-live="polite"></span>
           <button class="button button-primary icon-only-button copy-confirm-button highlight-confirm-button" id="confirm-highlight" type="button" aria-label="Apply highlight">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <g transform="translate(0, 0.6)">
-                <path d="M4,18 L20,18"></path>
-                <rect class="highlight-icon-pencil" x="6.5" y="5.5" width="14" height="7" rx="2" transform="rotate(138 13.5 9)"></rect>
-                <path class="highlight-icon-tip" d="M6.51,11.96 L10.04,15.49 Q10.75,16.2 9.75,16.2 L6.8,16.2 Q5.8,16.2 5.8,15.2 L5.8,12.25 Q5.8,11.25 6.51,11.96 Z"></path>
-              </g>
+            <!-- The highlighter, here and in the two other places it stands: Adobe's
+                 own (Spectrum 2 workflow icons, "TextHighlight", Apache License 2.0),
+                 the viewBox moved to have it in the middle. -->
+            <svg viewBox="0.15 -1.13 20 20" aria-hidden="true">
+              <path d="M18.55762,2.95215l-1.50977-1.50977c-.8623-.8623-2.22266-.92969-3.1582-.1543l-6.84766,5.58105c-.30664.25781-.54297.59082-.68652.96582l-.65088,1.71387c-.00024,0-.00024.00024-.00024.00024l-.00513.01343c-.04395.11426-.10938.21582-.19531.30176l-1.44141,1.44141c-.54102.54102-.66577,1.34131-.37988,2.00586l-2.4082,2.4082c-.21484.21484-.27832.53711-.16309.81738.11621.28027.38965.46289.69336.46289h3.90137c.19922,0,.38965-.0791.53027-.21973l.45947-.45898c.22754.09644.46948.14746.7124.14746.46582,0,.93164-.17676,1.28613-.53125l1.44141-1.44141c.08594-.08594.1875-.15137.2998-.19434l1.73047-.65723c.37402-.14355.70703-.37988.97168-.69531l5.57129-6.83496c.77637-.94043.71094-2.2998-.15137-3.16211ZM7.63379,14.87695c-.125.125-.32617.12305-.45117,0l-2.05859-2.05859c-.125-.125-.125-.32812-.00098-.45215l1.37549-1.37549,2.51074,2.51074-1.37549,1.37549ZM17.5498,5.16309l-5.56738,6.83008c-.09375.11133-.21484.19727-.35059.24902l-1.27588.48486-3.08301-3.08301.48486-1.2749c.05176-.13672.1377-.25781.24023-.34473l6.84277-5.57715c.15918-.13086.35156-.19531.54297-.19531.21875,0,.43652.08398.60352.25098l1.50977,1.50977c.3125.3125.33691.80566.05273,1.15039Z"></path>
             </svg>
           </button>
         </div>
@@ -979,12 +978,8 @@
         <div class="panel-more-row">
           <span class="panel-more-label" aria-hidden="true">Highlight</span>
           <button class="panel-options-item panel-options-highlight" id="panel-options-highlight" type="button" aria-label="Highlight">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <g transform="translate(0, 0.6)">
-                <path d="M4,18 L20,18"></path>
-                <rect class="highlight-icon-pencil" x="6.5" y="5.5" width="14" height="7" rx="2" transform="rotate(138 13.5 9)"></rect>
-                <path class="highlight-icon-tip" d="M6.51,11.96 L10.04,15.49 Q10.75,16.2 9.75,16.2 L6.8,16.2 Q5.8,16.2 5.8,15.2 L5.8,12.25 Q5.8,11.25 6.51,11.96 Z"></path>
-              </g>
+            <svg viewBox="0.15 -1.13 20 20" aria-hidden="true">
+              <path d="M18.55762,2.95215l-1.50977-1.50977c-.8623-.8623-2.22266-.92969-3.1582-.1543l-6.84766,5.58105c-.30664.25781-.54297.59082-.68652.96582l-.65088,1.71387c-.00024,0-.00024.00024-.00024.00024l-.00513.01343c-.04395.11426-.10938.21582-.19531.30176l-1.44141,1.44141c-.54102.54102-.66577,1.34131-.37988,2.00586l-2.4082,2.4082c-.21484.21484-.27832.53711-.16309.81738.11621.28027.38965.46289.69336.46289h3.90137c.19922,0,.38965-.0791.53027-.21973l.45947-.45898c.22754.09644.46948.14746.7124.14746.46582,0,.93164-.17676,1.28613-.53125l1.44141-1.44141c.08594-.08594.1875-.15137.2998-.19434l1.73047-.65723c.37402-.14355.70703-.37988.97168-.69531l5.57129-6.83496c.77637-.94043.71094-2.2998-.15137-3.16211ZM7.63379,14.87695c-.125.125-.32617.12305-.45117,0l-2.05859-2.05859c-.125-.125-.125-.32812-.00098-.45215l1.37549-1.37549,2.51074,2.51074-1.37549,1.37549ZM17.5498,5.16309l-5.56738,6.83008c-.09375.11133-.21484.19727-.35059.24902l-1.27588.48486-3.08301-3.08301.48486-1.2749c.05176-.13672.1377-.25781.24023-.34473l6.84277-5.57715c.15918-.13086.35156-.19531.54297-.19531.21875,0,.43652.08398.60352.25098l1.50977,1.50977c.3125.3125.33691.80566.05273,1.15039Z"></path>
             </svg>
           </button>
         </div>
@@ -1769,12 +1764,8 @@
         <div class="verse-actions" hidden>
           <div class="verse-actions-popup" hidden>
             <button class="verse-actions-highlight" type="button" aria-label="Highlight">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <g transform="translate(0, 0.6)">
-                  <path d="M4,18 L20,18"></path>
-                  <rect class="highlight-icon-pencil" x="6.5" y="5.5" width="14" height="7" rx="2" transform="rotate(138 13.5 9)"></rect>
-                  <path class="highlight-icon-tip" d="M6.51,11.96 L10.04,15.49 Q10.75,16.2 9.75,16.2 L6.8,16.2 Q5.8,16.2 5.8,15.2 L5.8,12.25 Q5.8,11.25 6.51,11.96 Z"></path>
-                </g>
+              <svg viewBox="0.15 -1.13 20 20" aria-hidden="true">
+                <path d="M18.55762,2.95215l-1.50977-1.50977c-.8623-.8623-2.22266-.92969-3.1582-.1543l-6.84766,5.58105c-.30664.25781-.54297.59082-.68652.96582l-.65088,1.71387c-.00024,0-.00024.00024-.00024.00024l-.00513.01343c-.04395.11426-.10938.21582-.19531.30176l-1.44141,1.44141c-.54102.54102-.66577,1.34131-.37988,2.00586l-2.4082,2.4082c-.21484.21484-.27832.53711-.16309.81738.11621.28027.38965.46289.69336.46289h3.90137c.19922,0,.38965-.0791.53027-.21973l.45947-.45898c.22754.09644.46948.14746.7124.14746.46582,0,.93164-.17676,1.28613-.53125l1.44141-1.44141c.08594-.08594.1875-.15137.2998-.19434l1.73047-.65723c.37402-.14355.70703-.37988.97168-.69531l5.57129-6.83496c.77637-.94043.71094-2.2998-.15137-3.16211ZM7.63379,14.87695c-.125.125-.32617.12305-.45117,0l-2.05859-2.05859c-.125-.125-.125-.32812-.00098-.45215l1.37549-1.37549,2.51074,2.51074-1.37549,1.37549ZM17.5498,5.16309l-5.56738,6.83008c-.09375.11133-.21484.19727-.35059.24902l-1.27588.48486-3.08301-3.08301.48486-1.2749c.05176-.13672.1377-.25781.24023-.34473l6.84277-5.57715c.15918-.13086.35156-.19531.54297-.19531.21875,0,.43652.08398.60352.25098l1.50977,1.50977c.3125.3125.33691.80566.05273,1.15039Z"></path>
               </svg>
             </button>
             <button class="verse-actions-bookmark" type="button" aria-label="Bookmark">
@@ -1941,6 +1932,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-153"></script>
+    <script type="module" src="./app.js?v=20261001-154"></script>
   </body>
 </html>

@@ -2494,10 +2494,10 @@ mark {
 
 /* Matches .verse-actions-highlight svg -- see its own comment. */
 .highlight-confirm-button svg {
-  width: 23px;
-  height: 23px;
-  stroke: #b5e4b5;
-  stroke-width: 7;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: none;
 }
 
 /* Identical to .verse-actions-note svg (the panel's own bottom-bar note
@@ -3344,28 +3344,11 @@ mark {
 }
 
 .panel-options-highlight svg {
-  width: 20px;
-  height: 20px;
-  stroke: #b5e4b5;
-  stroke-width: 7;
-  stroke-linecap: round;
-}
-
-.panel-options-highlight .highlight-icon-pencil,
-.panel-options-highlight .highlight-icon-tip {
-  fill: white;
-  stroke: black;
-  stroke-width: 1.5;
-}
-
-/* Dark theme: white on black reads as a stark cutout against this button's
-   own dark surface, so the pencil/tip instead fill with that same
-   surface color (blending into the button, same as a plain outline icon
-   would) and stroke white -- an inverted, not just recolored, look. */
-[data-theme="dark"] .panel-options-highlight .highlight-icon-pencil,
-[data-theme="dark"] .panel-options-highlight .highlight-icon-tip {
-  fill: var(--surface-strong);
-  stroke: white;
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: none;
 }
 
 /* .word-dictionary's own letters and nudge, at the ⋮ button's size. */
@@ -5972,41 +5955,15 @@ body * {
   height: 18px;
 }
 
-/* A thick light-green bar (a highlighter stroke) with a thick, filled,
-   rounded pencil shape -- and its sharpened triangular tip, sitting
-   where the pencil meets the bar -- drawn above it. Overrides the
-   shared rule's currentColor/stroke-width for the bar;
-   .highlight-icon-pencil/.highlight-icon-tip below pull the pencil rect
-   and tip triangle back to a fixed black-on-white look (unlike every
-   other, single-tone currentColor verse-action icon, so they stay
-   legible against this button's own dark-green fill too) since they'd
-   otherwise inherit this thick green stroke, with no fill at all, from
-   their parent svg. The rect's own rx rounds all four corners. */
+/* A highlighter, drawn as a filled shape (its outline included) rather than
+   with the others' 2px lines, which come out as thick at this size. It
+   nearly fills its box, where theirs leave some room around them, so the
+   pen looks a little larger than they do. */
 .verse-actions-highlight svg {
-  width: 23px;
-  height: 23px;
-  stroke: #b5e4b5;
-  stroke-width: 7;
-}
-
-.verse-actions-highlight .highlight-icon-pencil,
-.highlight-confirm-button .highlight-icon-pencil,
-.verse-actions-highlight .highlight-icon-tip,
-.highlight-confirm-button .highlight-icon-tip {
-  fill: white;
-  stroke: black;
-  stroke-width: 1.5;
-}
-
-/* Same inversion as .panel-options-highlight's own dark-theme rule above --
-   both buttons' own background is var(--surface-strong) too (see
-   .copy-confirm-button, which .highlight-confirm-button inherits from). */
-[data-theme="dark"] .verse-actions-highlight .highlight-icon-pencil,
-[data-theme="dark"] .highlight-confirm-button .highlight-icon-pencil,
-[data-theme="dark"] .verse-actions-highlight .highlight-icon-tip,
-[data-theme="dark"] .highlight-confirm-button .highlight-icon-tip {
-  fill: var(--surface-strong);
-  stroke: white;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: none;
 }
 
 /* The range and individual picks' bars (see index.html), drawn as the
@@ -6174,7 +6131,7 @@ body * {
   }
 
   /* Matches .verse-actions-note svg's own touch size (see the shared
-     rule above), not .highlight-confirm-button svg's 28px. */
+     rule above), not .highlight-confirm-button svg's 22px. */
   .note-confirm-button svg {
     width: 20px;
     height: 20px;
@@ -6182,10 +6139,8 @@ body * {
 
   .verse-actions-highlight svg,
   .highlight-confirm-button svg {
-    width: 28px;
-    height: 28px;
-    stroke: #b5e4b5;
-    stroke-width: 7;
+    width: 22px;
+    height: 22px;
   }
 
   .word-dictionary {
