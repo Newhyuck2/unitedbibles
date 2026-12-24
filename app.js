@@ -423,7 +423,7 @@ const STUDY_TOOL_IDS = Object.keys(STUDY_TOOL_META);
 // study tool: it never replaces the panel's own translations (see
 // STUDY_TAB_IDS below, kept deliberately separate from STUDY_TOOL_IDS so
 // none of the exclusive-pane logic above ever picks it up), and it carries
-// no Bible text of its own to search/copy/index (see isIndexableTranslationId)
+// no Bible text of its own to search/copy/index (see isDialogTranslationId)
 // -- see buildTranslationLinesInto's own NOTE branch for what it renders
 // instead: one row per already-enabled real translation, showing that
 // translation's own note for this verse in place of its Bible text.
@@ -606,7 +606,7 @@ let bookmarkManageTarget = null;
 let bookmarkManageAnchorRect = null;
 let bookmarkManagePanelEl = null;
 // Small popup opened from a real translation or HEB/GRK chip's own "..."
-// button (see showChipModePopup -- STR/TSK/NOTE's own button is disabled
+// button (see showChipModePopup -- STR/TSK's own button is disabled
 // outright, so this never opens for them) -- same floating-popup chrome as
 // highlightManagePopup/bookmarkManagePopup above, just anchored below the
 // chip instead, and offering bold/italic/underline toggles plus one text-color
@@ -1278,17 +1278,6 @@ function isTwoPanelTouchMode() {
 
 function enabledTranslationIds(panelState) {
   return panelState ? panelState.enabledTranslations : [];
-}
-
-// A translation with sentence text of its own: neither an original language
-// (Hebrew/Greek are interlinear tokens in a panel, word blocks rather than a
-// sentence) nor a study tool (STR/TSK are panes, not translations at all) nor
-// NOTE. The "..." style popup of a panel's chip row is open to them -- which
-// is all this still decides (the prose of verse division off takes the
-// original languages too, see isFlowTranslationId). The windows with a chip row of their own (copy, highlight, TSK,
-// search, bookmarks) take the original languages too: see isDialogTranslationId.
-function isIndexableTranslationId(id) {
-  return !ORIGINAL_LANGUAGE_IDS.includes(id) && !STUDY_TOOL_IDS.includes(id) && id !== "NOTE";
 }
 
 // Every id the copy, highlight, TSK, search and bookmark windows can hold in
@@ -3526,9 +3515,9 @@ function renderTranslationChipList({ list, order, getEmphasis, onToggleActive, o
     // opens the style/color popup (see showChipModePopup) for a real
     // translation or HEB/GRK (whose style/color apply to just the original-
     // language word of each interlinear block, plus its own pronunciation/
-    // gloss show-hide dots -- see chipModeParts) -- STR/TSK/NOTE carry no
-    // bold/color of their own, so theirs is disabled outright (see
-    // isIndexableTranslationId), not just inert, matching the explicit
+    // gloss show-hide dots -- see chipModeParts) or NOTE (the memo's text) --
+    // STR/TSK carry no bold/color of their own, so theirs is disabled
+    // outright, not just inert, matching the explicit
     // "make it truly unclickable" request this came from. The TSK and
     // Bookmark list dialogs pass it too, for their own copy of these picks
     // (see dialogTranslationStyleControls). Every other caller (copy/search/
@@ -3570,7 +3559,7 @@ function renderTranslationChipList({ list, order, getEmphasis, onToggleActive, o
     };
     let handle;
     if (onOpenModePopup) {
-      const hasModePopup = isIndexableTranslationId(id) || ORIGINAL_LANGUAGE_IDS.includes(id);
+      const hasModePopup = !STUDY_TOOL_IDS.includes(id);
       handle = document.createElement("button");
       handle.type = "button";
       handle.className = "chip-mode-toggle";
@@ -9061,9 +9050,25 @@ function noteKey(book, chapter, verse) {
   return `${book}:${chapter}:${verse}`;
 }
 
+// The picks of a chip's "..." popup (bold, italic, underline, text color), put
+// on one line of a verse and its name label -- a version's or the memo's.
+function applyTranslationPicks(line, label, panelState, translation) {
+  const color = panelState.translationTextColors[translation];
+  for (const [style, field] of Object.entries(TEXT_STYLE_FIELDS)) {
+    line.classList.toggle(`translation-line--${style}`, panelState[field].includes(translation));
+  }
+  // No pick (black or white -- see setTranslationTextColor) takes no class:
+  // .translation-text's own base color already follows the theme.
+  applyTextColorPick(line, "translation-line--color-pick", color);
+  // A text color picked from a colored cell repaints the name label too (see
+  // chromaticTextColor); the default and the grays leave it in the
+  // translation's own accent color.
+  applyTextColorPick(label, "translation-label--pick", chromaticTextColor(color));
+}
+
 // Builds one verse's translation-line rows into `pane`, using the panel's
 // own enabled/dimmed lists, text-style (bold/italic/underline) lists and
-// text-color picks. Hebrew/Greek is a full peer of any other translation
+// text-color picks (see applyTranslationPicks). Hebrew/Greek is a full peer of any other translation
 // here: it takes whatever slot it holds in `list` and renders a row of
 // interlinear word blocks instead of plain text, but is otherwise laid out
 // identically -- unless the original-language toggle (see
@@ -9078,7 +9083,7 @@ function noteKey(book, chapter, verse) {
 // instead (see toggleOriginalLanguagePart).
 // `source` is the chapter the verse comes from, with its original-language
 // words (see pageChapterSource): left out, the panel's own chapter.
-function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, boldList, dimmedList, originalLanguageHidden, textColors, source = null) {
+function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, dimmedList, originalLanguageHidden, textColors, source = null) {
   const chapter = source?.chapter ?? panelState.chapter;
   const tokensFor = source?.tokensFor ?? ((id, verse) => interlinearTokensForVerse(panelState, verse, id));
   // STR/TSK chips never carry per-verse text of their own -- they only
@@ -9103,12 +9108,6 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
     const hasContent = isOriginalLanguage ? Boolean(tokens?.length) : hasVerseText(translationText);
     const line = document.createElement("div");
     line.className = "translation-line";
-    line.classList.toggle("translation-line--bold", boldList.includes(translation));
-    line.classList.toggle("translation-line--italic", panelState.italicTranslations.includes(translation));
-    line.classList.toggle("translation-line--underline", panelState.underlineTranslations.includes(translation));
-    // No pick (black or white -- see setTranslationTextColor) takes no class:
-    // .translation-text's own base color already follows the theme.
-    applyTextColorPick(line, "translation-line--color-pick", textColors[translation]);
     if (isOriginalLanguage) {
       const hiddenParts = panelState.originalLanguageHiddenParts ?? [];
       line.classList.toggle("translation-line--translit-hidden", hiddenParts.includes("translit"));
@@ -9124,10 +9123,7 @@ function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, b
     const label = document.createElement("span");
     label.className = "translation-label";
     label.textContent = translationMeta(translation).label;
-    // A text color picked from a colored cell repaints the name label too (see
-    // chromaticTextColor); the default and the grays leave it in the
-    // translation's own accent color.
-    applyTextColorPick(label, "translation-label--pick", chromaticTextColor(textColors[translation]));
+    applyTranslationPicks(line, label, panelState, translation);
     line.append(label);
     if (isOriginalLanguage) {
       if (tokens?.length) {
@@ -9222,17 +9218,24 @@ function interlinearWordSelectedTest(panelState, verseNumber, chapter) {
 // is always exactly one row, labeled "MEMO" itself rather than a real
 // translation's name, showing that verse's one note in place of Bible text
 // (blank, not skipped, when there isn't one yet -- see buildEditableNoteField).
+// The text is set as the Bible text of its own language is (see noteLanguage),
+// also while it is being typed, and takes the chip's own picks like a version.
 function buildNoteTranslationLinesInto(pane, panelState, verseNumber, chapter = panelState.chapter) {
   const line = document.createElement("div");
   line.className = "translation-line translation-line--note";
   line.classList.toggle("translation-line--name-hidden", !panelState.translationNamesShown);
-  line.lang = translationLanguage("NOTE");
   setTranslationColor(line, "NOTE");
   const label = document.createElement("span");
   label.className = "translation-label";
+  label.lang = translationLanguage("NOTE");
   label.textContent = translationMeta("NOTE").label;
+  applyTranslationPicks(line, label, panelState, "NOTE");
   line.append(label);
   const key = noteKey(panelState.book, chapter, verseNumber);
+  const onText = (text) => {
+    line.lang = noteLanguage(text);
+  };
+  onText(state.notes[key] ?? "");
   // Re-rendering rebuilds every verse-group from scratch, and this row's
   // own height almost always changes once real text replaces the empty
   // field -- rerenderPanelsPreservingVerseAnchor keeps the edited verse
@@ -9241,8 +9244,17 @@ function buildNoteTranslationLinesInto(pane, panelState, verseNumber, chapter = 
   // viewport's middle) across every panel actually showing this book/
   // chapter, a linked partner included.
   const onSaved = () => rerenderPanelsPreservingVerseAnchor(panelState.book, chapter, verseNumber);
-  line.append(buildEditableNoteField(key, state.notes[key], onSaved));
+  line.append(buildEditableNoteField(key, state.notes[key], onSaved, { onText }));
   pane.append(line);
+}
+
+// The language a memo is written in, by its letters: Korean as soon as there is
+// any Hangul in it, otherwise Chinese with any Han character, otherwise as
+// English. It decides the typeface, the width of the spaces and where lines
+// may break, all of which differ from one version's text to another's.
+function noteLanguage(text) {
+  if (/\p{Script=Hangul}/u.test(text)) return "ko";
+  return /\p{Script=Han}/u.test(text) ? "zh" : "en";
 }
 
 // Click-to-edit: a plain-looking .translation-text (blank when there's no
@@ -9276,7 +9288,9 @@ function measureNaturalTextWidth(text, referenceEl) {
 // (see showNoteViewPopup) -- the panel's own NOTE row and the note-list
 // dialog already sit in a definite-width column, where the plain
 // width: 100% below already tracks that correctly with no help needed.
-function buildEditableNoteField(noteKeyString, noteText, onSaved, { autoWidth = false, maxWidth } = {}) {
+// onText hears the text as it stands with every keystroke, before the editor is
+// sized to it.
+function buildEditableNoteField(noteKeyString, noteText, onSaved, { autoWidth = false, maxWidth, onText } = {}) {
   const field = document.createElement("p");
   field.className = "translation-text translation-note-field";
   field.textContent = noteText ?? "";
@@ -9299,6 +9313,7 @@ function buildEditableNoteField(noteKeyString, noteText, onSaved, { autoWidth = 
     textarea.cols = 1;
     textarea.value = noteText ?? "";
     const resize = () => {
+      onText?.(textarea.value);
       // Width first, then height: scrollHeight reflects how the *current*
       // width wraps the text, so measuring height against a not-yet-updated
       // (narrower) width could see extra text wrap into a line it wouldn't
@@ -10422,7 +10437,7 @@ function buildVerseGroup(panelState, source, verseNumber, texts, enabled) {
 
   buildTranslationLinesInto(
     group, panelState, verseNumber, texts,
-    enabled, panelState.boldTranslations, panelState.dimmedTranslations,
+    enabled, panelState.dimmedTranslations,
     panelState.originalLanguageHidden, panelState.translationTextColors,
     source,
   );
@@ -12609,9 +12624,9 @@ function syncChipModePartSelection(panelState) {
   }
 }
 
-// Opened by a real translation or HEB/GRK chip's own "..." button (see
-// renderTranslationChipList -- STR/TSK/NOTE's own button is disabled
-// outright, so this is never reached for them). Syncs the B/I/U buttons' own
+// Opened by a real translation, HEB/GRK or NOTE chip's own "..." button (see
+// renderTranslationChipList -- STR/TSK's own button is disabled outright, so
+// this is never reached for them). Syncs the B/I/U buttons' own
 // selected look and the color icon's bar/palette check mark to whichever of
 // those this translation already has on, since the popup is a shared
 // singleton reused across every chip. The palette grid always starts shut.

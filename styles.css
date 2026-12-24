@@ -723,7 +723,7 @@ p {
   color: var(--ink);
 }
 
-/* STR/TSK/NOTE have no bold/color of their own -- see
+/* STR/TSK have no bold/color of their own -- see
    renderTranslationChipList's own hasModePopup check in app.js -- so their
    dots are disabled outright (not just visually inert) rather than opening
    nothing on a tap. Per explicit request this stays visually identical to
@@ -9546,7 +9546,7 @@ body * {
     left: -6px;
   }
 
-  /* STR, TSK and NOTE have no style popup, so their dots are disabled -- and a
+  /* STR and TSK have no style popup, so their dots are disabled -- and a
      disabled button swallows the click that lands on it, while the browser
      still snaps taps from beside it onto it. A tap anywhere near those dots
      therefore did nothing at all. Here the dots take no taps, and the chip
