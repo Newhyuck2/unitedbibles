@@ -427,7 +427,9 @@ const STUDY_TOOL_IDS = Object.keys(STUDY_TOOL_META);
 // -- see buildTranslationLinesInto's own NOTE branch for what it renders
 // instead: one row per already-enabled real translation, showing that
 // translation's own note for this verse in place of its Bible text.
-const NOTE_TRANSLATION_META = { NOTE: { id: "NOTE", label: "NOTE", name: "Note" } };
+// On screen it is "MEMO" / "Memo", as the feature is called everywhere else;
+// the id stays NOTE, which saved panels go by.
+const NOTE_TRANSLATION_META = { NOTE: { id: "NOTE", label: "MEMO", name: "Memo" } };
 const STUDY_TAB_IDS = [...STUDY_TOOL_IDS, "NOTE"];
 
 function blendTranslationColors(whiteRatio) {
@@ -9217,7 +9219,7 @@ function interlinearWordSelectedTest(panelState, verseNumber, chapter) {
 
 // NOTE has no Bible text of its own -- a note is attached to the verse as a
 // whole (see noteKey), not any one translation's rendering of it, so this
-// is always exactly one row, labeled "NOTE" itself rather than a real
+// is always exactly one row, labeled "MEMO" itself rather than a real
 // translation's name, showing that verse's one note in place of Bible text
 // (blank, not skipped, when there isn't one yet -- see buildEditableNoteField).
 function buildNoteTranslationLinesInto(pane, panelState, verseNumber, chapter = panelState.chapter) {
