@@ -1,4 +1,4 @@
-/* 20261001-152 */
+/* 20261001-158 */
 const STORAGE_KEY = "side-by-side-bible:v1";
 const TRANSLATION_COLORS = {
 ESV: "#b45f06",
@@ -234,7 +234,7 @@ STR: { id: "STR", label: "STR", name: "Strong's Concordance" },
 TSK: { id: "TSK", label: "TSK", name: "Treasury of Scripture Knowledge" },
 };
 const STUDY_TOOL_IDS = Object.keys(STUDY_TOOL_META);
-const NOTE_TRANSLATION_META = { NOTE: { id: "NOTE", label: "NOTE", name: "Note" } };
+const NOTE_TRANSLATION_META = { NOTE: { id: "NOTE", label: "MEMO", name: "Memo" } };
 const STUDY_TAB_IDS = [...STUDY_TOOL_IDS, "NOTE"];
 function blendTranslationColors(whiteRatio) {
 return Object.fromEntries(
@@ -460,8 +460,6 @@ const closeNoteListButton = document.querySelector("#close-note-list");
 const noteListBody = document.querySelector("#note-list-body");
 const infoDialog = document.querySelector("#info-dialog");
 const closeInfoButton = document.querySelector("#close-info");
-const infoNav = document.querySelector("#info-nav");
-const infoContent = document.querySelector("#info-content");
 let manifest;
 let state;
 let activePanelId;
@@ -851,9 +849,6 @@ return Boolean(state && touchPanelToggleLayout.matches && state.desktopPanelMode
 }
 function enabledTranslationIds(panelState) {
 return panelState ? panelState.enabledTranslations : [];
-}
-function isIndexableTranslationId(id) {
-return !ORIGINAL_LANGUAGE_IDS.includes(id) && !STUDY_TOOL_IDS.includes(id) && id !== "NOTE";
 }
 function isDialogTranslationId(id) {
 return !STUDY_TOOL_IDS.includes(id) && id !== "NOTE";
@@ -2339,7 +2334,7 @@ return stray;
 };
 let handle;
 if (onOpenModePopup) {
-const hasModePopup = isIndexableTranslationId(id) || ORIGINAL_LANGUAGE_IDS.includes(id);
+const hasModePopup = !STUDY_TOOL_IDS.includes(id);
 handle = document.createElement("button");
 handle.type = "button";
 handle.className = "chip-mode-toggle";
@@ -6097,7 +6092,15 @@ return `${translation}:${book}:${chapter}:${verse}`;
 function noteKey(book, chapter, verse) {
 return `${book}:${chapter}:${verse}`;
 }
-function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, boldList, dimmedList, originalLanguageHidden, textColors, source = null) {
+function applyTranslationPicks(line, label, panelState, translation) {
+const color = panelState.translationTextColors[translation];
+for (const [style, field] of Object.entries(TEXT_STYLE_FIELDS)) {
+line.classList.toggle(`translation-line--${style}`, panelState[field].includes(translation));
+}
+applyTextColorPick(line, "translation-line--color-pick", color);
+applyTextColorPick(label, "translation-label--pick", chromaticTextColor(color));
+}
+function buildTranslationLinesInto(pane, panelState, verseNumber, texts, list, dimmedList, originalLanguageHidden, textColors, source = null) {
 const chapter = source?.chapter ?? panelState.chapter;
 const tokensFor = source?.tokensFor ?? ((id, verse) => interlinearTokensForVerse(panelState, verse, id));
 list = list.filter((translation) => (
@@ -6116,10 +6119,6 @@ const translationText = isOriginalLanguage ? null : texts[translation];
 const hasContent = isOriginalLanguage ? Boolean(tokens?.length) : hasVerseText(translationText);
 const line = document.createElement("div");
 line.className = "translation-line";
-line.classList.toggle("translation-line--bold", boldList.includes(translation));
-line.classList.toggle("translation-line--italic", panelState.italicTranslations.includes(translation));
-line.classList.toggle("translation-line--underline", panelState.underlineTranslations.includes(translation));
-applyTextColorPick(line, "translation-line--color-pick", textColors[translation]);
 if (isOriginalLanguage) {
 const hiddenParts = panelState.originalLanguageHiddenParts ?? [];
 line.classList.toggle("translation-line--translit-hidden", hiddenParts.includes("translit"));
@@ -6131,7 +6130,7 @@ setTranslationColor(line, translation);
 const label = document.createElement("span");
 label.className = "translation-label";
 label.textContent = translationMeta(translation).label;
-applyTextColorPick(label, "translation-label--pick", chromaticTextColor(textColors[translation]));
+applyTranslationPicks(line, label, panelState, translation);
 line.append(label);
 if (isOriginalLanguage) {
 if (tokens?.length) {
@@ -6197,16 +6196,25 @@ function buildNoteTranslationLinesInto(pane, panelState, verseNumber, chapter = 
 const line = document.createElement("div");
 line.className = "translation-line translation-line--note";
 line.classList.toggle("translation-line--name-hidden", !panelState.translationNamesShown);
-line.lang = translationLanguage("NOTE");
 setTranslationColor(line, "NOTE");
 const label = document.createElement("span");
 label.className = "translation-label";
+label.lang = translationLanguage("NOTE");
 label.textContent = translationMeta("NOTE").label;
+applyTranslationPicks(line, label, panelState, "NOTE");
 line.append(label);
 const key = noteKey(panelState.book, chapter, verseNumber);
+const onText = (text) => {
+line.lang = noteLanguage(text);
+};
+onText(state.notes[key] ?? "");
 const onSaved = () => rerenderPanelsPreservingVerseAnchor(panelState.book, chapter, verseNumber);
-line.append(buildEditableNoteField(key, state.notes[key], onSaved));
+line.append(buildEditableNoteField(key, state.notes[key], onSaved, { onText }));
 pane.append(line);
+}
+function noteLanguage(text) {
+if (/\p{Script=Hangul}/u.test(text)) return "ko";
+return /\p{Script=Han}/u.test(text) ? "zh" : "en";
 }
 function measureNaturalTextWidth(text, referenceEl) {
 const measurer = document.createElement("span");
@@ -6221,7 +6229,7 @@ widest = Math.max(widest, measurer.getBoundingClientRect().width);
 measurer.remove();
 return widest;
 }
-function buildEditableNoteField(noteKeyString, noteText, onSaved, { autoWidth = false, maxWidth } = {}) {
+function buildEditableNoteField(noteKeyString, noteText, onSaved, { autoWidth = false, maxWidth, onText } = {}) {
 const field = document.createElement("p");
 field.className = "translation-text translation-note-field";
 field.textContent = noteText ?? "";
@@ -6233,6 +6241,7 @@ textarea.rows = 1;
 textarea.cols = 1;
 textarea.value = noteText ?? "";
 const resize = () => {
+onText?.(textarea.value);
 if (autoWidth) {
 const natural = measureNaturalTextWidth(textarea.value, textarea);
 const limit = typeof maxWidth === "function" ? maxWidth() : maxWidth;
@@ -6967,7 +6976,7 @@ pointTskAt(panelState, { book, chapter, verse: verseNumber });
 });
 buildTranslationLinesInto(
 group, panelState, verseNumber, texts,
-enabled, panelState.boldTranslations, panelState.dimmedTranslations,
+enabled, panelState.dimmedTranslations,
 panelState.originalLanguageHidden, panelState.translationTextColors,
 source,
 );
@@ -10209,10 +10218,7 @@ if (strongsDialog.open) syncDialogHeightToPanel(strongsDialog);
 if (highlightListDialog.open) syncDialogHeightToPanel(highlightListDialog);
 if (bookmarkListDialog.open) syncDialogHeightToPanel(bookmarkListDialog);
 if (noteListDialog.open) syncDialogHeightToPanel(noteListDialog);
-if (infoDialog.open) {
-syncDialogHeightToPanel(infoDialog);
-alignInfoIcons();
-}
+if (infoDialog.open) syncDialogHeightToPanel(infoDialog);
 });
 function biblehubUrl(code) {
 const language = code[0] === "H" ? "hebrew" : "greek";
@@ -12198,35 +12204,17 @@ renderNoteList();
 reference.append(actions);
 return item;
 }
-function alignInfoIcons() {
-const paragraphs = infoDialog.querySelectorAll(".info-body-text");
-for (const paragraph of paragraphs) {
-const img = paragraph.querySelector(".info-icon, .info-chip-icon, .info-screenshot--icon-row");
-if (!img) continue;
-if (img.dataset.centeredMarginTop === undefined) {
-img.dataset.centeredMarginTop = getComputedStyle(img).marginTop;
-}
-const range = document.createRange();
-range.setStartAfter(img);
-range.setEndAfter(paragraph.lastChild);
-const wraps = range.getClientRects().length > 1;
-img.style.marginTop = wraps ? "0px" : img.dataset.centeredMarginTop;
-}
-}
 function openInfoDialog() {
 infoDialog.showModal();
 infoDialog.focus();
 syncDialogHeightToPanel(infoDialog);
-alignInfoIcons();
 }
 function closeInfoDialog() {
 infoDialog.close();
 }
-infoNav.addEventListener("click", (event) => {
-const navButton = event.target.closest(".info-nav-item");
-if (!navButton) return;
-const target = document.getElementById(navButton.dataset.infoTarget);
-target?.scrollIntoView({ behavior: "smooth", block: "start" });
+infoDialog.addEventListener("click", (event) => {
+const { infoTarget } = event.target.closest("[data-info-target]")?.dataset ?? {};
+if (infoTarget) document.getElementById(infoTarget).scrollIntoView({ behavior: "smooth", block: "start" });
 });
 function openSearch() {
 const activePanel = state.panels.find((panel) => panel.id === activePanelId);
