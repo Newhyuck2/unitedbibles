@@ -3888,7 +3888,15 @@ mark {
 
 .info-icons {
   display: flex;
+  min-height: 28px;
+  align-items: center;
   gap: 4px;
+}
+
+/* Beside plates several lines high, the text stands at their middle. */
+.info-icons--tall + .info-body-text {
+  align-self: center;
+  padding-top: 0;
 }
 
 /* A button of the app, a little smaller than there; its drawing is the app's
@@ -3908,6 +3916,31 @@ mark {
 .info-icon--solid {
   border-color: var(--accent);
   background: var(--accent);
+}
+
+/* Several buttons in one frame, a value between them: the text size. */
+.info-icon--row {
+  grid-auto-flow: column;
+  justify-content: space-evenly;
+}
+
+.info-icon--row b {
+  font-size: 11px;
+}
+
+/* The long plates that move a panel or fold a part away, of the size they
+   have there (see .panel-move, .fold-bar-button). */
+.info-icon--plate {
+  border-color: rgba(40, 79, 67, 0.2);
+}
+
+/* A symbol without a frame, as at the right end of a search result (see
+   .search-result-action), of the size it has there too. */
+.info-icon--bare {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: none;
 }
 
 /* A version's chip, by its name alone. */
