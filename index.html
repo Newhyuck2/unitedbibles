@@ -26,7 +26,7 @@
     <!-- asset-version goes up with every build, along with the ?v= of app.js
          and styles.css below and version.json; data-version only with one that
          changes something under data/ (scripts/deploy.py holds to both). -->
-    <meta name="asset-version" content="20261001-159" />
+    <meta name="asset-version" content="20261001-160" />
     <meta name="data-version" content="20261001-151" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -57,8 +57,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="modulepreload" href="./app.js?v=20261001-159" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-159" />
+    <link rel="modulepreload" href="./app.js?v=20261001-160" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-160" />
     <!-- Applies the saved theme before first paint so a dark-theme visitor
          never sees a light-theme flash while app.js's module script (and
          its manifest.json fetch) is still loading. Reads the same
@@ -957,6 +957,17 @@
             </button>
           </div>
         </div>
+        <!-- The language of the app's own words and of the books' names (see
+             setLanguage in app.js). Elements marked data-words, here and all
+             over the page, hold such words: KOREAN_WORDS there says what takes
+             their place. -->
+        <div class="panel-more-row">
+          <span class="panel-more-label" aria-hidden="true" data-words>Language</span>
+          <div class="language-control panel-more-pill" role="group" aria-label="Language">
+            <button id="language-english" type="button" aria-label="English" aria-pressed="true">ENG</button>
+            <button id="language-korean" type="button" aria-label="Korean" aria-pressed="false">KOR</button>
+          </div>
+        </div>
         <!-- Light or dark (see applyTheme in app.js): a sun and a moon, each
              drawn in its own colour, the one picked filled in with it. -->
         <div class="panel-more-row">
@@ -973,17 +984,6 @@
                 <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a9 9 0 0 0 11 11z"></path>
               </svg>
             </button>
-          </div>
-        </div>
-        <!-- The language of the app's own words and of the books' names (see
-             setLanguage in app.js). Elements marked data-words, here and all
-             over the page, hold such words: KOREAN_WORDS there says what takes
-             their place. -->
-        <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true" data-words>Language</span>
-          <div class="language-control panel-more-pill" role="group" aria-label="Language">
-            <button id="language-english" type="button" aria-label="English" aria-pressed="true">ENG</button>
-            <button id="language-korean" type="button" aria-label="Korean" aria-pressed="false">KOR</button>
           </div>
         </div>
         <div class="panel-more-row">
@@ -1112,8 +1112,8 @@
               <button type="button" class="info-nav-item" data-info-target="info-add-panel">2.1 Add Panel</button>
               <button type="button" class="info-nav-item" data-info-target="info-panel-view">2.2 Panel View</button>
               <button type="button" class="info-nav-item" data-info-target="info-page-font-size">2.3 Font Size</button>
-              <button type="button" class="info-nav-item" data-info-target="info-theme">2.4 Light / Dark</button>
-              <button type="button" class="info-nav-item" data-info-target="info-language">2.5 Language</button>
+              <button type="button" class="info-nav-item" data-info-target="info-language">2.4 Language</button>
+              <button type="button" class="info-nav-item" data-info-target="info-theme">2.5 Light / Dark</button>
               <button type="button" class="info-nav-item" data-info-target="info-reset">2.6 Reset</button>
               <button type="button" class="info-nav-item info-nav-item--top" data-info-target="info-navigation">3. Navigation</button>
               <button type="button" class="info-nav-item" data-info-target="info-go-to-verse">3.1 Go to Verse</button>
@@ -1194,8 +1194,15 @@
                   <p class="info-body-text">Changes the text size of every panel.</p>
                 </div>
               </section>
+              <section class="info-section" id="info-language">
+                <h3 class="info-section-heading">2.4 Language</h3>
+                <div class="info-lines">
+                  <span class="info-icons"><span class="info-icon info-icon--row" style="width: 57.75px" role="img" aria-label="Language"><b>ENG</b><b>KOR</b></span></span>
+                  <p class="info-body-text">The language of the menus, the names of the books and this window.</p>
+                </div>
+              </section>
               <section class="info-section" id="info-theme">
-                <h3 class="info-section-heading">2.4 Light / Dark</h3>
+                <h3 class="info-section-heading">2.5 Light / Dark</h3>
                 <div class="info-lines">
                   <span class="info-icons"><span class="info-icon" role="img" aria-label="Light"><svg width="13.5" height="13.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="#e67e22" stroke="#e67e22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 2.4v2.4M12 19.2v2.4M5.21 5.21l1.7 1.7M17.09 17.09l1.7 1.7M2.4 12h2.4M19.2 12h2.4M5.21 18.79l1.7 -1.7M17.09 6.91l1.7 -1.7" fill="#e67e22" stroke="#e67e22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="info-icon" role="img" aria-label="Dark"><svg width="13.5" height="13.5" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a9 9 0 0 0 11 11z" fill="none" stroke="#4da6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
                   <p class="info-body-text">Light or dark colors.</p>
@@ -1203,13 +1210,6 @@
                 <div class="info-screenshot-row">
                   <figure class="info-figure"><img class="info-screenshot" src="./assets/info/light.webp" alt="A panel in light colors" width="314" height="149" loading="lazy" decoding="async" /></figure>
                   <figure class="info-figure"><img class="info-screenshot" src="./assets/info/dark.webp" alt="The same panel in dark colors" width="314" height="149" loading="lazy" decoding="async" /></figure>
-                </div>
-              </section>
-              <section class="info-section" id="info-language">
-                <h3 class="info-section-heading">2.5 Language</h3>
-                <div class="info-lines">
-                  <span class="info-icons"><span class="info-icon info-icon--row" style="width: 73.5px" role="img" aria-label="Language"><b>ENG</b><b>KOR</b></span></span>
-                  <p class="info-body-text">The language of the menus, the names of the books and this window.</p>
                 </div>
               </section>
               <section class="info-section" id="info-reset">
@@ -2151,6 +2151,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-159"></script>
+    <script type="module" src="./app.js?v=20261001-160"></script>
   </body>
 </html>

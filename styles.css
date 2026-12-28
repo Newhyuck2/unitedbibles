@@ -3935,6 +3935,12 @@ mark {
   font-size: 11px;
 }
 
+/* Words alone, ENG and KOR: as small beside each other as in the ⋮ popup. */
+.info-icon--row:not(:has(svg)) b {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
 /* The long plates that move a panel or fold a part away, of the size they
    have there (see .panel-move, .fold-bar-button). */
 .info-icon--plate {
@@ -6648,10 +6654,11 @@ body * {
   color: var(--accent);
 }
 
-/* The ⋮ popup's Language row: two words to pick from instead of drawings. */
+/* The ⋮ popup's Language row: two words to pick from instead of drawings, as
+   wide as the sun and moon under it (.theme-control). */
 .language-control button {
-  width: 38px;
-  font-size: 12px;
+  width: 29px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
