@@ -5658,9 +5658,13 @@ body * {
   }
 
   /* Two page columns never fit a phone held upright (see twoPageColumnsFit):
-     the page option offers scrolling and one column there. */
+     the page option is scrolling and one book there, never two to pick from. */
   .panel-page-mode-two {
     display: none !important;
+  }
+
+  .panel-page-mode-control:not(.choosing) {
+    margin-left: 0 !important;
   }
 
   /* One panel at a time (see forcePhonePortraitOnePanel in app.js) leaves no
@@ -6652,6 +6656,13 @@ body * {
 .panel-more-pill button.selected:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* The page option's one book becomes two to pick from when pressed (see
+   updatePageModeControls in app.js): the row keeps the room for the second, so
+   that the popup is as wide before as after. */
+.panel-page-mode-control:not(.choosing) {
+  margin-left: 29px;
 }
 
 /* The ⋮ popup's Language row: two words to pick from instead of drawings, as

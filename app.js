@@ -520,6 +520,7 @@ const KOREAN_WORDS = {
   "Scroll / Page": "스크롤 / 페이지",
   "Scroll / page": "스크롤 / 페이지",
   "Scroll": "스크롤",
+  "Page": "페이지",
   "One column": "페이지 1단",
   "Two columns": "페이지 2단",
   "Interleaved / Parallel": "절 교차 / 병렬",
@@ -6936,6 +6937,7 @@ function createPanelElement(panelState) {
   const verseDivisionOffEl = fragment.querySelector(".panel-verse-division-off");
   const numberingToggle = fragment.querySelector(".panel-numbering-toggle");
   const pageModeScrollEl = fragment.querySelector(".panel-page-mode-scroll");
+  const pageModeBookEl = fragment.querySelector(".panel-page-mode-book");
   const pageModeOneEl = fragment.querySelector(".panel-page-mode-one");
   const pageModeTwoEl = fragment.querySelector(".panel-page-mode-two");
   const verseSelectionToggleEl = fragment.querySelector(".panel-verse-selection-toggle");
@@ -7136,6 +7138,7 @@ function createPanelElement(panelState) {
   // press or Escape closes it then (see the pointerdown/keydown handlers
   // below).
   pageModeScrollEl.addEventListener("click", () => pickPageMode(panelState, 0));
+  pageModeBookEl.addEventListener("click", () => pickPageMode(panelState, 1));
   pageModeOneEl.addEventListener("click", () => pickPageMode(panelState, 1));
   pageModeTwoEl.addEventListener("click", () => pickPageMode(panelState, 2));
   verseLayoutStackedEl.addEventListener("click", () => setPanelVerseLayout(panelState, "stacked"));
@@ -7333,6 +7336,7 @@ function createPanelElement(panelState) {
     verseDivisionOff: verseDivisionOffEl,
     numberingToggle,
     pageModeScroll: pageModeScrollEl,
+    pageModeBook: pageModeBookEl,
     pageModeOne: pageModeOneEl,
     pageModeTwo: pageModeTwoEl,
     verseSelectionToggle: verseSelectionToggleEl,
@@ -10809,32 +10813,57 @@ function pageColumnsOf(panelState) {
   return panelState.pageMode === 2 && twoPageColumnsFit(panelState) ? 2 : 1;
 }
 
-// The page option's three picks -- the text scrolling, or pages of one column
-// or two -- the one shown lit: scrolling while page mode is off, and while the
-// panel is linked, all three faded then; one column while a panel set to two
-// is too narrow for them, two faded then (as it is on a phone held upright,
-// which leaves it out, see styles.css).
+// The page option: the text scrolling, or pages, the one shown lit -- scrolling
+// while page mode is off, and while the panel is linked, both faded then. Per
+// explicit request pages are one book: blank while the text scrolls, the one of
+// the page's columns while there are pages. Pressed, it gives way to the books
+// of one column and of two to pick from (choosingPageColumns, see pickPageMode),
+// and the one picked is left alone again. A panel too narrow for two columns
+// has two faded there, and shows the book of one column though set to two; a
+// phone held upright only ever has one, and nothing to pick.
 function updatePageModeControls(panelState) {
   const elements = panelElements.get(panelState.id);
   if (!elements) return;
   const eligible = pageModeEligible(panelState);
   const columns = eligible && panelState.pageMode ? pageColumnsOf(panelState) : 0;
   const twoFit = twoPageColumnsFit(panelState);
+  const canChoose = eligible && !phonePortraitLayout.matches;
+  const choosing = canChoose && Boolean(elements.choosingPageColumns);
+  elements.pageModeScroll.parentElement.classList.toggle("choosing", choosing);
   [elements.pageModeScroll, elements.pageModeOne, elements.pageModeTwo].forEach((button, count) => {
-    button.disabled = !eligible || (count === 2 && !twoFit);
+    button.disabled = !eligible || (choosing && count === 2 && !twoFit);
     button.classList.toggle("selected", count === columns);
     button.setAttribute("aria-pressed", String(count === columns));
+    button.hidden = count > 0 && !choosing && count !== columns;
   });
+  elements.pageModeBook.disabled = !eligible;
+  elements.pageModeBook.hidden = choosing || columns > 0;
+  // A book standing alone opens the pick between the two.
+  for (const button of [elements.pageModeBook, elements.pageModeOne, elements.pageModeTwo]) {
+    if (canChoose && !choosing) button.setAttribute("aria-expanded", "false");
+    else button.removeAttribute("aria-expanded");
+  }
 }
 
-// One of the page option's picks pressed: page mode off (0), or on with that
-// many columns (see setPageMode). The pick already lit changes nothing -- the
-// page laid out afresh from its first verse might not be the page shown.
+// The page option pressed: page mode off (0), or a book. One standing alone
+// opens the pick between one column and two (see updatePageModeControls) and
+// changes nothing yet -- but on a phone held upright, where it is one column
+// right away. One of the two picked turns page mode on with that many columns
+// (see setPageMode). The pick already lit changes nothing but that -- the page
+// laid out afresh from its first verse might not be the page shown.
 function pickPageMode(panelState, mode) {
   if (!pageModeEligible(panelState)) return;
+  const elements = panelElements.get(panelState.id);
+  const focused = document.activeElement;
   const shown = panelState.pageMode ? pageColumnsOf(panelState) : 0;
-  if (shown === mode) return;
-  setPageMode(panelState, mode);
+  elements.choosingPageColumns = mode > 0 && !elements.choosingPageColumns && !phonePortraitLayout.matches;
+  if (elements.choosingPageColumns || shown === mode) updatePageModeControls(panelState);
+  else setPageMode(panelState, mode);
+  // The keyboard's place moves on from a book that has given way to others.
+  if (focused?.hidden && elements.moreMenu.contains(focused)) {
+    const { pageModeOne, pageModeTwo } = elements;
+    (pageModeTwo.classList.contains("selected") ? pageModeTwo : pageModeOne).focus({ preventScroll: true });
+  }
 }
 
 // Puts the panel on the verse the reader is at in the scrolling text, as the
@@ -15153,12 +15182,19 @@ function setPanelVerseLayout(panelState, layout) {
 // openPanelMoreMenuId's own declaration up top).
 function closePanelMoreMenu() {
   if (openPanelMoreMenuId == null) return;
-  const elements = panelElements.get(openPanelMoreMenuId);
+  const closedId = openPanelMoreMenuId;
+  const elements = panelElements.get(closedId);
   openPanelMoreMenuId = null;
   if (!elements) return;
   elements.moreMenu.hidden = true;
   elements.moreToggle.setAttribute("aria-expanded", "false");
   elements.moreToggle.closest(".panel-translation-controls")?.classList.remove("panel-more-menu-open");
+  // Page columns left to be picked: the next opening starts with the one book.
+  const panelState = state.panels.find((panel) => panel.id === closedId);
+  if (elements.choosingPageColumns && panelState) {
+    elements.choosingPageColumns = false;
+    updatePageModeControls(panelState);
+  }
 }
 
 function togglePanelMoreMenu(panelState) {
