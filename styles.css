@@ -1,4 +1,4 @@
-/* 20261001-162 */
+/* 20261001-163 */
 :root {
 color-scheme: light;
 --bg: #f2efe8;
@@ -3811,6 +3811,9 @@ display: none !important;
 .panel-page-mode-two {
 display: none !important;
 }
+.panel-page-mode-control:not(.choosing) {
+margin-left: 0 !important;
+}
 .panel-more-row--link {
 display: none !important;
 }
@@ -4501,6 +4504,9 @@ background: var(--hover-bg);
 .panel-more-pill button.selected:hover {
 background: var(--accent-soft);
 color: var(--accent);
+}
+.panel-page-mode-control:not(.choosing) {
+margin-left: 29px;
 }
 .language-control button {
 width: 29px;

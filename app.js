@@ -1,4 +1,4 @@
-/* 20261001-162 */
+/* 20261001-163 */
 const STORAGE_KEY = "side-by-side-bible:v1";
 const TRANSLATION_COLORS = {
 ESV: "#b45f06",
@@ -297,6 +297,7 @@ const KOREAN_WORDS = {
 "Scroll / Page": "스크롤 / 페이지",
 "Scroll / page": "스크롤 / 페이지",
 "Scroll": "스크롤",
+"Page": "페이지",
 "One column": "페이지 1단",
 "Two columns": "페이지 2단",
 "Interleaved / Parallel": "절 교차 / 병렬",
@@ -4758,6 +4759,7 @@ const verseDivisionOnEl = fragment.querySelector(".panel-verse-division-on");
 const verseDivisionOffEl = fragment.querySelector(".panel-verse-division-off");
 const numberingToggle = fragment.querySelector(".panel-numbering-toggle");
 const pageModeScrollEl = fragment.querySelector(".panel-page-mode-scroll");
+const pageModeBookEl = fragment.querySelector(".panel-page-mode-book");
 const pageModeOneEl = fragment.querySelector(".panel-page-mode-one");
 const pageModeTwoEl = fragment.querySelector(".panel-page-mode-two");
 const verseSelectionToggleEl = fragment.querySelector(".panel-verse-selection-toggle");
@@ -4918,6 +4920,7 @@ suggestions: strongsNavSuggestions,
 searchButton: strongsNavSearchButton,
 });
 pageModeScrollEl.addEventListener("click", () => pickPageMode(panelState, 0));
+pageModeBookEl.addEventListener("click", () => pickPageMode(panelState, 1));
 pageModeOneEl.addEventListener("click", () => pickPageMode(panelState, 1));
 pageModeTwoEl.addEventListener("click", () => pickPageMode(panelState, 2));
 verseLayoutStackedEl.addEventListener("click", () => setPanelVerseLayout(panelState, "stacked"));
@@ -5075,6 +5078,7 @@ verseDivisionOn: verseDivisionOnEl,
 verseDivisionOff: verseDivisionOffEl,
 numberingToggle,
 pageModeScroll: pageModeScrollEl,
+pageModeBook: pageModeBookEl,
 pageModeOne: pageModeOneEl,
 pageModeTwo: pageModeTwoEl,
 verseSelectionToggle: verseSelectionToggleEl,
@@ -7252,17 +7256,34 @@ if (!elements) return;
 const eligible = pageModeEligible(panelState);
 const columns = eligible && panelState.pageMode ? pageColumnsOf(panelState) : 0;
 const twoFit = twoPageColumnsFit(panelState);
+const canChoose = eligible && !phonePortraitLayout.matches;
+const choosing = canChoose && Boolean(elements.choosingPageColumns);
+elements.pageModeScroll.parentElement.classList.toggle("choosing", choosing);
 [elements.pageModeScroll, elements.pageModeOne, elements.pageModeTwo].forEach((button, count) => {
-button.disabled = !eligible || (count === 2 && !twoFit);
+button.disabled = !eligible || (choosing && count === 2 && !twoFit);
 button.classList.toggle("selected", count === columns);
 button.setAttribute("aria-pressed", String(count === columns));
+button.hidden = count > 0 && !choosing && count !== columns;
 });
+elements.pageModeBook.disabled = !eligible;
+elements.pageModeBook.hidden = choosing || columns > 0;
+for (const button of [elements.pageModeBook, elements.pageModeOne, elements.pageModeTwo]) {
+if (canChoose && !choosing) button.setAttribute("aria-expanded", "false");
+else button.removeAttribute("aria-expanded");
+}
 }
 function pickPageMode(panelState, mode) {
 if (!pageModeEligible(panelState)) return;
+const elements = panelElements.get(panelState.id);
+const focused = document.activeElement;
 const shown = panelState.pageMode ? pageColumnsOf(panelState) : 0;
-if (shown === mode) return;
-setPageMode(panelState, mode);
+elements.choosingPageColumns = mode > 0 && !elements.choosingPageColumns && !phonePortraitLayout.matches;
+if (elements.choosingPageColumns || shown === mode) updatePageModeControls(panelState);
+else setPageMode(panelState, mode);
+if (focused?.hidden && elements.moreMenu.contains(focused)) {
+const { pageModeOne, pageModeTwo } = elements;
+(pageModeTwo.classList.contains("selected") ? pageModeTwo : pageModeOne).focus({ preventScroll: true });
+}
 }
 function settleTopVerse(panelState) {
 if (isFlowing(panelState)) {
@@ -10044,12 +10065,18 @@ putPlaceBack();
 }
 function closePanelMoreMenu() {
 if (openPanelMoreMenuId == null) return;
-const elements = panelElements.get(openPanelMoreMenuId);
+const closedId = openPanelMoreMenuId;
+const elements = panelElements.get(closedId);
 openPanelMoreMenuId = null;
 if (!elements) return;
 elements.moreMenu.hidden = true;
 elements.moreToggle.setAttribute("aria-expanded", "false");
 elements.moreToggle.closest(".panel-translation-controls")?.classList.remove("panel-more-menu-open");
+const panelState = state.panels.find((panel) => panel.id === closedId);
+if (elements.choosingPageColumns && panelState) {
+elements.choosingPageColumns = false;
+updatePageModeControls(panelState);
+}
 }
 function togglePanelMoreMenu(panelState) {
 if (openPanelMoreMenuId === panelState.id) {
