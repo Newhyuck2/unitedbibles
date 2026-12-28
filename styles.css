@@ -1641,8 +1641,8 @@ input:focus {
 }
 
 /* 220px matches the TSK/concordance nav columns (see .tsk-word-nav,
-   .concordance-nav) -- wide enough that even the longest entry here,
-   "1 Thessalonians 데살로니가전서 (66)", stays on one line. */
+   .concordance-nav) -- wide enough for the longest entry of any of them on
+   one line. */
 .search-body {
   display: grid;
   min-height: 0;
@@ -3675,9 +3675,7 @@ mark {
 }
 
 /* 220px matches the search dialog's own book-list column (see
-   .search-body) -- wide enough for its longest entry, "1 Thessalonians
-   데살로니가전서 (66)", English and Korean book name plus a count, which is
-   the widest content any of these three left-nav columns has to fit. */
+   .search-body): the three left-nav columns are of one width. */
 .tsk-word-nav,
 .concordance-nav {
   flex: 0 0 220px;
@@ -3686,6 +3684,7 @@ mark {
   gap: 1px;
   overflow-y: auto;
   padding-right: 10px;
+  scrollbar-width: thin;
 }
 
 .tsk-word-nav-item,
@@ -3758,6 +3757,8 @@ mark {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  /* As narrow as the one of the Bible text in the panel (.panel-content). */
+  scrollbar-width: thin;
   /* These lists' rows fill in with their text as they near the screen (see
      createLazyRowHydrator in app.js), which makes them taller; when that
      happens above what is being read, the script moves the scroll position
@@ -3856,6 +3857,12 @@ mark {
   color: var(--ink);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* The Korean window (assets/info/ko.html): lines break between words. */
+.info-results:lang(ko) {
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 /* A number of a section, where another one mentions it: goes there. */
@@ -4344,9 +4351,10 @@ mark {
    overlay -- transparent to clicks, so tapping it focuses the real <input>
    underneath, which hides this via the adjacent-sibling rule below and
    shows its own plain-text value (still "Genesis 창세기") for typing/
-   searching. English and Korean book names are two separate spans instead
-   of one input.value string precisely so the Korean half can be styled
-   distinctly, which a plain input's value never could be. */
+   searching. The name in the language picked and the one in the other (see
+   fillBookNames in app.js) are two separate spans instead of one input.value
+   string precisely so the second can be styled distinctly, which a plain
+   input's value never could be. */
 .book-input-display {
   position: absolute;
   inset: 0;
@@ -4358,19 +4366,40 @@ mark {
   pointer-events: none;
 }
 
-.book-display-en {
+.book-display-name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.book-display-ko {
+.book-display-other {
   overflow: hidden;
   color: var(--muted);
   font-size: 10px;
   font-weight: 400;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* A Korean name (the language picked in the ⋮ popup) has the room first, and
+   the English one after it what is left: cut short, the first and the second
+   letter to a church would read the same, their names differing at the end
+   only. Where a phone's box is narrower than the name even so, its letters get
+   as small as it takes (a little under the whole width: Safari cuts a name
+   that fills it exactly). */
+.book-input-display:has(> .book-display-name:lang(ko)) {
+  container-type: inline-size;
+  gap: 0;
+}
+
+.book-display-name:lang(ko) {
+  font-size: min(11px, calc(97cqi / var(--letters, 1)));
+}
+
+/* (The gap between the two inside the second, to go with it.) */
+.book-display-name:lang(ko) + .book-display-other {
+  flex-shrink: 9999;
+  text-indent: 4px;
 }
 
 .book-input:focus + .book-input-display {
@@ -4423,10 +4452,11 @@ mark {
   text-align: left;
 }
 
-/* Book combo options only (see setupCombobox's render()) -- the Korean
-   half of "Genesis 창세기" reads as a de-emphasized secondary label, same
-   convention as the book-input-display overlay above the closed combo. */
-.combo-option-ko {
+/* Book combo options only (see setupCombobox's render()) -- the second name
+   of "Genesis 창세기" (or, in Korean, "창세기 Genesis") reads as a
+   de-emphasized secondary label, same convention as the book-input-display
+   overlay above the closed combo. */
+.combo-option-other {
   margin-left: 4px;
   color: var(--muted);
   font-size: 10px;
@@ -6616,6 +6646,14 @@ body * {
 .panel-more-pill button.selected:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* The ⋮ popup's Language row: two words to pick from instead of drawings. */
+.language-control button {
+  width: 38px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .panel-more-pill svg {
