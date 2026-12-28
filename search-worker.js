@@ -1,4 +1,4 @@
-/* 20261001-160 */
+/* 20261001-162 */
 const DATA_VERSION = new URL(self.location.href).searchParams.get("data") || "dev";
 const CACHE_PREFIX = "search-index:";
 const CACHE_NAME = `${CACHE_PREFIX}${DATA_VERSION}`;
