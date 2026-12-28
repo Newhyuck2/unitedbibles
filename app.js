@@ -1,4 +1,4 @@
-/* 20261001-158 */
+/* 20261001-160 */
 const STORAGE_KEY = "side-by-side-bible:v1";
 const TRANSLATION_COLORS = {
 ESV: "#b45f06",
@@ -257,6 +257,248 @@ element.style.setProperty("--translation-color-dark", TRANSLATION_COLORS_DARK[id
 }
 const ASSET_VERSION = document.querySelector('meta[name="asset-version"]').content;
 const DATA_VERSION = document.querySelector('meta[name="data-version"]').content;
+const KOREAN_WORDS = {
+"Reset to the default view": "처음 화면으로 되돌리기",
+"Search Bible": "성경 검색",
+"Cancel move": "이동 취소",
+"Cancel link": "연동 취소",
+"Add Bible panel": "패널 추가",
+"More options": "더 보기",
+"Panel View": "패널 뷰",
+"Panels per screen": "화면에 보이는 패널 수",
+"Show one panel": "패널 하나",
+"Fit panels to width": "화면 너비에 맞춘 여러 패널",
+"Number of panels to fit to screen width": "화면 너비에 맞출 패널 수",
+"Font Size": "글자 크기",
+"Bible text size, every panel": "모든 패널의 본문 글자 크기",
+"Decrease text size": "글자 작게",
+"Text size": "글자 크기",
+"Increase text size": "글자 크게",
+"Light / Dark": "라이트 / 다크",
+"Theme": "화면 색",
+"Light": "라이트",
+"Dark": "다크",
+"Language": "언어",
+"Highlight": "형광펜",
+"Bookmark": "책갈피",
+"Memo": "메모",
+"Concordance": "원어 사전",
+"Cross Reference": "관주",
+"Cross reference": "관주",
+"Information": "도움말",
+"Previous passage in history": "이전에 본 구절",
+"Next passage in history": "다음에 본 구절",
+"Delete panel": "패널 삭제",
+"Show or hide linked panels": "연동된 패널 보이기 / 숨기기",
+"Show linked panels": "연동된 패널 보이기",
+"Hide linked panels": "연동된 패널 숨기기",
+"Panel settings": "패널 설정",
+"Bible text size": "본문 글자 크기",
+"Scroll / Page": "스크롤 / 책장",
+"Scroll / page": "스크롤 / 책장",
+"Scroll": "스크롤",
+"One column": "책장 1단",
+"Two columns": "책장 2단",
+"Interleaved / Parallel": "교차 / 병렬",
+"Interleaved / parallel": "교차 / 병렬",
+"Stack translations vertically": "교차",
+"Show translations side by side": "병렬",
+"Lines / Paragraph": "절 구분 / 줄글",
+"Lines / paragraph": "절 구분 / 줄글",
+"Verses separated": "절 구분",
+"Prose": "줄글",
+"Verse Selection": "절 선택",
+"Verse selection": "절 선택",
+"Verse Numbers": "절 번호",
+"Verse numbers": "절 번호",
+"Version Labels": "역본 라벨",
+"Version labels": "역본 라벨",
+"Link Panels": "패널 연동",
+"Link panels": "패널 연동",
+"Full Screen": "전체화면",
+"Full screen": "전체화면",
+"Move here": "여기로 이동",
+"Link with this panel": "이 패널과 연동",
+"Previous chapter": "이전 장",
+"Next chapter": "다음 장",
+"Previous page": "이전 쪽",
+"Next page": "다음 쪽",
+"Previous book": "이전 권",
+"Next book": "다음 권",
+"Move panel left": "패널을 왼쪽으로",
+"Move panel right": "패널을 오른쪽으로",
+"Resize panel": "패널 너비 조절",
+"Loading…": "불러오는 중…",
+"Book": "성경",
+"Chapter": "장",
+"Verse": "절",
+"Start chapter": "시작 장",
+"Start verse": "시작 절",
+"End chapter": "끝 장",
+"End verse": "끝 절",
+"OLD TESTAMENT": "구약",
+"NEW TESTAMENT": "신약",
+"CHAPTER": "장",
+"VERSE": "절",
+"No matches": "일치하는 항목이 없습니다",
+"Versions": "역본",
+"Add version": "역본 추가",
+"Available versions": "추가할 수 있는 역본",
+"Selected versions": "선택한 역본",
+"{} translation": "{} 역본",
+"{} style": "{} 글자 모양",
+"Remove {}": "{} 빼기",
+"Change style": "글자 모양 바꾸기",
+"Drag to reorder": "끌어서 순서 바꾸기",
+"English": "영어",
+"Korean": "한국어",
+"Chinese": "중국어",
+"Indonesian": "인도네시아어",
+"Original": "원어",
+"Study": "연구 도구",
+"Translation text style": "역본의 글자 모양",
+"Bold": "굵게",
+"Italic": "기울임",
+"Underline": "밑줄",
+"Text color": "글자 색",
+"Black (default on the light theme)": "검은색 (라이트의 기본 색)",
+"White (default on the dark theme)": "흰색 (다크의 기본 색)",
+"Transliteration": "음역",
+"English meaning": "영어 뜻",
+"Select at least one translation.": "역본을 하나 이상 선택하세요.",
+"Verse selection mode": "절 선택 방식",
+"Select verse range": "범위 선택",
+"Select individual verses": "개별 선택",
+"Copy selected verses": "선택한 절 복사",
+"Related passages": "관주",
+"Cancel verse selection": "절 선택 취소",
+"Dictionary and concordance": "원어 사전",
+"Copy word": "단어 복사",
+"Close word lookup": "단어 선택 취소",
+"Change highlight color": "형광펜 색 바꾸기",
+"Remove highlight": "형광펜 지우기",
+"Keep highlight": "형광펜 그대로 두기",
+"Remove bookmark": "책갈피 지우기",
+"Keep bookmark": "책갈피 그대로 두기",
+"Remove memo": "메모 지우기",
+"Keep memo": "메모 그대로 두기",
+"View memo": "메모 보기",
+"Copy": "복사",
+"Close copy options": "복사 닫기",
+"Add copy version": "복사할 역본 추가",
+"Available copy versions": "복사할 수 있는 역본",
+"Copy versions": "복사할 역본",
+"Order": "순서",
+"Verse by Verse": "절 단위로 복사",
+"Version by Version": "역본 단위로 복사",
+"Numbering": "절 번호",
+"Text Only": "본문만 복사",
+"Text with Numbers": "절 번호 포함 복사",
+"Copied": "복사했습니다",
+"Close highlight options": "형광펜 닫기",
+"Add highlight version": "형광펜을 칠할 역본 추가",
+"Available highlight versions": "형광펜을 칠할 수 있는 역본",
+"Highlight versions": "형광펜을 칠할 역본",
+"Color": "색상",
+"Highlight color": "형광펜 색상",
+"Apply highlight": "형광펜 칠하기",
+"Close memo options": "메모 닫기",
+"Apply memo": "메모 저장",
+"Type a memo.": "메모를 입력하세요.",
+"Select a version.": "역본을 선택하세요.",
+"Nothing to copy here: HEB is an Old Testament text, GRK the New Testament's.": "복사할 본문이 없습니다. HEB는 구약, GRK는 신약입니다.",
+"Nothing to copy here: HEB and LXX are Old Testament texts, GRK the New Testament's.": "복사할 본문이 없습니다. HEB와 LXX는 구약, GRK는 신약입니다.",
+"Nothing to highlight here: HEB is an Old Testament text, GRK the New Testament's.": "형광펜을 칠할 본문이 없습니다. HEB는 구약, GRK는 신약입니다.",
+"Nothing to highlight here: HEB and LXX are Old Testament texts, GRK the New Testament's.": "형광펜을 칠할 본문이 없습니다. HEB와 LXX는 구약, GRK는 신약입니다.",
+"Search": "검색",
+"Close search": "검색 닫기",
+"Previous search": "이전 검색",
+"Next search": "다음 검색",
+"Keyword": "검색어",
+"Clear search": "검색어 지우기",
+"Add search version": "검색할 역본 추가",
+"Available search versions": "검색할 수 있는 역본",
+"Search versions": "검색할 역본",
+"Books in search results": "검색 결과에 나온 성경",
+"No results. Try another word or a shorter form.": "검색 결과가 없습니다. 다른 단어나 더 짧은 단어로 찾아보세요.",
+"Total": "전체",
+"View {}": "{} 보기",
+"Copy {}": "{} 복사",
+"Cross references for {}": "{} 관주",
+"Remove highlight for {}": "{} 형광펜 지우기",
+"Remove highlight for {}: delete": "{} 형광펜 지우기: 삭제",
+"Remove highlight for {}: keep": "{} 형광펜 지우기: 취소",
+"Remove bookmark for {}": "{} 책갈피 지우기",
+"Remove bookmark for {}: delete": "{} 책갈피 지우기: 삭제",
+"Remove bookmark for {}: keep": "{} 책갈피 지우기: 취소",
+"Remove memo for {}": "{} 메모 지우기",
+"Remove memo for {}: delete": "{} 메모 지우기: 삭제",
+"Remove memo for {}: keep": "{} 메모 지우기: 취소",
+"Close dictionary": "원어 사전 닫기",
+"Close cross references": "관주 닫기",
+"Previous cross reference": "이전 관주",
+"Next cross reference": "다음 관주",
+"Hide verse text": "본문 접기",
+"Show verse text": "본문 펼치기",
+"No cross references found.": "관주가 없습니다.",
+"Verse text unavailable.": "본문을 불러올 수 없습니다.",
+"Close highlight list": "형광펜 목록 닫기",
+"Close bookmark list": "책갈피 목록 닫기",
+"Close memo list": "메모 목록 닫기",
+"Close info": "도움말 닫기",
+"No highlights yet.": "아직 형광펜을 칠한 절이 없습니다.",
+"No bookmarks yet.": "아직 책갈피가 없습니다.",
+"No memos yet.": "아직 메모가 없습니다.",
+};
+function inKorean() {
+return state?.language === "ko";
+}
+function uiWords(english, about = "") {
+const said = inKorean() ? KOREAN_WORDS[english] ?? english : english;
+return said.replace("{}", () => (Array.isArray(about) ? passageName(...about) : about));
+}
+function bookName(bookId) {
+const book = manifest.books[bookId];
+return inKorean() ? book.ko : book.en;
+}
+function passageName(bookId, chapter, verse) {
+return chapter === undefined ? bookName(bookId) : `${bookName(bookId)} ${chapter}:${verse}`;
+}
+const saidIn = new WeakMap();
+function say(element, place, english, about) {
+if (!saidIn.has(element)) saidIn.set(element, {});
+saidIn.get(element)[place] = [english, about];
+writeWords(element, place);
+}
+function writeWords(element, place) {
+const [english, about] = saidIn.get(element)[place];
+const said = uiWords(english, about);
+if (place !== "text") {
+element.setAttribute(place, said);
+return;
+}
+element.textContent = said;
+if (inKorean() && said !== english) element.lang = "ko";
+else element.removeAttribute("lang");
+}
+function noteStaticWords(root) {
+const note = (element, place, english) => {
+const said = saidIn.get(element) ?? {};
+if (!said[place] && KOREAN_WORDS[english]) saidIn.set(element, { ...said, [place]: [english] });
+};
+for (const element of root.querySelectorAll("[data-words]")) note(element, "text", element.textContent.trim());
+for (const element of root.querySelectorAll("[aria-label], [title], [placeholder]")) {
+if (element.closest('[class*="strongs-nav"], .info-results')) continue;
+for (const place of ["aria-label", "title", "placeholder"]) note(element, place, element.getAttribute(place));
+}
+}
+function translateUnder(root) {
+if (inKorean()) noteStaticWords(root);
+for (const element of root.querySelectorAll("*")) {
+const said = saidIn.get(element);
+if (said) Object.keys(said).forEach((place) => writeWords(element, place));
+}
+}
 const MOBILE_LAYOUT_QUERY = "(max-width: 820px), (max-width: 1366px) and (any-pointer: coarse)";
 const mobileLayout = window.matchMedia(MOBILE_LAYOUT_QUERY);
 const landscapeMobile = window.matchMedia(
@@ -284,6 +526,8 @@ const cancelMovePickingButton = document.querySelector("#cancel-move-picking");
 const searchDialog = document.querySelector("#search-dialog");
 const themeLightButton = document.querySelector("#theme-light");
 const themeDarkButton = document.querySelector("#theme-dark");
+const languageEnglishButton = document.querySelector("#language-english");
+const languageKoreanButton = document.querySelector("#language-korean");
 const pageFontSizeDownButton = document.querySelector("#font-size-down");
 const pageFontSizeUpButton = document.querySelector("#font-size-up");
 const pageFontSizeValue = document.querySelector("#font-size-value");
@@ -495,6 +739,7 @@ return Number.isInteger(value) && value >= 2 && value <= MAX_PANEL_FIT_COUNT;
 function freshState() {
 return {
 theme: "light",
+language: "en",
 touchPanelCount: null,
 desktopPanelMode: null,
 panelFitCount: 2,
@@ -557,6 +802,7 @@ delete state.translationOrder;
 delete state.verseLayout;
 const legacyFontSize = clampFontSize(state.fontSize);
 state.theme = state.theme === "dark" ? "dark" : "light";
+state.language = state.language === "ko" ? "ko" : "en";
 state.copySelectionMode = state.copySelectionMode === "individual" ? "individual" : "range";
 {
 const rawHighlights = state.highlights && typeof state.highlights === "object" && !Array.isArray(state.highlights)
@@ -770,6 +1016,7 @@ localStorage.setItem(
 STORAGE_KEY,
 JSON.stringify({
 theme: state.theme,
+language: state.language,
 fontSize: state.fontSize,
 touchPanelCount: state.touchPanelCount,
 desktopPanelMode: state.desktopPanelMode,
@@ -1769,7 +2016,7 @@ if (result.pending) {
 content.replaceChildren(...shown);
 panelState.pageSources = shownSources;
 panelState.pageSourcesBefore = null;
-if (!content.firstChild) content.innerHTML = '<div class="panel-message">Loading…</div>';
+if (!content.firstChild) content.innerHTML = `<div class="panel-message">${uiWords("Loading…")}</div>`;
 return;
 }
 elements.panel.classList.remove("page-overflowing");
@@ -2182,7 +2429,7 @@ function appendTranslationMatchLines(body, texts, order, style, { book } = {}) {
 if (!order.length) {
 const empty = document.createElement("p");
 empty.className = "empty-translation";
-empty.textContent = "Select at least one translation.";
+say(empty, "text", "Select at least one translation.");
 body.append(empty);
 return;
 }
@@ -2318,7 +2565,7 @@ chip.classList.toggle("chip-dimmed", emphasis === "dim");
 chip.style.setProperty("--translation-color-dim", DIM_TRANSLATION_COLORS[id]);
 chip.draggable = true;
 chip.dataset.translation = id;
-chip.setAttribute("aria-label", `${meta.label} translation`);
+say(chip, "aria-label", "{} translation", meta.label);
 const glyph = document.createElement("span");
 glyph.setAttribute("aria-hidden", "true");
 glyph.textContent = "⠇";
@@ -2340,8 +2587,8 @@ handle.type = "button";
 handle.className = "chip-mode-toggle";
 handle.append(glyph);
 if (hasModePopup) {
-handle.title = "Change style";
-handle.setAttribute("aria-label", `${meta.label} style`);
+say(handle, "title", "Change style");
+say(handle, "aria-label", "{} style", meta.label);
 handle.addEventListener("click", (event) => {
 event.stopPropagation();
 if (takeStrayPress(event)) {
@@ -2358,7 +2605,7 @@ handle.addEventListener("pointerdown", onChipButtonPointerdown(handle));
 } else {
 handle = document.createElement("span");
 handle.className = "drag-handle";
-handle.title = "Drag to reorder";
+say(handle, "title", "Drag to reorder");
 handle.setAttribute("aria-hidden", "true");
 handle.append(glyph);
 }
@@ -2383,8 +2630,8 @@ chip.addEventListener("click", () => onToggleActive(id));
 const removeButton = document.createElement("button");
 removeButton.type = "button";
 removeButton.className = "chip-remove close-button";
-removeButton.setAttribute("aria-label", `Remove ${meta.label}`);
-removeButton.title = `Remove ${meta.label}`;
+say(removeButton, "aria-label", "Remove {}", meta.label);
+say(removeButton, "title", "Remove {}", meta.label);
 const removeIcon = document.createElement("span");
 removeIcon.setAttribute("aria-hidden", "true");
 removeButton.append(removeIcon);
@@ -2662,7 +2909,7 @@ label.textContent = meta.label;
 setTranslationColor(label, id);
 const name = document.createElement("span");
 name.className = "picker-name";
-name.textContent = meta.name;
+say(name, "text", meta.name);
 option.append(label, name);
 option.addEventListener("click", onPick);
 return option;
@@ -2692,7 +2939,7 @@ const section = document.createElement("div");
 section.className = "translation-picker-group";
 const heading = document.createElement("div");
 heading.className = "translation-picker-group-label";
-heading.textContent = group.label;
+say(heading, "text", group.label);
 section.append(heading);
 for (const id of ids) {
 const isEnabled = order.includes(id);
@@ -2718,7 +2965,7 @@ const originalGroup = document.createElement("div");
 originalGroup.className = "translation-picker-group";
 const heading = document.createElement("div");
 heading.className = "translation-picker-group-label";
-heading.textContent = "Original";
+say(heading, "text", "Original");
 originalGroup.append(heading);
 for (const id of ORIGINAL_LANGUAGE_IDS) {
 const isEnabled = order.includes(id);
@@ -2742,7 +2989,7 @@ const studyGroup = document.createElement("div");
 studyGroup.className = "translation-picker-group";
 const studyHeading = document.createElement("div");
 studyHeading.className = "translation-picker-group-label";
-studyHeading.textContent = "Study";
+say(studyHeading, "text", "Study");
 studyGroup.append(studyHeading);
 for (const id of STUDY_TAB_IDS) {
 const isEnabled = order.includes(id);
@@ -3243,12 +3490,21 @@ const comboKind = menu.closest(".book-combo")
 ? "verse"
 : "";
 const bookDisplay = input.closest(".book-combo")?.querySelector(".book-input-display") ?? null;
-const bookDisplayEn = bookDisplay?.querySelector(".book-display-en") ?? null;
-const bookDisplayKo = bookDisplay?.querySelector(".book-display-ko") ?? null;
+const isBook = (item) => item?.en != null && item.ko != null;
+const bookNames = (item) => (inKorean() ? [item.ko, item.en] : [item.en, item.ko]);
+const labelOf = (item) => (isBook(item) ? bookNames(item).join(" ") : item?.label ?? "");
+function fillBookNames(nameEl, otherEl, item) {
+const [name, other] = isBook(item) ? bookNames(item) : ["", ""];
+nameEl.textContent = name;
+otherEl.textContent = other;
+if (inKorean()) nameEl.lang = "ko";
+else nameEl.removeAttribute("lang");
+}
 function updateBookDisplay(item) {
 if (!bookDisplay) return;
-bookDisplayEn.textContent = item?.en ?? "";
-bookDisplayKo.textContent = item?.ko ?? "";
+const nameEl = bookDisplay.querySelector(".book-display-name");
+fillBookNames(nameEl, bookDisplay.querySelector(".book-display-other"), item);
+nameEl.style.setProperty("--letters", Math.max(1, nameEl.textContent.length));
 }
 function selectedItem() {
 return allItems.find((item) => item.value === selected);
@@ -3317,7 +3573,7 @@ function choose(item, notify = true) {
 if (!item) return;
 if (notify && isDisabled(item)) return;
 selected = item.value;
-input.value = item.label;
+input.value = labelOf(item);
 updateBookDisplay(item);
 close();
 if (notify) onSelect(item.value);
@@ -3325,7 +3581,7 @@ if (notify) onSelect(item.value);
 function menuHeading(text, extraClass = "") {
 const heading = document.createElement("div");
 heading.className = `combo-menu-heading${extraClass ? ` ${extraClass}` : ""}`;
-heading.textContent = text;
+say(heading, "text", text);
 return heading;
 }
 function render(query = "") {
@@ -3359,14 +3615,13 @@ if (isDisabled(item)) {
 option.setAttribute("aria-disabled", "true");
 option.addEventListener("mousedown", (event) => event.preventDefault());
 }
-if (comboKind === "book" && item.en != null && item.ko != null) {
-const en = document.createElement("span");
-en.className = "combo-option-en";
-en.textContent = item.en;
-const ko = document.createElement("span");
-ko.className = "combo-option-ko";
-ko.textContent = item.ko;
-option.append(en, ko);
+if (isBook(item)) {
+const name = document.createElement("span");
+name.className = "combo-option-name";
+const other = document.createElement("span");
+other.className = "combo-option-other";
+fillBookNames(name, other, item);
+option.append(name, other);
 } else {
 option.textContent = item.label;
 }
@@ -3377,7 +3632,7 @@ menu.append(option);
 if (!filtered.length) {
 const empty = document.createElement("div");
 empty.className = "combo-empty";
-empty.textContent = "No matches";
+say(empty, "text", "No matches");
 menu.append(empty);
 }
 if (query.trim()) menu.scrollTop = 0;
@@ -3443,7 +3698,7 @@ menu.scrollTop = option.offsetTop - (menu.clientHeight - option.offsetHeight) / 
 }
 function open(clearText = false, focusInput = false) {
 if (clearText) input.value = "";
-render(clearText ? "" : input.value === selectedItem()?.label ? "" : input.value);
+render(clearText || input.value === labelOf(selectedItem()) ? "" : input.value);
 menu.hidden = false;
 input.setAttribute("aria-expanded", "true");
 positionMenu();
@@ -3455,7 +3710,7 @@ let pressFoundOpen = false;
 function closeAndRestore() {
 close();
 const item = selectedItem();
-input.value = item?.label ?? "";
+input.value = labelOf(item);
 updateBookDisplay(item);
 }
 input.addEventListener("pointerdown", (event) => {
@@ -3504,7 +3759,7 @@ choose(filtered[highlighted]);
 } else if (event.key === "Escape") {
 close();
 const item = selectedItem();
-input.value = item?.label ?? "";
+input.value = labelOf(item);
 updateBookDisplay(item);
 }
 });
@@ -3513,7 +3768,7 @@ window.setTimeout(() => {
 if (menuPointerActive) return;
 close();
 const item = selectedItem();
-input.value = item?.label ?? "";
+input.value = labelOf(item);
 updateBookDisplay(item);
 }, 100);
 });
@@ -3536,7 +3791,7 @@ document.addEventListener("pointercancel", release, true);
 });
 input.closest(".combo").addEventListener("combo-restore", () => {
 const item = selectedItem();
-input.value = item?.label ?? "";
+input.value = labelOf(item);
 updateBookDisplay(item);
 });
 choose(selectedItem(), false);
@@ -4321,10 +4576,9 @@ gesture = null;
 panel.addEventListener("touchend", (event) => finish(event));
 panel.addEventListener("touchcancel", (event) => finish(event, true));
 }
-function readingBookItems() {
+function bookItems() {
 return manifest.books.map((book, index) => ({
 value: index,
-label: `${book.en} ${book.ko}`,
 ko: book.ko,
 en: book.en,
 testament: index < 39 ? "old" : "new",
@@ -4483,6 +4737,7 @@ function createPanelElement(panelState) {
 const id = `panel-${++panelIdCounter}`;
 panelState.id = id;
 const fragment = panelTemplate.content.cloneNode(true);
+if (inKorean()) translateUnder(fragment);
 const panel = fragment.querySelector(".bible-panel");
 const header = fragment.querySelector(".panel-header");
 const bookInput = fragment.querySelector(".book-input");
@@ -4575,17 +4830,10 @@ panel.addEventListener("focusin", () => setActivePanel(id));
 content.addEventListener("focus", () => content.classList.toggle("tab-focused", lastKeyWasTab));
 content.addEventListener("blur", () => content.classList.remove("tab-focused"));
 content.addEventListener("pointerdown", () => content.classList.remove("tab-focused"));
-const bookItems = manifest.books.map((book, index) => ({
-value: index,
-label: `${book.en} ${book.ko}`,
-ko: book.ko,
-en: book.en,
-testament: index < 39 ? "old" : "new",
-}));
 const bookCombo = setupCombobox({
 input: bookInput,
 menu: fragment.querySelector(".book-combo .combo-menu"),
-items: bookItems,
+items: bookItems(),
 selectedValue: panelState.book,
 matches: matchesBook,
 onSelect: (book) => {
@@ -5745,7 +5993,7 @@ const flowBook = !paging && isFlowing(panelState) && flowShowsWholeBook(panelSta
 ? panelState.flowBook
 : null;
 if (!flowBook && !panelShowsNoText(panelState) && (!paging || !elements.content.querySelector(".verse-group, .flow-verse"))) {
-elements.content.innerHTML = '<div class="panel-message">Loading…</div>';
+elements.content.innerHTML = `<div class="panel-message">${uiWords("Loading…")}</div>`;
 }
 updatePanelControls(panelState);
 try {
@@ -6365,11 +6613,10 @@ const { book, chapter, verse } = tskPassageOf(panelState);
 return instance.goToVerse(book, chapter, verse);
 }
 function buildEmbeddedTskLinkButton(panelState, bookId, chapter, verse) {
-const book = manifest.books[bookId];
 const button = document.createElement("button");
 button.type = "button";
 button.className = "button button-secondary icon-only-button search-result-action";
-button.setAttribute("aria-label", `Cross references for ${book.en} ${chapter}:${verse}`);
+say(button, "aria-label", "Cross references for {}", [bookId, chapter, verse]);
 setRowIconButtonContent(button, `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -6407,7 +6654,6 @@ const verseEntry = viewState.data?.v.find(([v]) => v === viewState.verse);
 appendTskVerseLines(verseText, verseEntry ? verseEntry[1] : {}, viewState.anchors);
 };
 function buildResultRow(bookId, chapter, verse, translationOrder) {
-const book = manifest.books[bookId];
 const item = document.createElement("article");
 item.className = "search-result";
 const content = document.createElement("div");
@@ -6417,7 +6663,7 @@ reference.className = "search-reference";
 const referenceTitle = document.createElement("div");
 referenceTitle.className = "search-reference-title";
 const referenceText = document.createElement("span");
-referenceText.textContent = `${book.en} ${chapter}:${verse}`;
+say(referenceText, "text", "{}", [bookId, chapter, verse]);
 referenceTitle.append(referenceText);
 reference.append(referenceTitle);
 content.append(reference);
@@ -6439,7 +6685,7 @@ actions.className = "search-result-actions";
 const viewButton = document.createElement("button");
 viewButton.type = "button";
 viewButton.className = "button button-primary icon-only-button search-result-action";
-viewButton.setAttribute("aria-label", `View ${book.en} ${chapter}:${verse}`);
+say(viewButton, "aria-label", "View {}", [bookId, chapter, verse]);
 setRowIconButtonContent(viewButton, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>`);
 viewButton.addEventListener("click", (event) => {
 event.stopPropagation();
@@ -6448,7 +6694,7 @@ enterMovePicking(bookId, chapter, verse);
 const copyButton = document.createElement("button");
 copyButton.type = "button";
 copyButton.className = "button button-secondary icon-only-button search-result-action";
-copyButton.setAttribute("aria-label", `Copy ${book.en} ${chapter}:${verse}`);
+say(copyButton, "aria-label", "Copy {}", [bookId, chapter, verse]);
 setRowIconButtonContent(copyButton, `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>`);
 copyButton.addEventListener("click", async (event) => {
 event.stopPropagation();
@@ -6457,7 +6703,7 @@ await openCopyDialogForVerse(bookId, chapter, verse, translationOrder, panelHidd
 const linkButton = document.createElement("button");
 linkButton.type = "button";
 linkButton.className = "button button-secondary icon-only-button search-result-action";
-linkButton.setAttribute("aria-label", `Cross references for ${book.en} ${chapter}:${verse}`);
+say(linkButton, "aria-label", "Cross references for {}", [bookId, chapter, verse]);
 setRowIconButtonContent(linkButton, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`);
 linkButton.addEventListener("click", async (event) => {
 event.stopPropagation();
@@ -7570,7 +7816,7 @@ if (result.pending) {
 content.replaceChildren(...shown);
 panelState.pageSources = shownSources;
 panelState.pageSourcesBefore = null;
-if (!content.firstChild) content.innerHTML = '<div class="panel-message">Loading…</div>';
+if (!content.firstChild) content.innerHTML = `<div class="panel-message">${uiWords("Loading…")}</div>`;
 return;
 }
 elements.panel.classList.toggle("page-overflowing", result.overflowing);
@@ -7824,8 +8070,8 @@ elements.historyBack.disabled = panelState.historyIndex <= 0;
 elements.historyForward.disabled = panelState.historyIndex >= panelState.history.length - 1;
 const paging = isPaging(panelState);
 if (paging) {
-elements.previous.setAttribute("aria-label", "Previous page");
-elements.next.setAttribute("aria-label", "Next page");
+say(elements.previous, "aria-label", "Previous page");
+say(elements.next, "aria-label", "Next page");
 const opens = Number(panelState.data?.v?.[0]?.[0] ?? 1);
 elements.previous.disabled = Boolean(panelState.pagePending)
 || (panelState.book === 0 && panelState.chapter === 1 && panelState.verse <= opens && !panelState.pageOffset);
@@ -7837,8 +8083,8 @@ updateChapterChevrons(panelState, elements);
 function updateChapterChevrons(panelState, elements) {
 if (isPaging(panelState)) return;
 const flowing = isFlowing(panelState);
-elements.previous.setAttribute("aria-label", flowing ? "Previous book" : "Previous chapter");
-elements.next.setAttribute("aria-label", flowing ? "Next book" : "Next chapter");
+say(elements.previous, "aria-label", flowing ? "Previous book" : "Previous chapter");
+say(elements.next, "aria-label", flowing ? "Next book" : "Next chapter");
 const finalBook = manifest.books.length - 1;
 if (flowing) {
 elements.previous.disabled = panelState.book === 0;
@@ -7909,6 +8155,27 @@ function setTheme(theme) {
 if (state.theme === theme) return;
 state.theme = theme;
 applyTheme();
+saveState();
+}
+function applyLanguage() {
+languageEnglishButton.classList.toggle("selected", !inKorean());
+languageKoreanButton.classList.toggle("selected", inKorean());
+languageEnglishButton.setAttribute("aria-pressed", String(!inKorean()));
+languageKoreanButton.setAttribute("aria-pressed", String(inKorean()));
+translateUnder(document);
+for (const panelState of state.panels) {
+for (const { element } of Object.values(panelState.studyToolInstances ?? {})) {
+if (!element.isConnected) translateUnder(element);
+}
+}
+for (const combo of document.querySelectorAll(".book-combo")) combo.dispatchEvent(new CustomEvent("combo-restore"));
+if (panelOptionsDialog.open) positionPanelOptionsDialog();
+}
+function setLanguage(language) {
+if (state.language === language) return;
+state.language = language;
+applyLanguage();
+showInfoLanguage();
 saveState();
 }
 function applyPageFontSize() {
@@ -8012,7 +8279,7 @@ onSelect,
 const bookCombo = setupCombobox({
 input: bookInput,
 menu: bookInput.closest(".book-combo").querySelector(".combo-menu"),
-items: readingBookItems(),
+items: bookItems(),
 selectedValue: 0,
 matches: matchesBook,
 onSelect: async (value) => {
@@ -8177,9 +8444,9 @@ const book = highlightRange.book;
 const chosen = highlightTranslationOrder.filter((id) => !highlightTranslationStyle.dimmedTranslations.includes(id));
 const translations = chosen.filter((id) => !ORIGINAL_LANGUAGE_IDS.includes(id) || originalLanguageCovers(id, book));
 if (!translations.length) {
-highlightStatus.textContent = chosen.length
+highlightStatus.textContent = uiWords(chosen.length
 ? `Nothing to highlight here: ${ORIGINAL_LANGUAGE_TESTAMENT_NOTE}`
-: "Select a version.";
+: "Select a version.");
 return;
 }
 const refs = await highlightRange.refs();
@@ -8212,7 +8479,7 @@ async function applyNote() {
 if (!notePanelState) return;
 const text = noteTextarea.value.trim();
 if (!text) {
-noteStatus.textContent = "Type a memo.";
+noteStatus.textContent = uiWords("Type a memo.");
 return;
 }
 const book = noteRange.book;
@@ -8546,7 +8813,7 @@ function buildVerseNoteIcon(book, chapter, verse, text) {
 const button = document.createElement("button");
 button.type = "button";
 button.className = "translation-note-marker verse-note-icon";
-button.setAttribute("aria-label", "View memo");
+say(button, "aria-label", "View memo");
 button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,4 A1,1 0 0 1 4,3 H15 L21,9 V20 A1,1 0 0 1 20,21 H4 A1,1 0 0 1 3,20 Z"></path><path d="M15,3 V9 H21"></path><path d="M8 13h8M8 16.5h5"></path></svg>';
 button.addEventListener("click", (event) => {
 event.stopPropagation();
@@ -8613,7 +8880,7 @@ icon.style.top = `${numberBottom + gap}px`;
 function showNoteViewPopup(anchorEl, book, chapter, verse, text) {
 noteDeleteConfirm.setOpen(false);
 noteViewTarget = { book, chapter, verse };
-noteViewTitle.textContent = `${manifest.books[book].en} ${chapter}:${verse}`;
+say(noteViewTitle, "text", "{}", [book, chapter, verse]);
 noteViewBody.replaceChildren(
 buildEditableNoteField(
 noteKey(book, chapter, verse),
@@ -8861,7 +9128,7 @@ const arrows = isInitiator ? LINK_VISIBILITY_ARROWS.hidden : LINK_VISIBILITY_ARR
 elements.linkVisibilityToggle.querySelector(".panel-link-visibility-arrow-left").setAttribute("d", arrows.left);
 elements.linkVisibilityToggle.querySelector(".panel-link-visibility-arrow-right").setAttribute("d", arrows.right);
 elements.linkVisibilityToggle.setAttribute("aria-pressed", String(isInitiator));
-elements.linkVisibilityToggle.setAttribute("aria-label", isInitiator ? "Show linked panels" : "Hide linked panels");
+say(elements.linkVisibilityToggle, "aria-label", isInitiator ? "Show linked panels" : "Hide linked panels");
 }
 if (shownOnTheSpot && centerPanelId != null) pendingGroupScrollAlignment.set(groupId, centerPanelId);
 if (hiding && activeInitiator) {
@@ -10027,9 +10294,9 @@ const book = copyRange.book;
 const chosen = copyTranslationOrder.filter((id) => !copyTranslationStyle.dimmedTranslations.includes(id));
 const translations = chosen.filter((id) => !ORIGINAL_LANGUAGE_IDS.includes(id) || originalLanguageCovers(id, book));
 if (!translations.length) {
-copyStatus.textContent = chosen.length
+copyStatus.textContent = uiWords(chosen.length
 ? `Nothing to copy here: ${ORIGINAL_LANGUAGE_TESTAMENT_NOTE}`
-: "Select a version.";
+: "Select a version.");
 return;
 }
 const refs = await copyRange.refs();
@@ -10043,7 +10310,7 @@ const text = copyReadingModeOn
 : buildCopyText(translations, copyOrder, book, entries, reference);
 try {
 await writeClipboard(text);
-copyStatus.textContent = "Copied";
+copyStatus.textContent = uiWords("Copied");
 const copiedPanelState = copyPanelState;
 if (copiedPanelState) letGoOfSelection(copiedPanelState);
 window.setTimeout(closeCopyDialog, 450);
@@ -10115,9 +10382,9 @@ button.className = "fold-bar-button";
 const sync = () => {
 apply(state.collapsed);
 const label = state.collapsed ? showLabel : hideLabel;
-button.setAttribute("aria-label", label);
+say(button, "aria-label", label);
 button.setAttribute("aria-expanded", String(!state.collapsed));
-button.title = label;
+say(button, "title", label);
 button.innerHTML = FOLD_BAR_ICONS[state.collapsed ? "collapsed" : "expanded"];
 };
 button.addEventListener("click", () => {
@@ -10184,7 +10451,7 @@ function showLookupEmpty(container, message) {
 container.replaceChildren();
 const empty = document.createElement("p");
 empty.className = "lookup-empty";
-empty.textContent = message;
+say(empty, "text", message);
 container.append(empty);
 }
 function syncDialogHeightToPanel(dialogEl) {
@@ -10855,7 +11122,7 @@ const total = document.createElement("div");
 total.className = "concordance-nav-total";
 const totalName = document.createElement("span");
 totalName.className = "concordance-nav-name";
-totalName.textContent = "Total";
+say(totalName, "text", "Total");
 const totalCount = document.createElement("span");
 totalCount.className = "concordance-nav-count";
 totalCount.textContent = ` (${occurrences.length})`;
@@ -10869,7 +11136,7 @@ navButton.type = "button";
 navButton.className = "concordance-nav-item";
 const name = document.createElement("span");
 name.className = "concordance-nav-name";
-name.textContent = manifest.books[bookId].en;
+say(name, "text", "{}", [bookId]);
 const count = document.createElement("span");
 count.className = "concordance-nav-count";
 count.textContent = ` (${bookOccurrences.length})`;
@@ -11233,7 +11500,6 @@ row.append(label, textEl);
 return row;
 }
 function buildConcordanceResultRow(bookId, chapter, verse, matches, lang, panelState, side, code) {
-const book = manifest.books[bookId];
 const item = document.createElement("article");
 item.className = "search-result";
 const content = document.createElement("div");
@@ -11244,7 +11510,7 @@ const referenceTitle = document.createElement("div");
 referenceTitle.className = "search-reference-title";
 const referenceText = document.createElement("span");
 referenceText.className = "search-reference-text";
-referenceText.textContent = `${book.en} ${chapter}:${verse}`;
+say(referenceText, "text", "{}", [bookId, chapter, verse]);
 referenceTitle.append(referenceText);
 reference.append(referenceTitle);
 content.append(reference);
@@ -11280,7 +11546,7 @@ shown = true;
 if (!shown && !originalLine) {
 const empty = document.createElement("p");
 empty.className = "empty-translation";
-empty.textContent = "Verse text unavailable.";
+say(empty, "text", "Verse text unavailable.");
 body.append(empty);
 }
 };
@@ -11289,7 +11555,7 @@ actions.className = "search-result-actions";
 const viewButton = document.createElement("button");
 viewButton.type = "button";
 viewButton.className = "button button-primary icon-only-button search-result-action";
-viewButton.setAttribute("aria-label", `View ${book.en} ${chapter}:${verse}`);
+say(viewButton, "aria-label", "View {}", [bookId, chapter, verse]);
 setRowIconButtonContent(viewButton, `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M5 12h14"></path>
@@ -11304,7 +11570,7 @@ else openConcordanceResult(bookId, chapter, verse);
 const copyButton = document.createElement("button");
 copyButton.type = "button";
 copyButton.className = "button button-secondary icon-only-button search-result-action";
-copyButton.setAttribute("aria-label", `Copy ${book.en} ${chapter}:${verse}`);
+say(copyButton, "aria-label", "Copy {}", [bookId, chapter, verse]);
 setRowIconButtonContent(copyButton, `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="8" y="8" width="11" height="11" rx="2"></rect>
@@ -11365,17 +11631,10 @@ tskVerseCombo.setItems(verses);
 tskVerseCombo.setValue(verses[0]?.value ?? 1);
 }
 function setupTskControls() {
-const bookItems = manifest.books.map((book, index) => ({
-value: index,
-label: `${book.en} ${book.ko}`,
-ko: book.ko,
-en: book.en,
-testament: index < 39 ? "old" : "new",
-}));
 tskBookCombo = setupCombobox({
 input: tskBookInput,
 menu: tskBookInput.closest(".book-combo").querySelector(".combo-menu"),
-items: bookItems,
+items: bookItems(),
 selectedValue: tskViewState.book,
 matches: matchesBook,
 onSelect: (book) => updateTskBookOrChapter(book, 1),
@@ -11498,11 +11757,10 @@ syncDialogHeightToPanel(tskDialog);
 await goToTskPassage({ book: bookId, chapter, verse });
 }
 function buildTskLinkButton(bookId, chapter, verse) {
-const book = manifest.books[bookId];
 const button = document.createElement("button");
 button.type = "button";
 button.className = "button button-secondary icon-only-button search-result-action";
-button.setAttribute("aria-label", `Cross references for ${book.en} ${chapter}:${verse}`);
+say(button, "aria-label", "Cross references for {}", [bookId, chapter, verse]);
 setRowIconButtonContent(button, `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -11610,7 +11868,6 @@ container.append(line);
 }
 }
 function buildTskResultRow(bookId, chapter, verse) {
-const book = manifest.books[bookId];
 const item = document.createElement("article");
 item.className = "search-result";
 const content = document.createElement("div");
@@ -11620,7 +11877,7 @@ reference.className = "search-reference";
 const referenceTitle = document.createElement("div");
 referenceTitle.className = "search-reference-title";
 const referenceText = document.createElement("span");
-referenceText.textContent = `${book.en} ${chapter}:${verse}`;
+say(referenceText, "text", "{}", [bookId, chapter, verse]);
 referenceTitle.append(referenceText);
 reference.append(referenceTitle);
 content.append(reference);
@@ -11635,7 +11892,7 @@ actions.className = "search-result-actions";
 const viewButton = document.createElement("button");
 viewButton.type = "button";
 viewButton.className = "button button-primary icon-only-button search-result-action";
-viewButton.setAttribute("aria-label", `View ${book.en} ${chapter}:${verse}`);
+say(viewButton, "aria-label", "View {}", [bookId, chapter, verse]);
 setRowIconButtonContent(viewButton, `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M5 12h14"></path>
@@ -11649,7 +11906,7 @@ openTskResult(bookId, chapter, verse);
 const copyButton = document.createElement("button");
 copyButton.type = "button";
 copyButton.className = "button button-secondary icon-only-button search-result-action";
-copyButton.setAttribute("aria-label", `Copy ${book.en} ${chapter}:${verse}`);
+say(copyButton, "aria-label", "Copy {}", [bookId, chapter, verse]);
 setRowIconButtonContent(copyButton, `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="8" y="8" width="11" height="11" rx="2"></rect>
@@ -11855,7 +12112,6 @@ return [key, await getChapterWithOriginals(bookId, chapter, order)];
 return new Map(settled.filter((result) => result.status === "fulfilled").map((result) => result.value));
 }
 function buildStateListReferenceRow(bookId, chapter, verse, closeDialog) {
-const book = manifest.books[bookId];
 const item = document.createElement("article");
 item.className = "search-result";
 const content = document.createElement("div");
@@ -11865,7 +12121,7 @@ reference.className = "search-reference";
 const referenceTitle = document.createElement("div");
 referenceTitle.className = "search-reference-title";
 const referenceText = document.createElement("span");
-referenceText.textContent = `${book.en} ${chapter}:${verse}`;
+say(referenceText, "text", "{}", [bookId, chapter, verse]);
 referenceTitle.append(referenceText);
 reference.append(referenceTitle);
 content.append(reference);
@@ -11877,7 +12133,7 @@ actions.className = "search-result-actions";
 const viewButton = document.createElement("button");
 viewButton.type = "button";
 viewButton.className = "button button-primary icon-only-button search-result-action";
-viewButton.setAttribute("aria-label", `View ${book.en} ${chapter}:${verse}`);
+say(viewButton, "aria-label", "View {}", [bookId, chapter, verse]);
 viewButton.innerHTML = `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M5 12h14"></path>
@@ -11894,7 +12150,7 @@ return { item, body, actions, reference };
 }
 const DELETE_CONFIRM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 const DELETE_CANCEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>';
-function attachDeleteConfirm(trashButton, { buttonClass, confirmLabel, cancelLabel, onConfirm, onToggle, onCancel }) {
+function attachDeleteConfirm(trashButton, { buttonClass, confirmLabel, cancelLabel, about, onConfirm, onToggle, onCancel }) {
 const control = document.createElement("span");
 control.className = "delete-control";
 if (trashButton.parentNode) trashButton.replaceWith(control);
@@ -11904,12 +12160,12 @@ group.hidden = true;
 const confirmButton = document.createElement("button");
 confirmButton.type = "button";
 confirmButton.className = `${buttonClass} delete-confirm-yes`;
-confirmButton.setAttribute("aria-label", confirmLabel);
+say(confirmButton, "aria-label", confirmLabel, about);
 confirmButton.innerHTML = DELETE_CONFIRM_ICON;
 const cancelButton = document.createElement("button");
 cancelButton.type = "button";
 cancelButton.className = `${buttonClass} delete-confirm-no`;
-cancelButton.setAttribute("aria-label", cancelLabel);
+say(cancelButton, "aria-label", cancelLabel, about);
 cancelButton.innerHTML = DELETE_CANCEL_ICON;
 group.append(confirmButton, cancelButton);
 control.append(trashButton, group);
@@ -11939,11 +12195,11 @@ onCancel?.();
 return { control, group, setOpen, isOpen };
 }
 let openResultDeleteConfirm = null;
-function buildDeleteResultActionButton(label, onDelete) {
+function buildDeleteResultActionButton(label, about, onDelete) {
 const button = document.createElement("button");
 button.type = "button";
 button.className = "button button-secondary icon-only-button search-result-action";
-button.setAttribute("aria-label", label);
+say(button, "aria-label", label, about);
 button.innerHTML = `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 7h16"></path>
@@ -11956,6 +12212,7 @@ const confirm = attachDeleteConfirm(button, {
 buttonClass: "button button-secondary icon-only-button search-result-action",
 confirmLabel: `${label}: delete`,
 cancelLabel: `${label}: keep`,
+about,
 onConfirm: onDelete,
 onToggle: (open) => {
 if (open) {
@@ -11972,7 +12229,7 @@ function buildCopyResultActionButton(bookId, chapter, verse, onCopy) {
 const button = document.createElement("button");
 button.type = "button";
 button.className = "button button-secondary icon-only-button search-result-action";
-button.setAttribute("aria-label", `Copy ${manifest.books[bookId].en} ${chapter}:${verse}`);
+say(button, "aria-label", "Copy {}", [bookId, chapter, verse]);
 button.innerHTML = `
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="8" y="8" width="11" height="11" rx="2"></rect>
@@ -12061,7 +12318,7 @@ buildCopyResultActionButton(bookId, chapter, verse, () => {
 openCopyDialogForVerse(bookId, chapter, verse, entries.map((entry) => entry.translation));
 }),
 buildTskLinkButton(bookId, chapter, verse),
-buildDeleteResultActionButton(`Remove highlight for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
+buildDeleteResultActionButton("Remove highlight for {}", [bookId, chapter, verse], () => {
 for (const entry of entries) delete state.highlights[highlightKey(entry.translation, bookId, chapter, verse)];
 saveState();
 for (const panel of state.panels) {
@@ -12143,7 +12400,7 @@ buildCopyResultActionButton(bookId, chapter, verse, () => {
 openCopyDialogForVerse(bookId, chapter, verse, bookmarkListTranslationOrder, bookmarkListTranslationStyle.dimmedTranslations);
 }),
 buildTskLinkButton(bookId, chapter, verse),
-buildDeleteResultActionButton(`Remove bookmark for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
+buildDeleteResultActionButton("Remove bookmark for {}", [bookId, chapter, verse], () => {
 delete state.bookmarks[bookmarkKey(bookId, chapter, verse)];
 saveState();
 for (const panel of state.panels) {
@@ -12192,7 +12449,7 @@ const offered = enabled.filter(isDialogTranslationId);
 openCopyDialogForVerse(bookId, chapter, verse, offered.length ? offered : enabled, panelHiddenTranslations(panelState));
 }),
 buildTskLinkButton(bookId, chapter, verse),
-buildDeleteResultActionButton(`Remove memo for ${manifest.books[bookId].en} ${chapter}:${verse}`, () => {
+buildDeleteResultActionButton("Remove memo for {}", [bookId, chapter, verse], () => {
 delete state.notes[key];
 saveState();
 for (const panel of state.panels) {
@@ -12205,12 +12462,29 @@ reference.append(actions);
 return item;
 }
 function openInfoDialog() {
+showInfoLanguage();
 infoDialog.showModal();
 infoDialog.focus();
 syncDialogHeightToPanel(infoDialog);
 }
 function closeInfoDialog() {
 infoDialog.close();
+}
+const infoContents = { en: infoDialog.querySelector(".info-results"), ko: null };
+async function showInfoLanguage() {
+if (inKorean() && !infoContents.ko) {
+try {
+const response = await fetch(`./assets/info/ko.html?v=${ASSET_VERSION}`);
+if (!response.ok) return;
+const page = document.createElement("template");
+page.innerHTML = await response.text();
+infoContents.ko ??= page.content.querySelector(".info-results");
+} catch {
+return;
+}
+}
+const shown = infoDialog.querySelector(".info-results");
+if (shown !== infoContents[state.language]) shown.replaceWith(infoContents[state.language]);
 }
 infoDialog.addEventListener("click", (event) => {
 const { infoTarget } = event.target.closest("[data-info-target]")?.dataset ?? {};
@@ -12234,7 +12508,7 @@ const translations = searchTranslationOrder.filter((id) => !searchTranslationSty
 searchBookList.replaceChildren();
 searchResults.replaceChildren();
 if (!translations.length) {
-searchMeta.textContent = "Select at least one translation.";
+searchMeta.textContent = uiWords("Select at least one translation.");
 return;
 }
 searchRequestId += 1;
@@ -12320,7 +12594,7 @@ searchMeta.textContent = "";
 if (!groups.length) {
 const empty = document.createElement("div");
 empty.className = "panel-message";
-empty.textContent = "No results. Try another word or a shorter form.";
+say(empty, "text", "No results. Try another word or a shorter form.");
 searchResults.append(empty);
 return;
 }
@@ -12367,7 +12641,7 @@ const total = document.createElement("div");
 total.className = "search-book-total";
 const totalName = document.createElement("span");
 totalName.className = "search-book-total-name";
-totalName.textContent = "Total";
+say(totalName, "text", "Total");
 const totalCount = document.createElement("span");
 totalCount.className = "search-book-total-count";
 const totalMatches = bookCounts.reduce((sum, [, count]) => sum + count, 0);
@@ -12375,11 +12649,10 @@ totalCount.textContent = ` (${totalMatches.toLocaleString()})`;
 total.append(totalName, totalCount);
 searchBookList.append(total);
 for (const [bookIndex, count] of bookCounts) {
-const book = manifest.books[bookIndex];
 const link = document.createElement("button");
 link.className = "search-book-link";
 link.type = "button";
-link.textContent = `${book.en} ${book.ko} (${count.toLocaleString()})`;
+say(link, "text", `{} (${count.toLocaleString()})`, [bookIndex]);
 link.addEventListener("click", async () => {
 searchBookList.querySelectorAll(".search-book-link").forEach((item) => {
 item.toggleAttribute("aria-current", item === link);
@@ -12404,17 +12677,8 @@ reference.className = "search-reference";
 const referenceTitle = document.createElement("div");
 referenceTitle.className = "search-reference-title";
 const referenceText = document.createElement("span");
-const resultLanguages = new Set(result.lines.map((line) => translationLanguage(line.translation)));
-const book = manifest.books[result.book];
-if (resultLanguages.size === 1 && resultLanguages.has("ko")) {
-referenceText.lang = "ko";
-referenceText.textContent = `${book.ko} ${result.chapter}:${result.verse}`;
-} else if (resultLanguages.size === 1 && resultLanguages.has("en")) {
-referenceText.lang = "en";
-referenceText.textContent = `${book.en} ${result.chapter}:${result.verse}`;
-} else {
-referenceText.textContent = `${book.en} ${book.ko} ${result.chapter}:${result.verse}`;
-}
+const passage = [result.book, result.chapter, result.verse];
+say(referenceText, "text", "{}", passage);
 referenceTitle.append(referenceText);
 reference.append(referenceTitle);
 content.append(reference);
@@ -12448,7 +12712,7 @@ actions.className = "search-result-actions";
 const viewButton = document.createElement("button");
 viewButton.type = "button";
 viewButton.className = "button button-primary icon-only-button search-result-action";
-viewButton.setAttribute("aria-label", `View ${searchResultReferenceText(result)}`);
+say(viewButton, "aria-label", "View {}", passage);
 setRowIconButtonContent(viewButton, `
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M5 12h14"></path>
@@ -12462,7 +12726,7 @@ openSearchResult(result);
 const copyButton = document.createElement("button");
 copyButton.type = "button";
 copyButton.className = "button button-secondary icon-only-button search-result-action";
-copyButton.setAttribute("aria-label", `Copy ${searchResultReferenceText(result)}`);
+say(copyButton, "aria-label", "Copy {}", passage);
 setRowIconButtonContent(copyButton, `
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect x="8" y="8" width="11" height="11" rx="2"></rect>
@@ -12559,17 +12823,6 @@ cursor = index + term.length;
 }
 appendMarkedRanges(element, text, mergeRanges(ranges), fillInterlinearOriginal);
 }
-function searchResultReferenceText(result) {
-const book = manifest.books[result.book];
-const resultLanguages = new Set((result.lines ?? []).map((line) => translationLanguage(line.translation)));
-if (resultLanguages.size === 1 && resultLanguages.has("ko")) {
-return `${book.ko} ${result.chapter}:${result.verse}`;
-}
-if (resultLanguages.size === 1 && resultLanguages.has("en")) {
-return `${book.en} ${result.chapter}:${result.verse}`;
-}
-return `${book.en} ${book.ko} ${result.chapter}:${result.verse}`;
-}
 function openSearchResult(result) {
 enterMovePicking(result.book, result.chapter, result.verse, closeSearch);
 }
@@ -12612,6 +12865,7 @@ if (panel.linkGroupId != null && panel.linkGroupId >= linkGroupIdCounter) linkGr
 }
 applyTouchPanelCount();
 applyTheme();
+applyLanguage();
 applyPageFontSize();
 setupDialogChipRowScrollbar(copyTranslations);
 setupDialogChipRowScrollbar(searchTranslationList);
@@ -12709,6 +12963,7 @@ for (const panel of state.panels) createPanelElement(panel);
 if (desktopLikePanels()) applyDesktopPanelWidths();
 saveState();
 keepFilesOnDevice();
+if (inKorean()) showInfoLanguage();
 } catch (error) {
 panelTrack.innerHTML = `<div class="panel-message error">Could not start the site: ${escapeHtml(error.message)}<br />Use a local HTTP server when previewing.</div>`;
 }
@@ -12739,6 +12994,8 @@ else setTouchPanelCount(2);
 });
 themeLightButton.addEventListener("click", () => setTheme("light"));
 themeDarkButton.addEventListener("click", () => setTheme("dark"));
+languageEnglishButton.addEventListener("click", () => setLanguage("en"));
+languageKoreanButton.addEventListener("click", () => setLanguage("ko"));
 pageFontSizeDownButton.addEventListener("click", () => changePageFontSize(-1));
 pageFontSizeUpButton.addEventListener("click", () => changePageFontSize(1));
 openSearchButton.addEventListener("click", openSearch);
@@ -12779,7 +13036,7 @@ copyDivisionOff.classList.toggle("selected", on);
 copyDivisionOff.setAttribute("aria-pressed", String(on));
 copyOrderGroupEl.hidden = on;
 copyNumberingGroupEl.hidden = !on;
-copyOrderLegendEl.textContent = on ? "Numbering" : "Order";
+say(copyOrderLegendEl, "text", on ? "Numbering" : "Order");
 }
 copyDivisionOn.addEventListener("click", () => setCopyReadingModeOn(false));
 copyDivisionOff.addEventListener("click", () => setCopyReadingModeOn(true));

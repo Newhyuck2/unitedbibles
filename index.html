@@ -19,7 +19,7 @@
     <meta name="twitter:description" content="A compact multi-panel Bible reader" />
     <meta name="twitter:image" content="https://unitedbibles.org/icons/icon-512.png" />
 
-    <meta name="asset-version" content="20261001-158" />
+    <meta name="asset-version" content="20261001-160" />
     <meta name="data-version" content="20261001-151" />
     <meta name="theme-color" content="#284f43" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -46,8 +46,8 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="modulepreload" href="./app.js?v=20261001-158" />
-    <link rel="stylesheet" href="./styles.css?v=20261001-158" />
+    <link rel="modulepreload" href="./app.js?v=20261001-160" />
+    <link rel="stylesheet" href="./styles.css?v=20261001-160" />
 
     <script>
       (function () {
@@ -119,7 +119,7 @@
       <div class="search-shell">
         <div class="search-header">
           <div>
-            <h2 id="search-dialog-title">Search</h2>
+            <h2 id="search-dialog-title" data-words>Search</h2>
           </div>
           <button class="icon-button close-button" id="close-search" type="button" aria-label="Close search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
@@ -205,7 +205,7 @@
       <div class="copy-shell">
         <div class="copy-header">
           <div>
-            <p class="copy-title" id="copy-reference">Copy</p>
+            <p class="copy-title" id="copy-reference" data-words>Copy</p>
           </div>
           <button class="icon-button close-button" id="close-copy" type="button" aria-label="Close copy options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
@@ -225,8 +225,8 @@
                 spellcheck="false"
               />
               <div class="combo-input book-input-display" aria-hidden="true">
-                <span class="book-display-en"></span>
-                <span class="book-display-ko"></span>
+                <span class="book-display-name"></span>
+                <span class="book-display-other"></span>
               </div>
               <div class="combo-menu" role="listbox"></div>
             </div>
@@ -304,7 +304,7 @@
         </div>
 
         <fieldset>
-          <legend>Versions</legend>
+          <legend data-words>Versions</legend>
           <div class="translation-controls dialog-translation-controls" id="copy-translation-controls">
             <div class="translation-picker" id="copy-translation-picker">
               <button
@@ -353,21 +353,21 @@
         </fieldset>
 
         <fieldset>
-          <legend id="copy-order-legend">Order</legend>
+          <legend id="copy-order-legend" data-words>Order</legend>
           <div class="copy-order-group" id="copy-order-group">
             <button type="button" class="copy-order-option selected" data-copy-order="verse" aria-pressed="true">
-              <strong>Verse by Verse</strong>
+              <strong data-words>Verse by Verse</strong>
             </button>
             <button type="button" class="copy-order-option" data-copy-order="translation" aria-pressed="false">
-              <strong>Version by Version</strong>
+              <strong data-words>Version by Version</strong>
             </button>
           </div>
           <div class="copy-order-group" id="copy-numbering-group" hidden>
             <button type="button" class="copy-order-option selected" data-copy-numbering="off" aria-pressed="true">
-              <strong>Text Only</strong>
+              <strong data-words>Text Only</strong>
             </button>
             <button type="button" class="copy-order-option" data-copy-numbering="on" aria-pressed="false">
-              <strong>Text with Numbers</strong>
+              <strong data-words>Text with Numbers</strong>
             </button>
           </div>
         </fieldset>
@@ -388,7 +388,7 @@
       <div class="copy-shell">
         <div class="copy-header">
           <div>
-            <p class="copy-title">Highlight</p>
+            <p class="copy-title" data-words>Highlight</p>
           </div>
           <button class="icon-button close-button" id="close-highlight" type="button" aria-label="Close highlight options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
@@ -408,8 +408,8 @@
                 spellcheck="false"
               />
               <div class="combo-input book-input-display" aria-hidden="true">
-                <span class="book-display-en"></span>
-                <span class="book-display-ko"></span>
+                <span class="book-display-name"></span>
+                <span class="book-display-other"></span>
               </div>
               <div class="combo-menu" role="listbox"></div>
             </div>
@@ -487,7 +487,7 @@
         </div>
 
         <fieldset>
-          <legend>Versions</legend>
+          <legend data-words>Versions</legend>
           <div class="translation-controls dialog-translation-controls" id="highlight-translation-controls">
             <div class="translation-picker" id="highlight-translation-picker">
               <button
@@ -521,7 +521,7 @@
         </fieldset>
 
         <fieldset>
-          <legend>Color</legend>
+          <legend data-words>Color</legend>
 
           <div class="highlight-color-grid" id="highlight-color-grid" role="radiogroup" aria-label="Highlight color"></div>
         </fieldset>
@@ -542,7 +542,7 @@
       <div class="copy-shell">
         <div class="copy-header">
           <div>
-            <p class="copy-title">Memo</p>
+            <p class="copy-title" data-words>Memo</p>
           </div>
           <button class="icon-button close-button" id="close-note" type="button" aria-label="Close memo options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
@@ -562,8 +562,8 @@
                 spellcheck="false"
               />
               <div class="combo-input book-input-display" aria-hidden="true">
-                <span class="book-display-en"></span>
-                <span class="book-display-ko"></span>
+                <span class="book-display-name"></span>
+                <span class="book-display-other"></span>
               </div>
               <div class="combo-menu" role="listbox"></div>
             </div>
@@ -641,7 +641,7 @@
         </div>
 
         <fieldset>
-          <legend>Memo</legend>
+          <legend data-words>Memo</legend>
           <textarea class="note-textarea" id="note-textarea" rows="6"></textarea>
         </fieldset>
 
@@ -777,8 +777,8 @@
                 spellcheck="false"
               />
               <div class="combo-input book-input-display" aria-hidden="true">
-                <span class="book-display-en"></span>
-                <span class="book-display-ko"></span>
+                <span class="book-display-name"></span>
+                <span class="book-display-other"></span>
               </div>
               <div class="combo-menu" role="listbox"></div>
             </div>
@@ -863,7 +863,7 @@
       <div class="panel-options-menu">
 
         <div class="panel-more-row panel-options-row--panels">
-          <span class="panel-more-label" aria-hidden="true">Panel View</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Panel View</span>
           <div class="panel-count-control" role="group" aria-label="Panels per screen">
             <button id="panel-count-one" type="button" aria-label="Show one panel" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -895,7 +895,7 @@
         </div>
 
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Font Size</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Font Size</span>
           <div class="font-size-control" role="group" aria-label="Bible text size, every panel">
             <button id="font-size-down" type="button" aria-label="Decrease text size">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -922,7 +922,15 @@
         </div>
 
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Light / Dark</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Language</span>
+          <div class="language-control panel-more-pill" role="group" aria-label="Language">
+            <button id="language-english" type="button" aria-label="English" aria-pressed="true">ENG</button>
+            <button id="language-korean" type="button" aria-label="Korean" aria-pressed="false">KOR</button>
+          </div>
+        </div>
+
+        <div class="panel-more-row">
+          <span class="panel-more-label" aria-hidden="true" data-words>Light / Dark</span>
           <div class="theme-control" role="group" aria-label="Theme">
             <button class="theme-light" id="theme-light" type="button" aria-label="Light" aria-pressed="true">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -938,7 +946,7 @@
           </div>
         </div>
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Highlight</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Highlight</span>
           <button class="panel-options-item panel-options-highlight" id="panel-options-highlight" type="button" aria-label="Highlight">
             <svg viewBox="0.15 -1.13 20 20" aria-hidden="true">
               <path d="M18.55762,2.95215l-1.50977-1.50977c-.8623-.8623-2.22266-.92969-3.1582-.1543l-6.84766,5.58105c-.30664.25781-.54297.59082-.68652.96582l-.65088,1.71387c-.00024,0-.00024.00024-.00024.00024l-.00513.01343c-.04395.11426-.10938.21582-.19531.30176l-1.44141,1.44141c-.54102.54102-.66577,1.34131-.37988,2.00586l-2.4082,2.4082c-.21484.21484-.27832.53711-.16309.81738.11621.28027.38965.46289.69336.46289h3.90137c.19922,0,.38965-.0791.53027-.21973l.45947-.45898c.22754.09644.46948.14746.7124.14746.46582,0,.93164-.17676,1.28613-.53125l1.44141-1.44141c.08594-.08594.1875-.15137.2998-.19434l1.73047-.65723c.37402-.14355.70703-.37988.97168-.69531l5.57129-6.83496c.77637-.94043.71094-2.2998-.15137-3.16211ZM7.63379,14.87695c-.125.125-.32617.12305-.45117,0l-2.05859-2.05859c-.125-.125-.125-.32812-.00098-.45215l1.37549-1.37549,2.51074,2.51074-1.37549,1.37549ZM17.5498,5.16309l-5.56738,6.83008c-.09375.11133-.21484.19727-.35059.24902l-1.27588.48486-3.08301-3.08301.48486-1.2749c.05176-.13672.1377-.25781.24023-.34473l6.84277-5.57715c.15918-.13086.35156-.19531.54297-.19531.21875,0,.43652.08398.60352.25098l1.50977,1.50977c.3125.3125.33691.80566.05273,1.15039Z"></path>
@@ -946,7 +954,7 @@
           </button>
         </div>
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Bookmark</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Bookmark</span>
           <button class="panel-options-item panel-options-bookmark" id="panel-options-bookmark" type="button" aria-label="Bookmark">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 3.5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1V21l-8-5-8 5Z"></path>
@@ -954,7 +962,7 @@
           </button>
         </div>
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Memo</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Memo</span>
           <button class="panel-options-item panel-options-note" id="panel-options-note" type="button" aria-label="Memo">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3,4 A1,1 0 0 1 4,3 H15 L21,9 V20 A1,1 0 0 1 20,21 H4 A1,1 0 0 1 3,20 Z"></path>
@@ -964,13 +972,13 @@
           </button>
         </div>
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Concordance</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Concordance</span>
           <button class="panel-options-item panel-options-dictionary" id="panel-options-dictionary" type="button" aria-label="Concordance">
             <span aria-hidden="true">אα</span>
           </button>
         </div>
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Cross Reference</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Cross Reference</span>
           <button class="panel-options-item panel-options-tsk" id="panel-options-tsk" type="button" aria-label="Cross reference">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -979,7 +987,7 @@
           </button>
         </div>
         <div class="panel-more-row">
-          <span class="panel-more-label" aria-hidden="true">Information</span>
+          <span class="panel-more-label" aria-hidden="true" data-words>Information</span>
           <button class="panel-options-item panel-options-info" id="panel-options-info" type="button" aria-label="Information">
             <svg viewBox="0 0 696 1575" aria-hidden="true">
               <path d="M675 1405 653 1495Q554 1534 495.0 1554.5Q436 1575 358 1575Q238 1575 171.5 1516.5Q105 1458 105 1368Q105 1333 110.0 1296.5Q115 1260 126 1214L208 922Q219 880 226.5 842.5Q234 805 234 774Q234 718 211.0 696.0Q188 674 123 674Q91 674 57.5 684.0Q24 694 0 703L22 613Q103 580 177.0 556.5Q251 533 317 533Q436 533 500.5 590.5Q565 648 565 740Q565 759 560.5 807.0Q556 855 544 895L462 1186Q452 1221 444.0 1266.0Q436 1311 436 1334Q436 1392 462.0 1413.0Q488 1434 552 1434Q582 1434 620.0 1423.5Q658 1413 675 1405ZM696 184Q696 260 638.5 313.5Q581 367 500 367Q419 367 361.0 313.5Q303 260 303 184Q303 108 361.0 54.0Q419 0 500 0Q581 0 638.5 54.0Q696 108 696 184Z"></path>
@@ -992,7 +1000,7 @@
     <dialog class="lookup-dialog highlight-list-dialog" id="highlight-list-dialog">
       <div class="lookup-shell highlight-list-shell">
         <div class="lookup-header">
-          <h2 id="highlight-list-title">Highlight</h2>
+          <h2 id="highlight-list-title" data-words>Highlight</h2>
           <button class="icon-button close-button" id="close-highlight-list" type="button" aria-label="Close highlight list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
         <div class="lookup-body" id="highlight-list-body"></div>
@@ -1002,7 +1010,7 @@
     <dialog class="lookup-dialog bookmark-list-dialog" id="bookmark-list-dialog">
       <div class="lookup-shell bookmark-list-shell">
         <div class="lookup-header">
-          <h2 id="bookmark-list-title">Bookmark</h2>
+          <h2 id="bookmark-list-title" data-words>Bookmark</h2>
           <button class="icon-button close-button" id="close-bookmark-list" type="button" aria-label="Close bookmark list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
         <div class="translation-controls dialog-translation-controls" id="bookmark-list-translation-controls">
@@ -1042,7 +1050,7 @@
     <dialog class="lookup-dialog note-list-dialog" id="note-list-dialog">
       <div class="lookup-shell note-list-shell">
         <div class="lookup-header">
-          <h2 id="note-list-title">Memo</h2>
+          <h2 id="note-list-title" data-words>Memo</h2>
           <button class="icon-button close-button" id="close-note-list" type="button" aria-label="Close memo list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
         <div class="lookup-body" id="note-list-body"></div>
@@ -1052,7 +1060,7 @@
     <dialog class="lookup-dialog info-dialog" id="info-dialog">
       <div class="lookup-shell info-dialog-shell">
         <div class="lookup-header">
-          <h2 id="info-dialog-title">Information</h2>
+          <h2 id="info-dialog-title" data-words>Information</h2>
           <button class="icon-button close-button" id="close-info" type="button" aria-label="Close info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </div>
         <div class="lookup-body">
@@ -1063,8 +1071,9 @@
               <button type="button" class="info-nav-item" data-info-target="info-add-panel">2.1 Add Panel</button>
               <button type="button" class="info-nav-item" data-info-target="info-panel-view">2.2 Panel View</button>
               <button type="button" class="info-nav-item" data-info-target="info-page-font-size">2.3 Font Size</button>
-              <button type="button" class="info-nav-item" data-info-target="info-theme">2.4 Light / Dark</button>
-              <button type="button" class="info-nav-item" data-info-target="info-reset">2.5 Reset</button>
+              <button type="button" class="info-nav-item" data-info-target="info-language">2.4 Language</button>
+              <button type="button" class="info-nav-item" data-info-target="info-theme">2.5 Light / Dark</button>
+              <button type="button" class="info-nav-item" data-info-target="info-reset">2.6 Reset</button>
               <button type="button" class="info-nav-item info-nav-item--top" data-info-target="info-navigation">3. Navigation</button>
               <button type="button" class="info-nav-item" data-info-target="info-go-to-verse">3.1 Go to Verse</button>
               <button type="button" class="info-nav-item" data-info-target="info-previous-next">3.2 Previous / Next</button>
@@ -1118,7 +1127,7 @@
                   <span class="info-icons"><span class="info-icon" role="img" aria-label="More options"><svg width="13.5" height="13.5" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" fill="#25231f"/><circle cx="12" cy="12" r="1.8" fill="#25231f"/><circle cx="12" cy="19" r="1.8" fill="#25231f"/></svg></span></span>
                   <p class="info-body-text">The buttons at the top work on the whole page. This one opens the menu.</p>
                 </div>
-                <img class="info-screenshot" src="./assets/info/menu.webp" alt="The page&#x27;s menu, open under its button" width="222" height="390" loading="lazy" decoding="async" />
+                <img class="info-screenshot" src="./assets/info/menu.webp" alt="The page&#x27;s menu, open under its button" width="222" height="426" loading="lazy" decoding="async" />
               </section>
               <section class="info-section" id="info-add-panel">
                 <h3 class="info-section-heading">2.1 Add Panel</h3>
@@ -1144,8 +1153,15 @@
                   <p class="info-body-text">Changes the text size of every panel.</p>
                 </div>
               </section>
+              <section class="info-section" id="info-language">
+                <h3 class="info-section-heading">2.4 Language</h3>
+                <div class="info-lines">
+                  <span class="info-icons"><span class="info-icon info-icon--row" style="width: 57.75px" role="img" aria-label="Language"><b>ENG</b><b>KOR</b></span></span>
+                  <p class="info-body-text">The language of the menus, the names of the books and this window.</p>
+                </div>
+              </section>
               <section class="info-section" id="info-theme">
-                <h3 class="info-section-heading">2.4 Light / Dark</h3>
+                <h3 class="info-section-heading">2.5 Light / Dark</h3>
                 <div class="info-lines">
                   <span class="info-icons"><span class="info-icon" role="img" aria-label="Light"><svg width="13.5" height="13.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6" fill="#e67e22" stroke="#e67e22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 2.4v2.4M12 19.2v2.4M5.21 5.21l1.7 1.7M17.09 17.09l1.7 1.7M2.4 12h2.4M19.2 12h2.4M5.21 18.79l1.7 -1.7M17.09 6.91l1.7 -1.7" fill="#e67e22" stroke="#e67e22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="info-icon" role="img" aria-label="Dark"><svg width="13.5" height="13.5" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a9 9 0 0 0 11 11z" fill="none" stroke="#4da6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
                   <p class="info-body-text">Light or dark colors.</p>
@@ -1156,7 +1172,7 @@
                 </div>
               </section>
               <section class="info-section" id="info-reset">
-                <h3 class="info-section-heading">2.5 Reset</h3>
+                <h3 class="info-section-heading">2.6 Reset</h3>
                 <div class="info-lines">
                   <span class="info-icons"><span class="info-icon info-icon--solid" role="img" aria-label=""><svg width="16.2" height="16.2" viewBox="0 0 24 24"><path d="M12 4v16M6.5 9h11" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/></svg></span></span>
                   <p class="info-body-text">Press the logo to go back to one panel, the first. Highlights, bookmarks and memos stay.</p>
@@ -1557,8 +1573,8 @@
                   spellcheck="false"
                 />
                 <div class="combo-input book-input-display" aria-hidden="true">
-                  <span class="book-display-en"></span>
-                  <span class="book-display-ko"></span>
+                  <span class="book-display-name"></span>
+                  <span class="book-display-other"></span>
                 </div>
                 <div class="combo-menu" role="listbox"></div>
               </div>
@@ -1710,7 +1726,7 @@
                 <div class="panel-more-menu" role="menu" hidden>
 
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Font Size</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Font Size</span>
                     <div class="font-size-control panel-font-size-control" role="group" aria-label="Bible text size">
                       <button class="panel-font-size-down" type="button" role="menuitem" aria-label="Decrease text size">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1736,7 +1752,7 @@
                   </div>
 
                   <div class="panel-more-row panel-more-row--page" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Scroll / Page</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Scroll / Page</span>
                     <div class="panel-page-mode-control panel-more-pill" role="group" aria-label="Scroll / page">
                       <button class="panel-page-mode-scroll" type="button" role="menuitemradio" aria-label="Scroll" aria-pressed="true">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1761,7 +1777,7 @@
                   </div>
 
                   <div class="panel-more-row panel-more-row--layout" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Interleaved / Parallel</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Interleaved / Parallel</span>
                     <div class="panel-verse-layout-control panel-more-pill" role="group" aria-label="Interleaved / parallel">
                       <button class="panel-verse-layout-stacked" type="button" role="menuitemradio" aria-label="Stack translations vertically" aria-pressed="true">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1777,7 +1793,7 @@
                   </div>
 
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Lines / Paragraph</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Lines / Paragraph</span>
                     <div class="panel-verse-division-control panel-more-pill" role="group" aria-label="Lines / paragraph">
                       <button class="panel-verse-division-on" type="button" role="menuitemradio" aria-label="Verses separated" aria-pressed="true">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1795,7 +1811,7 @@
                   </div>
 
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Verse Selection</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Verse Selection</span>
                     <button class="panel-verse-selection-toggle" type="button" role="menuitem" aria-label="Verse selection" aria-pressed="true">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect class="panel-verse-selection-fill" x="4" y="2.75" width="16" height="3.9" rx="1"></rect>
@@ -1806,7 +1822,7 @@
                   </div>
 
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Verse Numbers</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Verse Numbers</span>
                     <button class="panel-numbering-toggle" type="button" role="menuitem" aria-label="Verse numbers" aria-pressed="true">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path class="panel-numbering-digit" d="M4.16 3.94L5.36 2.8V7.2"></path>
@@ -1818,7 +1834,7 @@
                   </div>
 
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Version Labels</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Version Labels</span>
                     <button class="panel-translation-name-toggle" type="button" role="menuitem" aria-label="Version labels" aria-pressed="true">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="2.7" y="2.7" width="4.6" height="4.6" rx="0.5"></rect>
@@ -1829,7 +1845,7 @@
                     </button>
                   </div>
                   <div class="panel-more-row panel-more-row--link" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Link Panels</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Link Panels</span>
                     <button class="panel-link-mode-toggle" type="button" role="menuitem" aria-label="Link panels" aria-pressed="false">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="1.5" y="4" width="9" height="16" rx="1.5"></rect>
@@ -1840,7 +1856,7 @@
                   </div>
 
                   <div class="panel-more-row" role="none">
-                    <span class="panel-more-label" aria-hidden="true">Full Screen</span>
+                    <span class="panel-more-label" aria-hidden="true" data-words>Full Screen</span>
                     <button class="panel-fullscreen-toggle" type="button" role="menuitem" aria-label="Full screen" aria-pressed="false">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M4 9.5V4h5.5M14.5 4H20v5.5M20 14.5V20h-5.5M9.5 20H4v-5.5" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -2036,6 +2052,6 @@
     </div>
 
     <noscript>JavaScript is required to display the Bible text.</noscript>
-    <script type="module" src="./app.js?v=20261001-158"></script>
+    <script type="module" src="./app.js?v=20261001-160"></script>
   </body>
 </html>

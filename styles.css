@@ -1,4 +1,4 @@
-/* 20261001-158 */
+/* 20261001-160 */
 :root {
 color-scheme: light;
 --bg: #f2efe8;
@@ -2387,6 +2387,7 @@ flex-direction: column;
 gap: 1px;
 overflow-y: auto;
 padding-right: 10px;
+scrollbar-width: thin;
 }
 .tsk-word-nav-item,
 .concordance-nav-item {
@@ -2438,6 +2439,7 @@ flex: 1 1 auto;
 min-width: 0;
 min-height: 0;
 overflow-y: auto;
+scrollbar-width: thin;
 overflow-anchor: none;
 }
 .info-results {
@@ -2504,6 +2506,10 @@ color: var(--ink);
 font-size: 13px;
 line-height: 1.5;
 }
+.info-results:lang(ko) {
+word-break: keep-all;
+overflow-wrap: break-word;
+}
 .info-link {
 padding: 0;
 border: 0;
@@ -2555,6 +2561,10 @@ justify-content: space-evenly;
 }
 .info-icon--row b {
 font-size: 11px;
+}
+.info-icon--row:not(:has(svg)) b {
+font-size: 9px;
+letter-spacing: 0.02em;
 }
 .info-icon--plate {
 border-color: rgba(40, 79, 67, 0.2);
@@ -2857,18 +2867,29 @@ overflow: hidden;
 cursor: pointer;
 pointer-events: none;
 }
-.book-display-en {
+.book-display-name {
 overflow: hidden;
 white-space: nowrap;
 text-overflow: ellipsis;
 }
-.book-display-ko {
+.book-display-other {
 overflow: hidden;
 color: var(--muted);
 font-size: 10px;
 font-weight: 400;
 white-space: nowrap;
 text-overflow: ellipsis;
+}
+.book-input-display:has(> .book-display-name:lang(ko)) {
+container-type: inline-size;
+gap: 0;
+}
+.book-display-name:lang(ko) {
+font-size: min(11px, calc(97cqi / var(--letters, 1)));
+}
+.book-display-name:lang(ko) + .book-display-other {
+flex-shrink: 9999;
+text-indent: 4px;
 }
 .book-input:focus + .book-input-display {
 display: none;
@@ -2914,7 +2935,7 @@ background: transparent;
 font-size: 12px;
 text-align: left;
 }
-.combo-option-ko {
+.combo-option-other {
 margin-left: 4px;
 color: var(--muted);
 font-size: 10px;
@@ -4480,6 +4501,12 @@ background: var(--hover-bg);
 .panel-more-pill button.selected:hover {
 background: var(--accent-soft);
 color: var(--accent);
+}
+.language-control button {
+width: 29px;
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 0.02em;
 }
 .panel-more-pill svg {
 width: 20px;
