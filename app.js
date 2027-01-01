@@ -1,4 +1,4 @@
-/* 20261001-163 */
+/* 20261001-164 */
 const STORAGE_KEY = "side-by-side-bible:v1";
 const TRANSLATION_COLORS = {
 ESV: "#b45f06",
@@ -274,8 +274,7 @@ const KOREAN_WORDS = {
 "Decrease text size": "글자 작게",
 "Text size": "글자 크기",
 "Increase text size": "글자 크게",
-"Light / Dark": "라이트 / 다크",
-"Theme": "화면 색",
+"Theme": "테마",
 "Light": "라이트",
 "Dark": "다크",
 "Language": "언어",
