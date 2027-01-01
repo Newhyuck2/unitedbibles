@@ -103,7 +103,7 @@
 
 /* Dark theme: redefines the same tokens :root sets above, so every rule
    that already reads var(--bg)/var(--ink)/etc. re-skins for free. Set by
-   the ⋮ popup's Light / Dark pick (see applyTheme() in app.js), not
+   the ⋮ popup's Theme pick (see applyTheme() in app.js), not
    prefers-color-scheme -- this is a manual, persisted user choice. */
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -3375,7 +3375,7 @@ mark {
   fill: currentColor;
 }
 
-/* The Light / Dark row (see applyTheme in app.js): a sun and a moon in a pill
+/* The Theme row (see applyTheme in app.js): a sun and a moon in a pill
    like the rows above, each drawn in a colour of its own, picked to read on
    either theme's surface -- hollow, the one picked filled in with its colour
    and set on the light green, as the Panel View row's pick is. */

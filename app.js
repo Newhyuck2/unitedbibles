@@ -496,8 +496,7 @@ const KOREAN_WORDS = {
   "Decrease text size": "글자 작게",
   "Text size": "글자 크기",
   "Increase text size": "글자 크게",
-  "Light / Dark": "라이트 / 다크",
-  "Theme": "화면 색",
+  "Theme": "테마",
   "Light": "라이트",
   "Dark": "다크",
   "Language": "언어",
@@ -12135,7 +12134,7 @@ function applyTheme() {
   const isDark = state.theme === "dark";
   if (isDark) document.documentElement.setAttribute("data-theme", "dark");
   else document.documentElement.removeAttribute("data-theme");
-  // The ⋮ popup's Light / Dark pick: the sun or the moon filled in.
+  // The ⋮ popup's Theme pick: the sun or the moon filled in.
   themeLightButton.classList.toggle("selected", !isDark);
   themeDarkButton.classList.toggle("selected", isDark);
   themeLightButton.setAttribute("aria-pressed", String(!isDark));
